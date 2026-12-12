@@ -5,6 +5,7 @@ import { t, addStrings } from '../i18n.js';
 import { h, icon, card, kv, clear, loading, sourceLine, fmt } from '../ui.js';
 import { listCard, mono, badge, row, warn, deny, wrap, httpBox } from './common.js';
 import { prov } from './prov.js';
+import { flow, serverStage, names } from './flow.js';
 
 addStrings({
   'web.sites': ['Sites the server loaded', '서버가 읽은 사이트'], 'web.no_sites': ['No site.', '사이트가 없습니다.'],
@@ -102,6 +103,11 @@ export function webConsole(kind) {
   const tabs = [
     { id: 'overview', label: ['Overview', '개요'], icon: 'gauge', render(el, data, ws) {
       el.append(...banners(data, ws));
+      const ss = sites(data), targets = ss && [...new Set(ss.flatMap(K.proxy))];
+      el.append(card(t('flow.title'), flow(ws, [serverStage(ws, kind === 'nginx' ? 'nginx' : 'apache2'),
+        { label: t('flow.vhost'), kind: 'loaded', tab: 'sites', unknown: !ss, value: ss && String(ss.length), sub: ss && names(ss.map(K.names)) },
+        { label: t('flow.proxy'), kind: 'loaded', tab: 'sites', unknown: !ss, value: targets && String(targets.length), sub: targets && names(targets, 2) },
+        { label: t('flow.answer'), kind: 'probe', tab: 'probe', idle: true, value: t('flow.not_sent'), sub: 'HTTP' }])));
       el.append(card(t('web.sites'), kv([
         [t('web.sites'), sites(data) ? String(sites(data).length) : t('svc.unknown')],
         ['sites-available', mono(data.available.join(', '))], ['sites-enabled', mono(data.enabled.join(', '))],

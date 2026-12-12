@@ -4,6 +4,7 @@ import { t, addStrings } from '../i18n.js';
 import { h, icon, card, kv, clear, loading, sourceLine } from '../ui.js';
 import { listCard, mono, badge, row, warn, deny, wrap } from './common.js';
 import { prov } from './prov.js';
+import { flow, serverStage, names } from './flow.js';
 
 addStrings({
   'smb.access': ['Who can do what: smb.conf vs the shared folder', '누가 무엇을 할 수 있나: smb.conf 와 공유 폴더 권한'], 'smb.who': ['Account / group', '계정 / 그룹'],
@@ -115,6 +116,12 @@ export const tabs = [
   { id: 'overview', label: ['Overview', '개요'], icon: 'gauge', render(el, data, ws) {
     el.append(...banners(data, ws));
     const n = x => x === null ? t('svc.unknown') : String(x.length);
+    const sh = data.shares, who = sh && [...new Set(sh.flatMap(s => s['valid users'] ? s['valid users'].split(/[\s,]+/).filter(Boolean) : [t('flow.anyone')]))];
+    const ses = data.sessions && data.sessions.filter(s => !s.raw);
+    el.append(card(t('flow.title'), flow(ws, [serverStage(ws, 'smbd'),
+      { label: t('smb.shares'), kind: 'loaded', tab: 'shares', unknown: !sh, value: sh && String(sh.length), sub: sh && names(sh.map(s => s.name)) },
+      { label: t('flow.rights'), kind: 'config', tab: 'shares', unknown: !sh, value: who && names(who), sub: t('flow.rights_p') },
+      { label: t('smb.sessions'), kind: 'runtime', tab: 'sessions', unknown: !ses, value: ses && String(ses.length), sub: ses && names([...new Set(ses.map(s => s.user))]) }])));
     el.append(card(t('inf.smb'), kv([
       ['server role', mono(data.global['server role'])], ['workgroup', mono(data.global.workgroup)], [t('smb.shares'), n(data.shares)],
       [t('inf.smb_users'), n(data.users)], [t('smb.sessions'), ws.running() ? n(data.sessions) : ws.notRunning()], [t('smb.locks'), ws.running() ? n(data.locks) : ws.notRunning()]]),

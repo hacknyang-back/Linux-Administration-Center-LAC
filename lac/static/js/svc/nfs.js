@@ -4,6 +4,7 @@ import { t, addStrings } from '../i18n.js';
 import { h, icon, card, kv, sourceLine } from '../ui.js';
 import { listCard, mono, badge, row, warn, deny, wrap } from './common.js';
 import { prov } from './prov.js';
+import { flow, serverStage, names } from './flow.js';
 
 addStrings({
   'nfs.mountpoint': ['Mount point', '마운트 지점'],
@@ -61,6 +62,12 @@ export const tabs = [
   { id: 'overview', label: ['Overview', '개요'], icon: 'gauge', render(el, data, ws) {
     el.append(...banners(data));
     if (data.error) el.append(ws.blocked(data.error));
+    const exp = data.conf_error ? null : [...new Set(data.configured.map(c => c.path))];
+    const allowed = data.conf_error || !data.compare ? null : [...new Set(data.compare.filter(c => c.config).map(c => c.client))];
+    el.append(card(t('flow.title'), flow(ws, [serverStage(ws, 'nfs-server'),
+      { label: t('flow.export'), kind: 'config', tab: 'exports', unknown: !exp, value: exp && String(exp.length), sub: exp && names(exp) },
+      { label: t('flow.allowed'), kind: 'config', tab: 'exports', unknown: !allowed, value: allowed && String(allowed.length), sub: allowed && names(allowed) },
+      { label: t('flow.connected'), kind: 'runtime', tab: 'conns', unknown: !data.peers, value: data.peers && String(data.peers.length), sub: data.peers && names(data.peers) }])));
     el.append(card(t('inf.nfs'), kv([
       [t('nfs.exports_n'), data.conf_error ? t('svc.unknown') : String(new Set(data.configured.map(c => c.path)).size)],
       [t('inf.nfs_exported'), data.active_known ? String(new Set(data.active.map(c => c.path)).size) : t('svc.unknown')],

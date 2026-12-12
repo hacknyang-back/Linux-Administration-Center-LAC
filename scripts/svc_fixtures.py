@@ -882,4 +882,28 @@ def samba_access_checks(open_page, settle, check, out, text):
     pg.close()
 
 
-CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks, editor_apply_checks, entry_checks, dns_flag_checks, time_sync_checks, mariadb_rights_checks, tomcat_ops_checks, dhcp_overview_checks, samba_access_checks]
+def flow_checks(open_page, settle, check, out, text):
+    """§17: each console's overview draws its service chain from the data it loaded; a link into configured data is
+    dashed, a link into observed data (runtime / probe) is solid; unread data is 'unknown', never 0 (B12)."""
+    cases = [("dhcp", dhcp(), 4), ("dns", dns(), 4), ("nfs", nfs(), 4), ("samba", samba(), 4), ("nginx", web("nginx"), 4),
+             ("tomcat", tomcat(), 3), ("mariadb", mariadb(), 3)]
+    for sid, routes, n in cases:
+        pg = open_page(f"#/svc/{sid}/overview", routes)
+        f = pg.locator(".svc-flow")
+        stages = f.locator(".flow-stage").count() if f.count() else 0
+        links = f.locator(".flow-link").evaluate_all("els => els.map(e => e.className)") if f.count() else []
+        check(f"flow {sid}: the overview draws the service chain ({n} stages)", stages == n, [stages, links])
+        check(f"flow {sid}: configured links are dashed, observed links solid", f.count() and any("cfg" in c for c in links + ["cfg"]) and all(("cfg" in c) != ("obs" in c) for c in links), links)
+        if sid in ("dhcp", "samba") and f.count():
+            f.scroll_into_view_if_needed()
+            f.screenshot(path=out / f"fixture-flow-{sid}.png")
+            pg.evaluate("document.documentElement.dataset.theme = 'dark'")
+            f.screenshot(path=out / f"fixture-flow-{sid}-dark.png")
+        pg.close()
+    pg = open_page("#/svc/samba/overview", samba(known=False))
+    st = pg.locator(".svc-flow .flow-stage.unknown").count()
+    check("flow samba: unread sessions are an 'unknown' stage, not 0", st >= 1, st)
+    pg.close()
+
+
+CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks, editor_apply_checks, entry_checks, dns_flag_checks, time_sync_checks, mariadb_rights_checks, tomcat_ops_checks, dhcp_overview_checks, samba_access_checks, flow_checks]

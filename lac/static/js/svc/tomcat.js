@@ -4,6 +4,7 @@ import { t, addStrings } from '../i18n.js';
 import { h, icon, card, kv, clear, loading, sourceLine, fmt } from '../ui.js';
 import { listCard, mono, badge, row, deny, httpBox } from './common.js';
 import { prov } from './prov.js';
+import { flow, serverStage, names } from './flow.js';
 
 addStrings({
   'tc.on_disk': ['On disk', '디스크 상태'], 'tc.no_war': ['no .war (folder only)', '.war 없음 (폴더만)'],
@@ -44,6 +45,9 @@ export const tabs = [
   { id: 'overview', label: ['Overview', '개요'], icon: 'gauge', render(el, data, ws) {
     el.append(...banners(data, ws));
     const n = x => x === null ? t('svc.unknown') : String(x.length);
+    el.append(card(t('flow.title'), flow(ws, [serverStage(ws, 'tomcat9'),
+      { label: t('tc.connectors'), kind: 'config', tab: 'connectors', unknown: !data.connectors, value: data.connectors && names(data.connectors.map(c => `${c.port} ${c.protocol}`)) },
+      { label: t('tc.apps'), kind: 'config', tab: 'apps', unknown: !data.webapps, value: data.webapps && String(data.webapps.length), sub: data.webapps && names(data.webapps.map(a => a.name)) }])));
     el.append(card('Tomcat', kv([[t('tc.connectors'), n(data.connectors)], [t('tc.apps'), n(data.webapps)],
       ['HTTP', data.connectors === null ? t('svc.unknown') : mono(httpPort(data))]]), { actions: [prov('config')] }),
     h('p.small.muted', t('inf.tc_desc')), h('p.small.muted', t('tc.support')));

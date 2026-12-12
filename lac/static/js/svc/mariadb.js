@@ -4,6 +4,7 @@ import { t, addStrings } from '../i18n.js';
 import { h, icon, card, kv, sourceLine } from '../ui.js';
 import { listCard, mono, badge, row, warn, wrap } from './common.js';
 import { prov } from './prov.js';
+import { flow, serverStage, names } from './flow.js';
 
 addStrings({
   'db.resources': ['Resources (since start)', '자원 (시작 이후)'], 'db.max_used': ['Most connections at once', '동시 최대 연결 수'], 'db.slow': ['Slow queries', '느린 쿼리'],
@@ -65,6 +66,10 @@ export const tabs = [
   { id: 'overview', label: ['Overview', '개요'], icon: 'gauge', render(el, data, ws) {
     el.append(...banners(data, ws));
     const v = data.variables, st = data.status;
+    el.append(card(t('flow.title'), flow(ws, [serverStage(ws, 'mariadb'),
+      { label: t('db.databases'), kind: 'runtime', tab: 'databases', unknown: !data.databases, value: data.databases && String(data.databases.length), sub: data.databases && names(data.databases) },
+      { label: t('flow.conns'), kind: 'runtime', tab: 'connections', unknown: !data.processlist, value: data.processlist && String(data.processlist.length),
+        sub: data.processlist && names([...new Set(data.processlist.map(p => `${p.user}@${(p.host || '').split(':')[0]}`))], 2) }])));
     el.append(card('MariaDB', kv([[t('db.version'), mono(data.version)], [t('db.bind'), v ? mono(`${v.bind_address || '?'} : ${v.port || '?'}`) : t('svc.unknown')],
       [t('db.uptime'), mono(st?.Uptime)], [t('inf.mdb_conns'), mono(st?.Threads_connected)], [t('db.databases'), known(data.databases)], [t('db.accounts'), known(data.users)]]),
     { actions: [prov('runtime')] }),

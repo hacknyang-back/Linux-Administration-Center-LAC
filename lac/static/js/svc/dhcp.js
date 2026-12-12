@@ -4,6 +4,7 @@
 import { t, addStrings } from '../i18n.js';
 import { h, clear, icon, card, loading, sourceLine, dataTable, kv, fmt } from '../ui.js';
 import { prov } from './prov.js';
+import { flow, serverStage, names } from './flow.js';
 
 addStrings({
   'dhcp.pools_glance': ['Pools at a glance', '주소 풀 한눈에 보기'], 'dhcp.subnet': ['Subnet', '서브넷'], 'dhcp.free': ['Free', '남은 주소'],
@@ -114,6 +115,11 @@ export const tabs = [
   { id: 'overview', label: ['Overview', '개요'], icon: 'gauge', render(el, data, ws) {
     el.append(...banners(data));
     const known = !data.conf_error;
+    el.append(card(t('flow.title'), flow(ws, [serverStage(ws, 'isc-dhcp-server'),
+      { label: t('dhcp.subnet'), kind: 'config', tab: 'pools', unknown: !known, value: known && String(data.subnets.length), sub: known && names(data.subnets.map(s => s.subnet)) },
+      { label: t('flow.pool'), kind: 'config', tab: 'pools', unknown: !known, value: known && t('flow.pools_n', { n: data.subnets.reduce((a, s) => a + s.ranges.length, 0) }),
+        sub: known && data.subnets.some(s => s.stats) ? t('flow.free_total', { n: data.subnets.reduce((a, s) => a + (s.stats?.free || 0), 0) }) : '' },
+      { label: t('flow.lease'), kind: 'history', tab: 'leases', unknown: !data.leases, value: data.leases && t('dhcp.valid_n', { n: data.leases.filter(l => status(l) === 'valid').length }) }])));
     el.append(card(t('dhcp.subnets'), kv([
       [t('dhcp.subnets'), known ? String(data.subnets.length) : t('dhcp.unknown')],
       [t('dhcp.reservations'), known ? String(data.hosts.length) : t('dhcp.unknown')],

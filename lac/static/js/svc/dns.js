@@ -4,6 +4,7 @@
 import { t, addStrings } from '../i18n.js';
 import { h, clear, icon, card, loading, sourceLine, dataTable, kv } from '../ui.js';
 import { prov } from './prov.js';
+import { flow, serverStage, names } from './flow.js';
 
 addStrings({
   'dns.aa': ['Authoritative answer (aa)', '권한 있는 응답 (aa)'], 'dns.not_aa': ['Not authoritative: recursion / cache', '권한 없는 응답: 재귀 / 캐시'],
@@ -128,6 +129,11 @@ export const tabs = [
     const unread = zones.filter(z => z.unread).length;    // not read is not "passed": the overview says so, and the record total is partial
     el.append(...banners(data).filter(Boolean));
     if (data.error) return;
+    el.append(card(t('flow.title'), flow(ws, [serverStage(ws, 'named'),
+      { label: t('dns.zone'), kind: 'loaded', tab: 'zones', value: String(zones.length), sub: names(zones.map(z => z.view ? `${z.zone} (${z.view})` : z.zone)) },
+      { label: t('dns.records'), kind: 'config', tab: 'records', unknown: zones.length > 0 && unread === zones.length,
+        value: String(zones.reduce((a, z) => a + (z.records?.length || 0), 0)), sub: unread ? t('dns.unread_n', { n: unread }) : '' },
+      { label: t('flow.answer'), kind: 'probe', tab: 'query', idle: true, value: t('flow.not_sent'), sub: 'dig @127.0.0.1' }])));
     el.append(card(t('dns.zone'), kv([
       [t('dns.zone'), t('dns.zones_n', { f: zones.filter(z => z.kind !== 'reverse').length, r: zones.filter(z => z.kind === 'reverse').length })],
       [t('dns.records'), [t('dns.records_n', { n: zones.reduce((a, z) => a + (z.records?.length || 0), 0) }), unread ? h('span.muted.small', ` (${t('dns.unread_n', { n: unread })})`) : null]],
