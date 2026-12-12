@@ -1,0 +1,17 @@
+{
+  "name": "lac-codemirror-vendor",
+  "private": true,
+  "description": "Builds lac/static/vendor/codemirror/cm6.js (CodeMirror 6, MIT) for the LAC configuration editor. Not needed at runtime.",
+  "scripts": { "build": "esbuild entry.js --bundle --format=esm --minify --legal-comments=none --target=es2020 --outfile=../../lac/static/vendor/codemirror/cm6.js" },
+  "devDependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/legacy-modes": "6.5.5",
+    "@codemirror/merge": "6.13.0",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.3",
+    "@lezer/highlight": "1.2.5",
+    "esbuild": "0.28.2"
+  }
+}

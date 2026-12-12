@@ -138,6 +138,12 @@ class LocalExecutor:
         with open(path, "rb") as f:
             return f.read(max_bytes)
 
+    def read_exact(self, path: str, max_bytes: int) -> dict:
+        """Editor read: O_NOFOLLOW on every component, regular files only, exact bytes (lac.core.textfile.READ_PY)."""
+        from . import textfile
+        _record(f"[api] open {path} (O_PATH|O_NOFOLLOW per component, O_NOFOLLOW file, fstat, read ≤ {max_bytes} B)")
+        return textfile.read_local(path, max_bytes)
+
     def exists(self, path: str) -> bool:
         return os.path.lexists(path)
 

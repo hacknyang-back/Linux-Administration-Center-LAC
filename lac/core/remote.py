@@ -125,6 +125,14 @@ class SSHExecutor:
             self._fail(r, path)
         return r.stdout
 
+    def read_exact(self, path: str, max_bytes: int) -> dict:
+        """Editor read on the server itself, as the SSH account: the same reader as locally (textfile.READ_PY)."""
+        from . import textfile
+        s = self.server
+        _record(join_argv(["ssh", "-p", str(s["port"]), f"{s['user']}@{s['host']}", f"python3 -I -c READ_PY {shlex.quote(path)} {max_bytes}"])
+                + "   # READ_PY = lac/core/textfile.py: O_NOFOLLOW open, fstat, read")
+        return textfile.read_remote(self, path, max_bytes)
+
     def exists(self, path: str) -> bool:
         return self.run(["stat", "-c", "%i", "--", path]).returncode == 0     # like os.path.lexists
 

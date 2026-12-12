@@ -41,7 +41,8 @@ TARGET_HEADER = "x-lac-target"
 # Everything else answers 409 so the manager's own data is never shown as a remote server's.
 REMOTE_OK = ("/api/dashboard", "/api/metrics", "/api/services", "/api/logs", "/api/packages", "/api/actions/",
              "/api/users", "/api/groups", "/api/files", "/api/processes", "/api/ports", "/api/cron", "/api/storage",
-             "/api/firewall", "/api/network", "/api/infra", "/api/sysconf", "/api/backups", "/api/archive/list", "/api/luks/dump")
+             "/api/firewall", "/api/network", "/api/infra", "/api/sysconf", "/api/backups", "/api/archive/list", "/api/luks/dump",
+             "/api/editor")
 TARGET_FREE = ("/api/session", "/api/login", "/api/logout", "/api/setup", "/api/password", "/api/meta", "/api/servers",
                "/api/audit", "/api/guide", "/api/security", "/api/rollbacks", "/api/cron/describe", "/api/terminal/ticket",
                "/api/topology")
@@ -370,6 +371,115 @@ def create_app(s: Settings | None = None) -> FastAPI:
             raise HTTPException(404, "not_found")
         except PermissionError:
             raise HTTPException(403, "permission_denied")
+
+    # ------------------------------------------------------------------ configuration / text editor (v1.1)
+    def _editor_deny() -> tuple:
+        """LAC's own data, configuration and installation are never opened by the editor (both this instance's and the
+        default locations)."""
+        home = Path.home()
+        cfg = Path(os.environ.get("LAC_CONFIG", home / ".config/lac/config.json"))
+        return tuple(str(p) for p in {s.data_dir, cfg, home / ".local/share/lac", home / ".config/lac", STATIC.parent.parent})
+
+    @app.get("/api/editor/open")
+    def editor_open(path: str, request: Request, sess=Depends(require)):
+        """Read one text file on the SELECTED server for the editor (no root: the OS permission of the LAC account locally,
+        of the SSH account remotely). Content only for text the policy allows; never for protected files."""
+        from ..core import textfile as TF
+        from ..core.actions import editor as ED
+        from ..core.actions import infra as IN
+        ex = ex_for(request)
+        remote = bool(getattr(ex, "remote", False))
+        srv = getattr(request.state, "server", None)
+        try:
+            path = V.abs_path(path)
+        except V.ValidationError as e:
+            raise HTTPException(400, e.message)
+        pol = TF.classify(path, () if remote else _editor_deny())
+        with trace() as calls:
+            r = {"error": "protected"} if pol["level"] == "deny" else ex.read_exact(path, TF.MAX_BYTES)
+        out = {"target": srv["id"] if srv else "local", "server": srv["name"] if srv else QS.static_info(st.executor)["hostname"],
+               "address": ex.address if remote else None, "remote": remote, "node": r.get("node"), "path": path, "policy": pol,
+               "error": r.get("error"), "stat": r.get("stat"), "xattrs": r.get("xattrs", []), "max_bytes": TF.MAX_BYTES,
+               "mode": TF.syntax_mode(path, pol.get("mode")), "pre_check": TF.pre_check_kind(path), "_source": calls}
+        if r.get("error") == "symlink":
+            tgt = r.get("link_target") or ""
+            out["link"] = {"at": r.get("at"), "target": tgt, "real": os.path.normpath(tgt if tgt.startswith("/")
+                                                                                       else os.path.join(os.path.dirname(r.get("at") or path), tgt))}
+        if r.get("error") == "remote_reader":
+            out["detail"] = r.get("detail")
+        if "data" in r:
+            data = TF.b64(r.pop("data"))
+            dec = TF.decode(data)
+            out.update(sha256=TF.sha256(data), version=TF.version(r["stat"], TF.sha256(data)))
+            if dec["ok"]:
+                out.update(content=dec["text"], bom=dec["bom"], eol=dec["eol"], final_newline=dec["final_newline"], lines=dec["lines"],
+                           encoding="UTF-8" + (" (BOM)" if dec["bom"] else ""))
+            else:
+                out["error"] = dec["error"]
+        me = ex.user if remote else s.app_user
+        mode, reason = ED.access({**r, "error": out["error"]}, pol, me, remote, (srv or {}).get("become", "unknown"))
+        if mode in ("direct", "helper", "remote", "remote_sudo") and out.get("eol") == "mixed":
+            mode, reason = "read_only", "mixed_eol"
+        out["access"] = {"mode": mode, "reason": reason, "account": me}
+        if mode == "helper":
+            out["access"]["helper"] = st.runner.helper_status()
+        svc = pol.get("service")
+        if svc in IN.CATALOG:
+            title, _pk, units, confs, chk, ports = IN.CATALOG[svc]
+            out["service"] = {"id": svc, "title": title, "units": [u + ".service" for u in units], "check": " ".join(chk) if chk else None,
+                              "check_action": svc if chk else None}
+        elif svc == "systemd":
+            out["service"] = {"id": "systemd", "title": "systemd unit", "units": [os.path.basename(path)], "check": None, "daemon_reload": True}
+        return out
+
+    @app.post("/api/editor/check")
+    def editor_check(body: dict, request: Request, sess=Depends(require)):
+        """Pre-save check of the EDITED TEXT (a candidate, not the active configuration): JSON/YAML parsers in LAC, systemd unit
+        files with systemd-analyze verify on a private temporary copy (local only). Program checks of the active configuration
+        (nginx -t, sshd -t …) run after saving through the infra.check action."""
+        from ..core import textfile as TF
+        try:
+            path = V.abs_path(str(body.get("path", "")))
+        except V.ValidationError as e:
+            raise HTTPException(400, e.message)
+        text = body.get("content")
+        if not isinstance(text, str) or "\x00" in text or len(text.encode()) > TF.MAX_BYTES:
+            raise HTTPException(400, "content")
+        kind = TF.pre_check_kind(path)
+        res = {"kind": kind, "scope": "candidate", "ok": None, "output": "", "command": None}
+        if kind == "json":
+            res["command"] = "python3 -c 'import json,sys; json.load(sys.stdin)'  (LAC's parser, on the edited text)"
+            try:
+                json.loads(text)
+                res.update(ok=True, output="valid JSON")
+            except ValueError as e:
+                res.update(ok=False, output=str(e))
+        elif kind == "yaml":
+            import yaml
+            res["command"] = "python3 -c 'import yaml,sys; list(yaml.safe_load_all(sys.stdin))'  (PyYAML safe loader, on the edited text)"
+            try:
+                docs = list(yaml.safe_load_all(text))
+                res.update(ok=True, output=f"valid YAML ({len(docs)} document{'s' if len(docs) != 1 else ''})")
+            except yaml.YAMLError as e:
+                res.update(ok=False, output=str(e)[:800])
+        elif kind == "systemd":
+            if getattr(ex_for(request), "remote", False):
+                res.update(ok=None, output="not run for remote servers (systemd-analyze verify of a candidate is local only)")
+            else:
+                import shutil
+                import tempfile
+                d = tempfile.mkdtemp(prefix="editor-check-", dir=str(s.state_dir))     # 0700
+                f = os.path.join(d, os.path.basename(path))
+                try:
+                    fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+                    with os.fdopen(fd, "w") as fh:
+                        fh.write(text)
+                    r = st.executor.run(["systemd-analyze", "verify", f], timeout=30)
+                    res.update(ok=r.returncode == 0, output=(r.stdout + r.stderr).replace(d + "/", "").strip()[-1500:] or "no problems reported",
+                               command=f"systemd-analyze verify <private copy>/{os.path.basename(path)}")
+                finally:
+                    shutil.rmtree(d, ignore_errors=True)
+        return res
 
     @app.get("/api/archive/list")
     def archive_list(path: str, request: Request, sess=Depends(require)):

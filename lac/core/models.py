@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 STATUSES = ("success", "failed", "no_change", "permission_required", "unsupported",
-            "confirmation_required", "invalid")
+            "confirmation_required", "invalid", "conflict")   # conflict: the file changed since it was opened (editor)
 
 MASK = "********"
 

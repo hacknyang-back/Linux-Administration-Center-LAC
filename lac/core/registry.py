@@ -43,7 +43,8 @@ class Context:
 @dataclass
 class Param:
     name: str
-    kind: str = "str"            # str int bool list secret choice path
+    kind: str = "str"            # str int bool list secret choice path content
+    # content: a whole file's text (editor). Never audited/logged: masked() keeps only its size and sha256.
     required: bool = False
     default: Any = None
     validate: Callable[[Any, Context], Any] | None = None
@@ -187,6 +188,9 @@ class Action:
                 v = [str(x) for x in v]
             elif p.kind == "choice":
                 v = V.choice(v, p.choices or [], p.name)
+            elif p.kind == "content":
+                if not isinstance(v, str) or "\x00" in v or len(v) > 4_194_304:
+                    raise V.ValidationError(p.name, "must be text without NUL bytes")
             elif p.kind in ("str", "secret", "path"):
                 if not isinstance(v, str):
                     raise V.ValidationError(p.name, "must be a string")
@@ -203,6 +207,11 @@ class Action:
         res = {}
         for p in self.params:
             if p.name in args:
+                if p.kind == "content" and isinstance(args[p.name], str):
+                    import hashlib
+                    data = args[p.name].encode()
+                    res[p.name] = f"<{len(data)} bytes, sha256 {hashlib.sha256(data).hexdigest()[:12]} — content not recorded>"
+                    continue
                 res[p.name] = MASK if (p.secret and args[p.name]) else args[p.name]
         return res
 

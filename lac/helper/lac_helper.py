@@ -55,7 +55,7 @@ def main():
     if os.getuid() == 0 and (not caller or caller != conf.get("app_user")):
         reply({"ok": False, "error": f"caller {caller!r} is not the configured LAC account"}, 2)
 
-    raw = sys.stdin.read(1_000_000)
+    raw = sys.stdin.read(8_000_000)       # editor saves carry a whole file (≤ 1 MiB text, JSON-escaped)
     try:
         req = json.loads(raw)
     except json.JSONDecodeError:
