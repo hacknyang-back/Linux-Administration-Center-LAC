@@ -1091,3 +1091,12 @@ summary.lv-sec { cursor: pointer; }
 .badge.prov { background: transparent; border: 1px solid var(--border-strong); color: var(--text-2); font-weight: 600; white-space: nowrap; }
 .badge.prov-config, .badge.prov-loaded, .badge.prov-history { border-style: dashed; }
 .badge.prov-runtime, .badge.prov-probe { border-color: var(--ok); }
+.svc-tabs { flex-wrap: wrap; column-gap: 18px; row-gap: 0; }
+/* narrow screens: a console table becomes one block per row, each cell named by its column (no sideways scrolling) */
+@media (max-width: 860px) {
+  .card.stack-table table.t thead { display: none; }
+  .card.stack-table table.t, .card.stack-table table.t tbody, .card.stack-table table.t tr, .card.stack-table table.t td { display: block; width: auto; }
+  .card.stack-table table.t tr { border-bottom: 1px solid var(--border); padding: 8px 0; }
+  .card.stack-table table.t td { border: 0; padding: 3px 14px; text-align: left; overflow-wrap: anywhere; white-space: normal; }
+  .card.stack-table table.t td[data-label]:not(:empty)::before { content: attr(data-label) ": "; color: var(--text-2); font-size: 12px; font-weight: 600; margin-right: 4px; }
+}

@@ -4,6 +4,7 @@ Changes never happen here: they are registry actions (/api/actions/...). Every r
 remote target is read on that server."""
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
 
@@ -126,51 +127,102 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         out["_source"] = calls
         return out
 
+    def _zone_dump(ex, z, directory):
+        """named-checkzone -D: the records as BIND loads them (-w: relative file and $INCLUDE names are in BIND's directory)."""
+        return ex.run(["named-checkzone", *(["-w", directory] if directory else []), "-D", "-o", "-", z["zone"], z["file"]])
+
+    def _bind_conf(ex):
+        """(result of named-checkconf -p, its zones, the options directory)."""
+        from ..core.actions import dns as DN
+        r = ex.run(["named-checkconf", "-p"])
+        if r.returncode != 0:
+            return r, [], None
+        d = re.search(r'^\s*directory\s+"([^"]+)";', r.stdout, re.M)
+        return r, DN.parse_zones(r.stdout), d.group(1) if d else None
+
+    def _dig(ex, name: str, type_: str, server: str):
+        """dig @SERVER NAME TYPE on the selected server (argv only; name and server are checked by the callers)."""
+        what = ["-x", name] if re.fullmatch(r"[0-9.:a-fA-F]+", name) and type_ == "PTR" else [name, type_]
+        return ex.run(["dig", f"@{server}", *what, "+nocmd", "+noquestion", "+nostats", "+noadditional", "+time=2", "+tries=1"])
+
+    def _dns_server(server: str) -> str:
+        from ..core.actions import dns as DN
+        try:
+            ipaddress.ip_address(server)
+        except ValueError:
+            if not DN.HOST_RE.fullmatch(server):
+                raise HTTPException(400, "invalid server")
+        return server
+
     @app.get("/api/infra/dns")
     def infra_dns(request: Request, sess=Depends(require)):
         """BIND9: zones from named-checkconf -p, records of each primary zone from named-checkzone -D (as BIND loads
-        them), LAC-added records = LAC blocks in the zone file."""
+        them), LAC-added records = LAC blocks in the zone file. records is null when the zone could not be read."""
         from ..core import managed as MG
         from ..core.actions import dns as DN
         ex = ex_for(request)
         with trace() as calls:
             installed = ex.which("named") is not None or ex.which("named-checkconf") is not None
-            r = ex.run(["named-checkconf", "-p"]) if installed else None
-            zones = DN.parse_zones(r.stdout) if r is not None and r.returncode == 0 else []
+            r, zones, directory = _bind_conf(ex) if installed else (None, [], None)
             for z in zones:
+                z["system"] = z["type"] == "hint" or z["file"] in DN.BUILTIN
                 z["builtin"] = z["file"] in DN.BUILTIN or not DN.primary(z["type"])
                 z["lac"] = z["file"] == DN.zone_file(z["zone"])
+                z["records"] = z["soa"] = None
+                z["path"] = z["file"] if not z["file"] or z["file"].startswith("/") or not directory else f"{directory}/{z['file']}"
                 if z["builtin"] or not z["file"]:
                     continue
-                d = ex.run(["named-checkzone", "-D", "-o", "-", z["zone"], z["file"]])
-                z["records"] = DN.parse_dump(d.stdout)
-                z["check"] = {"ok": d.returncode == 0, "output": (d.stderr or "").strip()[-400:]}
+                d = _zone_dump(ex, z, directory)
+                z["check"] = {"ok": d.returncode == 0, "output": (d.stderr or d.stdout or "").strip()[-400:]}
+                if d.returncode == 0:
+                    z["records"] = DN.parse_dump(d.stdout)
+                    z["soa"] = next((DN.parse_soa(x["value"]) for x in z["records"] if x["type"] == "SOA"), None)
                 try:
-                    z["lac_records"] = [k[3:] for k in MG.blocks(ex.read_text(z["file"]), ";") if k.startswith("rr ")]
+                    z["lac_records"] = [k[3:] for k in MG.blocks(ex.read_text(z["path"]), ";") if k.startswith("rr ")]
                 except OSError:
                     z["lac_records"] = []
-        out = {"installed": installed, "zones": zones, "error": (r.stderr.strip()[-400:] if r is not None and r.returncode else None),
-               "_source": calls}
-        return out
+        return {"installed": installed, "zones": zones, "views": sorted({z["view"] for z in zones if z["view"]}),
+                "error": (r.stderr or r.stdout).strip()[-400:] if r is not None and r.returncode else None, "_source": calls}
 
     @app.get("/api/infra/dns/query")
     def infra_dns_query(request: Request, name: str, type: str = "A", server: str = "127.0.0.1", sess=Depends(require)):
         """Real DNS query from the selected server: dig @SERVER NAME TYPE (no recursion flag change)."""
         from ..core.actions import dns as DN
-        import ipaddress as _ip
         if type not in DN.TYPES + ["SOA", "ANY"] or not DN.HOST_RE.fullmatch(name.strip(".") + ".") and not re.fullmatch(r"[0-9.:a-fA-F]+", name):
             raise HTTPException(400, "invalid name or type")
-        try:
-            _ip.ip_address(server)
-        except ValueError:
-            if not DN.HOST_RE.fullmatch(server):
-                raise HTTPException(400, "invalid server")
-        argv = ["dig", f"@{server}", name, type, "+nocmd", "+noquestion", "+nostats", "+noadditional", "+time=2", "+tries=1"]
-        if re.fullmatch(r"[0-9.:a-fA-F]+", name) and type == "PTR":
-            argv = ["dig", f"@{server}", "-x", name, "+nocmd", "+noquestion", "+nostats", "+noadditional", "+time=2", "+tries=1"]
+        _dns_server(server)
         with trace() as calls:
-            r = ex_for(request).run(argv)
+            r = _dig(ex_for(request), name, type, server)
         return {**DN.parse_dig(r.stdout), "raw": r.stdout[-3000:], "returncode": r.returncode, "_source": calls}
+
+    @app.get("/api/infra/dns/compare")
+    def infra_dns_compare(request: Request, zone: str, name: str, type: str = "A", server: str = "127.0.0.1", view: str = "",
+                          sess=Depends(require)):
+        """One record set of a primary zone as the zone file has it, next to what the server answers now."""
+        from ..core.actions import dns as DN
+        if type not in DN.TYPES + ["SOA"] or not re.fullmatch(r"(?!-)(?:[A-Za-z0-9_*-]+\.)+", name):
+            raise HTTPException(400, "invalid name or type")
+        _dns_server(server)
+        ex = ex_for(request)
+        with trace() as calls:
+            r, zones, directory = _bind_conf(ex)
+            z = next((z for z in zones if z["zone"] == zone and (not view or z["view"] == view)), None)
+            if z is None or not DN.primary(z["type"]) or not z["file"]:
+                raise HTTPException(404, "no primary zone of that name")
+            dump = _zone_dump(ex, z, directory)
+            dig = _dig(ex, name, type, server)
+
+        def norm(v: str) -> str:
+            v = " ".join(v.split())
+            return v if type in ("TXT", "A") else v.lower()
+        in_file = [x["value"] for x in DN.parse_dump(dump.stdout) if x["name"].lower() == name.lower() and x["type"] == type]
+        answer = DN.parse_dig(dig.stdout)
+        values = [p[4] for p in (ln.split(None, 4) for ln in answer["answer"]) if len(p) == 5 and p[0].lower() == name.lower() and p[3] == type]
+        match = ("unreadable" if dump.returncode != 0 else "not_in_file" if not in_file else
+                 "no_answer" if answer["status"] != "NOERROR" or not values else
+                 "same" if {norm(v) for v in in_file} == {norm(v) for v in values} else "differs")
+        return {"zone": zone, "view": z["view"], "name": name, "type": type, "file": in_file, "match": match,
+                "answer": {"status": answer["status"], "values": values, "server": server}, "_source": calls}
 
     @app.get("/api/infra/time")
     def infra_time(request: Request, sess=Depends(require)):

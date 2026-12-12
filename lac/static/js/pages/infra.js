@@ -24,13 +24,11 @@ addStrings({
   'inf.smb_writable': ['Writable', '쓰기 허용'], 'inf.smb_unc': ['Client path', '클라이언트 경로'], 'inf.smb_who': ['valid users', '허용 사용자'], 'inf.smb_any': ['any Samba user', '모든 Samba 사용자'],
   'inf.smb_open': ['Open now (smbstatus)', '지금 연결 (smbstatus)'], 'inf.smb_users': ['Samba users (pdbedit -L)', 'Samba 사용자 (pdbedit -L)'], 'inf.smb_user_add': ['Add Samba user', 'Samba 사용자 추가'],
   'inf.smb_linux_user': ['Existing Linux user', '기존 Linux 사용자'], 'inf.smb_pw': ['Samba password', 'Samba 비밀번호'],
-  'inf.dns': ['DNS zones & records', 'DNS 영역과 레코드'], 'inf.dns_desc': ['Zones come from named-checkconf -p (the whole effective configuration) and records from named-checkzone -D (the zone exactly as BIND loads it), so zones written by hand show up too. LAC adds records as marked blocks, raises the SOA serial and reloads the zone; dig asks the server itself.',
-    '영역은 named-checkconf -p(실제 적용 설정 전체), 레코드는 named-checkzone -D(BIND 가 읽는 그대로)에서 읽으므로 직접 작성한 영역도 보입니다. LAC 는 표시된 블록으로 레코드를 추가하고 SOA serial 을 올린 뒤 영역을 다시 읽습니다. dig 로 서버에 직접 질의합니다.'],
-  'inf.dns_zone_add': ['Add zone', '영역 추가'], 'inf.dns_zone': ['Zone (e.g. example.lan or 111.168.192.in-addr.arpa)', '영역 (예: example.lan 또는 111.168.192.in-addr.arpa)'],
-  'inf.dns_ns': ['Name server host', '네임 서버 호스트'], 'inf.dns_ns_ip': ['Its IPv4 (glue A record, optional)', '그 IPv4 (glue A 레코드, 선택)'], 'inf.dns_rr_add': ['Add record', '레코드 추가'],
-  'inf.dns_name': ['Name', '이름'], 'inf.dns_type': ['Type', '형식'], 'inf.dns_value': ['Value', '값'], 'inf.dns_none': ['No zones of your own (only the built-in ones).', '직접 만든 영역이 없습니다 (기본 영역만 있음).'],
-  'inf.dns_builtin': ['Built-in / non-primary zones', '기본 / primary 가 아닌 영역'], 'inf.dns_query': ['Ask a DNS server (dig, run on the selected server)', 'DNS 서버에 질의 (dig, 선택한 서버에서 실행)'],
-  'inf.dns_ask': ['Query', '질의'], 'inf.dns_answers': ['{n} answer record(s)', '응답 레코드 {n}개'], 'inf.dns_no_answer': ['no answer records', '응답 레코드 없음'],
+  
+  
+  
+  
+  'inf.dns_ask': ['Query', '질의'], 
   'inf.time': ['Time synchronisation', '시간 동기화'], 'inf.time_desc': ['Read live: timedatectl show, and for chrony chronyc -N sources / tracking (state * = selected, reach = last 8 polls), for systemd-timesyncd timedatectl timesync-status. Upstream sources → this server → clients it serves (chrony allow, 123/udp).',
     '실시간 조회: timedatectl show, chrony 는 chronyc -N sources / tracking (상태 * = 선택됨, reach = 최근 8번 폴링), systemd-timesyncd 는 timedatectl timesync-status. 상위 소스 → 이 서버 → 이 서버가 시간을 주는 클라이언트(chrony allow, 123/udp).'],
   'inf.time_synced': ['synchronised', '동기화됨'], 'inf.time_not_synced': ['not synchronised', '동기화 안 됨'], 'inf.time_none': ['no NTP service', 'NTP 서비스 없음'],
@@ -112,7 +110,6 @@ export async function render(root, ctx) {
         s.id === 'ssh' && installed ? h('button.btn.sm', { onclick: () => ssh('') }, icon('key', 'sm'), t('inf.ssh')) : null,
         s.id === 'nfs' ? h('button.btn.sm', { onclick: nfs }, icon('folder', 'sm'), t('inf.nfs')) : null,
         s.id === 'samba' && installed ? h('button.btn.sm', { onclick: samba }, icon('folder', 'sm'), t('inf.smb')) : null,
-        s.id === 'dns' && installed ? h('button.btn.sm', { onclick: dns }, icon('network', 'sm'), t('inf.dns')) : null,
         s.id === 'time' ? h('button.btn.sm', { onclick: time }, icon('clock', 'sm'), t('inf.time')) : null,
         s.id === 'dhcp' && installed ? h('button.btn.sm', { onclick: dhcp }, icon('network', 'sm'), t('inf.dhcp')) : null,
         s.id === 'nginx' && installed ? h('button.btn.sm', { onclick: nginx }, icon('server', 'sm'), t('inf.ngx')) : null,
@@ -199,51 +196,6 @@ export async function render(root, ctx) {
           fields: [{ name: 'username', label: t('inf.smb_linux_user'), required: true }, { name: 'password', label: t('inf.smb_pw'), type: 'password', required: true }] }).then(samba) }, icon('plus', 'sm'), t('inf.smb_user_add'))),
       sourceLine(d._source)),
       { iconName: 'folder', actions: [h('button.btn.sm.primary', { onclick: add }, icon('plus', 'sm'), t('inf.smb_add'))] }));
-    sshBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
-  async function dns() {
-    clear(sshBox, loading());
-    const d = await api.get('/api/infra/dns');
-    const TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'PTR', 'NS'];
-    const short = (n, z) => n === z + '.' ? '@' : n.endsWith('.' + z + '.') ? n.slice(0, -(z.length + 2)) : n;
-    const rrFields = [{ name: 'name', label: t('inf.dns_name'), required: true }, { name: 'type', label: t('inf.dns_type'), type: 'select', options: TYPES.map(x => ({ value: x, label: x })) },
-      { name: 'value', label: t('inf.dns_value'), required: true, full: true }, { name: 'ttl', label: 'TTL (0 = $TTL)', type: 'number' }];
-    const addRR = z => runAction({ action: 'dns.record_add', title: `${t('inf.dns_rr_add')}: ${z}`, iconName: 'plus', fixed: { zone: z }, values: { name: 'www', type: 'A', value: '', ttl: 0 }, fields: rrFields }).then(dns);
-    const lacKey = (r, z) => `${short(r.name, z)} ${r.type}`;
-    const zoneCard = z => { const lacSet = new Set((z.lac_records || []).map(k => k.split(' ').slice(0, 2).join(' ')));
-      return h('div.vol-raid',
-        h('div.row', { style: { gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, icon('network'), h('b.mono', z.zone), h('span.badge', z.type), h('span.mono.tiny.muted', z.file),
-          z.lac ? h('span.badge.info', 'LAC') : h('span.tiny.muted', t('inf.nfs_manual')),
-          z.check ? h('span.badge', { class: z.check.ok ? 'ok' : 'err' }, z.check.ok ? 'named-checkzone OK' : 'named-checkzone ✗') : null, h('div', { style: { flex: 1 } }),
-          h('button.btn.sm', { onclick: () => addRR(z.zone) }, icon('plus', 'sm'), t('inf.dns_rr_add')),
-          z.lac ? h('button.btn.sm.danger', { onclick: () => runAction({ action: 'dns.zone_remove', title: `${t('inf.nfs_remove')}: ${z.zone}`, iconName: 'x', fixed: { zone: z.zone } }).then(dns) }, t('inf.nfs_remove')) : null),
-        z.check && !z.check.ok ? h('pre.mono.small', z.check.output) : null,
-        h('div.table-wrap', h('table.acl', h('thead', h('tr', h('th', t('inf.dns_name')), h('th', 'TTL'), h('th', t('inf.dns_type')), h('th', t('inf.dns_value')), h('th', ''))),
-          h('tbody', (z.records || []).map(r => { const mine = lacSet.has(lacKey(r, z.zone));
-            return h('tr', h('td.mono', short(r.name, z.zone)), h('td.mono.tiny', r.ttl), h('td', h('span.badge', r.type)), h('td.mono.small', r.value),
-              h('td', mine ? h('button.btn.sm.ghost', { title: t('inf.nfs_remove'), onclick: () => runAction({ action: 'dns.record_remove', title: `${t('inf.nfs_remove')}: ${short(r.name, z.zone)} ${r.type}`, iconName: 'x',
-                fixed: { zone: z.zone, name: short(r.name, z.zone), type: r.type, value: r.type === 'TXT' ? r.value.replace(/^"|"$/g, '') : r.type === 'MX' ? r.value.replace(/\.$/, '') : r.value.replace(new RegExp(`\\.${z.zone.replace(/\./g, '\\.')}\\.$`), ''), ttl: 0 } }).then(dns) }, '×') : null)); })))));
-    };
-    const qName = h('input.input', { value: '', placeholder: 'www.example.lan', style: { width: '220px' } });
-    const qType = h('select.input', TYPES.concat(['SOA']).map(x => h('option', { value: x }, x)));
-    const qSrv = h('input.input', { value: '127.0.0.1', style: { width: '140px' } });
-    const qOut = h('div');
-    const query = async () => { clear(qOut, loading()); const r = await api.get('/api/infra/dns/query', { name: qName.value.trim(), type: qType.value, server: qSrv.value.trim() });
-      clear(qOut, h('div.stack', { style: { gap: '6px' } }, h('div.row', { style: { gap: '8px' } }, h('span.badge', { class: r.status === 'NOERROR' && r.answer.length ? 'ok' : r.status === 'NOERROR' ? 'warn' : 'err' }, r.status || `rc ${r.returncode}`),
-        h('span.small.muted', r.answer.length ? t('inf.dns_answers', { n: r.answer.length }) : t('inf.dns_no_answer'))),
-        r.answer.length ? h('pre.mono.small', r.answer.join('\n')) : null, sourceLine(r._source))); };
-    const zones = d.zones.filter(z => !z.builtin);
-    clear(sshBox, card(t('inf.dns'), h('div.stack', { style: { gap: '10px' } },
-      h('p.small.muted', t('inf.dns_desc')),
-      d.error ? h('div.guard.deny', icon('alert'), h('pre.mono.small', d.error)) : null,
-      zones.length ? zones.map(zoneCard) : h('div.muted.small', t('inf.dns_none')),
-      h('div.tiny.muted', t('inf.dns_builtin'), ': ', d.zones.filter(z => z.builtin).map(z => z.zone).join(', ') || '—'),
-      h('div.vol-h', t('inf.dns_query')),
-      h('div.row', { style: { gap: '8px', flexWrap: 'wrap', alignItems: 'center' } }, h('span.mono.small', 'dig @'), qSrv, qName, qType, h('button.btn.sm.primary', { onclick: query }, t('inf.dns_ask'))),
-      qOut, sourceLine(d._source)),
-      { iconName: 'network', actions: [h('button.btn.sm.primary', { onclick: () => runAction({ action: 'dns.zone_add', title: t('inf.dns_zone_add'), iconName: 'plus',
-        values: { zone: 'lac-test.lan', ns: 'ns', ns_ip: '' }, fields: [{ name: 'zone', label: t('inf.dns_zone'), required: true }, { name: 'ns', label: t('inf.dns_ns') }, { name: 'ns_ip', label: t('inf.dns_ns_ip') }] }).then(dns) }, icon('plus', 'sm'), t('inf.dns_zone_add'))] }));
     sshBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 

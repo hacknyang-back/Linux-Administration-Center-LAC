@@ -13,7 +13,7 @@ from lac.core.runner import Runner
 from test_remote import sshd  # noqa: F401 — fixture: a throwaway non-root sshd on 127.0.0.1
 
 ROUTES = ["/api/infra", "/api/infra/ssh", "/api/infra/nfs", "/api/infra/samba", "/api/infra/dns", "/api/infra/dns/query",
-          "/api/infra/time", "/api/infra/dhcp", "/api/infra/nginx", "/api/infra/apache", "/api/infra/mariadb",
+          "/api/infra/dns/compare", "/api/infra/time", "/api/infra/dhcp", "/api/infra/nginx", "/api/infra/apache", "/api/infra/mariadb",
           "/api/infra/tomcat", "/api/infra/http"]
 
 
@@ -126,3 +126,81 @@ def test_tomcat_route_connectors(client, monkeypatch):
     _read_answers(monkeypatch, {"tomcat.read": [(0, "<Server><broken></Server>")]})
     d = client.get("/api/infra/tomcat").json()
     assert d["connectors"] is None and "server.xml" in d["error"]["message"]
+
+
+# ------------------------------------------------------------------ DNS console (D1)
+ZONES = '''options {
+\tdirectory "/var/cache/bind";
+};
+zone "lab.test" {
+\ttype master;
+\tfile "db.lab.test";
+};
+'''
+DUMP = ("lab.test.\t3600\tIN SOA\tns.lab.test. admin.lab.test. 7 3600 900 604800 300\n"
+        "www.lab.test.\t3600\tIN A\t192.0.2.10\n"
+        "lab.test.\t3600\tIN MX\t10 Mail.LAB.test.\n")
+
+
+def _named(monkeypatch, answers=None, checkzone_rc=0):
+    """A server with BIND: named-checkconf, named-checkzone and dig answer from here (fixture data). Returns the argv log."""
+    seen = []
+    real_which, real_run = LocalExecutor.which, LocalExecutor.run
+
+    def run(self, argv, **kw):
+        out = {"named-checkconf": (0, ZONES), "named-checkzone": (checkzone_rc, DUMP if not checkzone_rc else "")}.get(argv[0])
+        if argv[0] == "dig":
+            name, type_ = argv[2], argv[3]
+            vals = (answers or {}).get((name, type_), [])
+            out = (0, f";; ->>HEADER<<- opcode: QUERY, status: {'NOERROR' if vals else 'NXDOMAIN'}, id: 1\n"
+                      + "".join(f"{name}\t3600\tIN\t{type_}\t{v}\n" for v in vals))
+        if out is None:
+            return real_run(self, argv, **kw)
+        seen.append(argv)
+        return ExecResult(kind="exec", display=" ".join(argv), argv=argv, returncode=out[0], stdout=out[1], stderr="")
+
+    monkeypatch.setattr(LocalExecutor, "run", run)
+    monkeypatch.setattr(LocalExecutor, "which", lambda self, n: f"/usr/sbin/{n}" if n in ("named", "named-checkconf") else real_which(self, n))
+    return seen
+
+
+def test_dns_route_soa_kind_and_relative_zone_file(client, monkeypatch):
+    seen = _named(monkeypatch)
+    z = client.get("/api/infra/dns").json()["zones"][0]
+    assert z["kind"] == "forward" and z["view"] is None and z["soa"]["serial"] == 7
+    assert z["system"] is False and len(z["records"]) == 3
+    check = next(a for a in seen if a[0] == "named-checkzone")
+    assert check[:3] == ["named-checkzone", "-w", "/var/cache/bind"]        # relative file names are BIND's directory
+
+
+def test_dns_route_unreadable_zone_is_not_an_empty_zone(client, monkeypatch):
+    _named(monkeypatch, checkzone_rc=1)
+    z = client.get("/api/infra/dns").json()["zones"][0]
+    assert z["check"]["ok"] is False and z["records"] is None and z["soa"] is None
+
+
+def test_dns_compare_same_and_differs(client, monkeypatch):
+    _named(monkeypatch, answers={("www.lab.test.", "A"): ["192.0.2.10"], ("lab.test.", "MX"): ["10 mail.lab.test."]})
+    q = lambda name, type_: client.get("/api/infra/dns/compare", params={"zone": "lab.test", "name": name, "type": type_}).json()
+    d = q("www.lab.test.", "A")
+    assert d["match"] == "same" and d["file"] == ["192.0.2.10"] and d["answer"]["server"] == "127.0.0.1"
+    assert q("lab.test.", "MX")["match"] == "same"                        # names compare without case
+    assert q("ns.lab.test.", "A")["match"] == "not_in_file"
+    _named(monkeypatch, answers={("www.lab.test.", "A"): ["192.0.2.99"]})
+    assert q("www.lab.test.", "A")["match"] == "differs"
+    _named(monkeypatch, answers={})
+    d = q("www.lab.test.", "A")
+    assert d["match"] == "no_answer" and d["answer"]["status"] == "NXDOMAIN"
+
+
+@pytest.mark.parametrize("params,status", [
+    ({"zone": "other.test", "name": "www.other.test.", "type": "A"}, 404),
+    ({"zone": "lab.test", "name": "-f/etc/shadow", "type": "A"}, 400),
+    ({"zone": "lab.test", "name": "+short.", "type": "A"}, 400),
+    ({"zone": "lab.test", "name": "www.lab.test.", "type": "AXFR"}, 400),
+    ({"zone": "lab.test", "name": "www.lab.test.", "type": "A", "server": "-x"}, 400),
+    ({"zone": "lab.test", "name": "www.lab.test.", "type": "A", "server": "@evil"}, 400)])
+def test_dns_compare_rejects_bad_input(client, monkeypatch, params, status):
+    seen = _named(monkeypatch)
+    assert client.get("/api/infra/dns/compare", params=params).status_code == status
+    assert not [a for a in seen if a[0] == "dig"]

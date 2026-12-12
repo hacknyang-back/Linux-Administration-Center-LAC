@@ -94,7 +94,7 @@ export function workspace(root, { mod, ctx }) {
       return;
     }
     clear(bar, state === 'running' ? null : h('div.guard.warn', icon('alert'), h('div', t('svc.down_p'))),
-      tabs(mod.tabs.map(x => ({ id: x.id, label: L(x.label), icon: x.icon })), v => { tab = v; setUrl(); paint(); }, tab));
+      Object.assign(tabs(mod.tabs.map(x => ({ id: x.id, label: L(x.label), icon: x.icon })), v => { tab = v; setUrl(); paint(); }, tab), { className: 'tabs svc-tabs' }));
     paint();
   }
 
@@ -111,7 +111,7 @@ export function workspace(root, { mod, ctx }) {
       return;
     }
     if (gone || my !== seq) return;
-    const s = sum.services[0], [cls, key] = svcBadge(s);
+    const s = sum.services.find(x => x.id === id), [cls, key] = svcBadge(s);   // by id: never show another service in its place
     state = svcState(s);
     data = d;
     clear(summary, card(h('span', s.title), h('div.stack', { style: { gap: '10px' } },

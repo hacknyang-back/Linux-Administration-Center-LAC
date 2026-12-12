@@ -273,7 +273,7 @@ export function dataTable({ columns, rows, key = 'id', selectable = false, onRow
         onclick: e => { if (onRow && !e.target.closest('button, input, a, select, label')) onRow(row, tr); } },
         selectable ? h('td.cb', h('input', { type: 'checkbox', checked: state.sel.has(row[key]),
           onchange: e => { e.target.checked ? state.sel.add(row[key]) : state.sel.delete(row[key]); render(); } })) : null,
-        columns.map(c => h('td', { class: [c.num ? 'num' : '', c.cls || ''].join(' ') }, c.render ? c.render(row) : (row[c.key] ?? ''))));
+        columns.map(c => h('td', { class: [c.num ? 'num' : '', c.cls || ''].join(' '), 'data-label': typeof c.label === 'string' && c.label ? c.label : null }, c.render ? c.render(row) : (row[c.key] ?? ''))));
       return tr;
     }) : h('tr', h('td', { colSpan: columns.length + (selectable ? 1 : 0) }, state.pending ? h('div.loading', h('span.spinner')) : h('div.empty', icon('search'), empty || t('no_items')))));
     all.checked = v.length > 0 && v.every(x => state.sel.has(x[key]));
