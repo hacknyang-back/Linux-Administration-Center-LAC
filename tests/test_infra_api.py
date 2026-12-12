@@ -491,8 +491,8 @@ def test_apache_vhost_reads_its_own_block(client, monkeypatch):
 
 
 def _mariadb_rows(rc=0, replica=""):
-    rows = ["10.6.18-MariaDB\n", "mysql\nlab\n", "app\tlocalhost\n", "port\t3306\n", "Uptime\t5\n", "app\tlocalhost\tlab\treadwrite\n",
-            "7\tapp\tlocalhost\tlab\tQuery\t1\tNULL\n"]
+    rows = ["10.6.18-MariaDB\n", "mysql\nlab\n", "app\tlocalhost\tnone\n", "port\t3306\n", "Uptime\t5\n", "app\tlocalhost\tlab\treadwrite\n",
+            "mysql\t2539520\n", "7\tapp\tlocalhost\tlab\tQuery\t1\tNULL\n"]
     return [(rc, r if not rc else "") for r in rows] + [(rc, replica)]
 
 
@@ -703,3 +703,21 @@ def test_audit_list_can_be_limited_to_one_target(client, tmp_path):
     assert rows and {r["target"] for r in rows} == {"local"}
     assert client.get("/api/audit", params={"target": "local"}).json()["items"] == rows
     assert client.get("/api/audit", params={"target": "no-such-server"}).json()["items"] == []
+
+
+def test_mariadb_global_privileges_resources_and_sizes(client, monkeypatch):
+    """§12: an account with global ALL is not 'no grants'; resource counters and data size per database are read."""
+    from lac.core.actions import web as WB
+    _installed(monkeypatch)
+    n = len(WB.MARIADB_SQL)
+    ans = [(0, "")] * n
+    ans[0] = (0, "10.6.22\n")
+    ans[2] = (0, "root\tlocalhost\tall\nlac-test-ro\t%\tnone\n")
+    ans[4] = (0, "Uptime\t100\nThreads_connected\t2\nMax_used_connections\t7\nSlow_queries\t1\nInnodb_buffer_pool_bytes_data\t8388608\n")
+    ans[WB.MARIADB_SQL.index(WB.MARIADB_SIZES)] = (0, "mysql\t2539520\nlac_test\tNULL\n")
+    _read_answers(monkeypatch, {"db.mariadb_read": ans + [(0, "")]})
+    d = client.get("/api/infra/mariadb").json()
+    assert d["users"] == [{"user": "root", "host": "localhost", "global": "all"}, {"user": "lac-test-ro", "host": "%", "global": "none"}]
+    assert d["status"]["Max_used_connections"] == "7" and d["status"]["Innodb_buffer_pool_bytes_data"] == "8388608"
+    assert d["sizes"] == {"mysql": 2539520, "lac_test": 0}
+    assert all(k in WB.MARIADB_SQL[4] for k in ("Max_used_connections", "Slow_queries", "Innodb_buffer_pool_bytes_data"))

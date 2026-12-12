@@ -6,6 +6,10 @@ import { listCard, mono, badge, row, warn, wrap } from './common.js';
 import { prov } from './prov.js';
 
 addStrings({
+  'db.resources': ['Resources (since start)', '자원 (시작 이후)'], 'db.max_used': ['Most connections at once', '동시 최대 연결 수'], 'db.slow': ['Slow queries', '느린 쿼리'],
+  'db.buffer': ['InnoDB buffer pool data', 'InnoDB 버퍼 풀 데이터'], 'db.data_size': ['Data + indexes', '데이터 + 인덱스'],
+  'db.resources_p': ['Counters from SHOW GLOBAL STATUS since the server started; sizes from information_schema.TABLES. They are totals, not a live graph.', 'SHOW GLOBAL STATUS 의 서버 시작 이후 누적값이며 크기는 information_schema.TABLES 기준입니다. 실시간 그래프가 아닙니다.'],
+  'db.global': ['Global (*.*)', '전역 (*.*)'], 'db.global_none': ['no global rights', '전역 권한 없음'],
   'db.version': ['Version', '버전'], 'db.bind': ['bind-address : port', 'bind-address : 포트'], 'db.uptime': ['Uptime (s)', '가동 시간(초)'],
   'db.conns': ['Connections', '연결'], 'db.no_conns': ['No connection is listed.', '표시할 연결이 없습니다.'],
   'db.no_sql': ['SQL statement text is not read.', 'SQL 문장 내용은 읽지 않습니다.'], 'db.command': ['Command', '명령'], 'db.seconds': ['Seconds', '초'],
@@ -38,6 +42,7 @@ export const meta = { id: 'mariadb', title: ['MariaDB', 'MariaDB'], audit: 'db.'
 export const load = api => api.get('/api/infra/mariadb');
 
 const SYS_DB = new Set(['mysql', 'information_schema', 'performance_schema', 'sys']), SYS_USER = new Set(['root', 'mariadb.sys', 'mysql', 'debian-sys-maint']);
+const bytes = n => n == null ? '—' : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KiB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MiB` : `${(n / 1073741824).toFixed(2)} GiB`;
 const banners = (data, ws) => (data.error ? [ws.blocked(data.error)] : []);
 const known = x => x === null || x === undefined ? t('svc.unknown') : String(Array.isArray(x) ? x.length : x);
 const act = (ws, action, title, o) => ws.action({ action, title, iconName: 'database', ...o });
@@ -62,12 +67,18 @@ export const tabs = [
     const v = data.variables, st = data.status;
     el.append(card('MariaDB', kv([[t('db.version'), mono(data.version)], [t('db.bind'), v ? mono(`${v.bind_address || '?'} : ${v.port || '?'}`) : t('svc.unknown')],
       [t('db.uptime'), mono(st?.Uptime)], [t('inf.mdb_conns'), mono(st?.Threads_connected)], [t('db.databases'), known(data.databases)], [t('db.accounts'), known(data.users)]]),
-    { actions: [prov('runtime')] }), h('p.small.muted', t('inf.mdb_desc')));
+    { actions: [prov('runtime')] }),
+    // SHOW GLOBAL STATUS counters since the server started (Uptime): not a live load graph
+    card(t('db.resources'), st ? kv([[t('db.max_used'), mono(st.Max_used_connections)], ['Questions', mono(st.Questions)], [t('db.slow'), mono(st.Slow_queries)],
+      ['Aborted_connects', mono(st.Aborted_connects)], [t('db.buffer'), st.Innodb_buffer_pool_bytes_data == null ? '—' : mono(bytes(+st.Innodb_buffer_pool_bytes_data))],
+      [t('db.data_size'), data.sizes ? mono(bytes(Object.values(data.sizes).reduce((a, b) => a + b, 0))) : t('svc.unknown')]]) : h('div.muted.small', t('svc.unknown')),
+    { actions: [prov('runtime')] }), h('p.small.muted', t('db.resources_p')), h('p.small.muted', t('inf.mdb_desc')));
   } },
   { id: 'databases', label: ['Databases', '데이터베이스'], icon: 'database', render(el, data, ws) {
     el.append(...banners(data, ws));
     el.append(listCard(t('db.databases'), [
       { key: 'name', label: t('inf.mdb_dbs'), sort: true, render: r => h('b.mono', { style: wrap }, r.name) },
+      { key: 'size', label: t('db.data_size'), render: r => data.sizes ? mono(bytes(data.sizes[r.name] ?? 0)) : h('span.muted', t('svc.unknown')) },
       { key: 'ops', label: '', render: r => SYS_DB.has(r.name) ? badge('', t('db.system')) : remove(ws, 'db.mariadb_db_drop', r.name, { database: r.name }) }],
     data.databases && data.databases.map(name => ({ name })), { empty: '—', kind: 'runtime',
       actions: [h('button.btn.sm.primary', { onclick: () => act(ws, 'db.mariadb_db_create', t('inf.mdb_db_add'), { values: { database: 'lac_test_app' }, fields: [{ name: 'database', label: t('inf.mdb_dbs'), required: true }] }) }, icon('plus', 'sm'), t('inf.mdb_db_add'))] }));
@@ -76,6 +87,8 @@ export const tabs = [
     el.append(...banners(data, ws));
     el.append(listCard(t('db.accounts'), [
       { key: 'user', label: t('inf.mdb_user'), sort: true, render: r => mono(`'${r.user}'@'${r.host}'`) },
+      // global (*.*) privileges from mysql.user: 'all' here means every database, whatever the per-database grants say
+      { key: 'global', label: t('db.global'), render: r => r.global == null ? h('span.muted', '—') : badge(r.global === 'all' ? 'warn' : r.global === 'none' ? '' : 'info', r.global === 'none' ? t('db.global_none') : `*.* ${r.global}`) },
       { key: 'ops', label: '', render: r => SYS_USER.has(r.user) ? badge('', t('db.system')) : remove(ws, 'db.mariadb_user_drop', `'${r.user}'@'${r.host}'`, { user: r.user, host: r.host }) }],
     data.users, { empty: '—', kind: 'runtime', key: 'n', actions: [h('button.btn.sm.primary', { onclick: () => act(ws, 'db.mariadb_user_set', t('inf.mdb_user_add'), { values: { user: 'lac_test_app', host: 'localhost' },
       fields: [{ name: 'user', label: t('inf.mdb_user'), required: true }, { name: 'host', label: t('inf.mdb_host'), help: t('inf.mdb_host_help'), full: true }, { name: 'password', label: t('password'), type: 'password', required: true }] }) }, icon('plus', 'sm'), t('inf.mdb_user_add'))] }),

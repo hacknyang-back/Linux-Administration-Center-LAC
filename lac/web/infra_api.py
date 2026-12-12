@@ -636,11 +636,13 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
             pairs = lambda n: None if rows[n] is None else {x[0]: x[1] for x in rows[n] if len(x) > 1}
             out.update({"version": rows[0][0][0] if rows[0] else None,
                         "databases": None if rows[1] is None else [x[0] for x in rows[1]],
-                        "users": table(2, ("user", "host")), "variables": pairs(3), "status": pairs(4),
+                        "users": table(2, ("user", "host", "global")), "variables": pairs(3), "status": pairs(4),
+                        # bytes of data + indexes per database (information_schema; NULL = no tables yet)
+                        "sizes": None if rows[6] is None else {x[0]: int(x[1]) if x[1].isdigit() else 0 for x in rows[6] if len(x) > 1},
                         "grants": table(5, ("user", "host", "db", "level")),
-                        "processlist": None if rows[6] is None else [
+                        "processlist": None if rows[7] is None else [
                             {k: None if v == "NULL" else v for k, v in zip(("id", "user", "host", "db", "command", "time", "state"), x)}
-                            for x in rows[6] if len(x) == 7],
+                            for x in rows[7] if len(x) == 7],
                         "replica": None, "replica_error": None})
             if complete:
                 repl = r.steps[-1]

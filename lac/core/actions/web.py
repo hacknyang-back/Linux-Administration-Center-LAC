@@ -287,14 +287,19 @@ def parse_replica(text: str) -> dict | None:
             "last_error": next((row[n] for n in ("Last_Error", "Last_IO_Error", "Last_SQL_Error") if row.get(n)), None)}
 
 
+MARIADB_SIZES = "SELECT table_schema, SUM(data_length + index_length) FROM information_schema.TABLES GROUP BY table_schema"
 MARIADB_SQL = [
     "SELECT VERSION()",
     "SHOW DATABASES",
-    "SELECT user, host FROM mysql.user ORDER BY user, host",
+    # global (*.*) level of each account: an account with global ALL has no rows in mysql.db but can do everything
+    "SELECT user, host, IF(Select_priv='Y' AND Insert_priv='Y' AND Update_priv='Y' AND Delete_priv='Y' AND Create_priv='Y' AND Drop_priv='Y', 'all', "
+    "IF(Insert_priv='Y' OR Update_priv='Y' OR Delete_priv='Y', 'readwrite', IF(Select_priv='Y', 'read', 'none'))) FROM mysql.user ORDER BY user, host",
     "SHOW GLOBAL VARIABLES WHERE Variable_name IN ('bind_address','port','wsrep_on','wsrep_cluster_name','wsrep_cluster_address','wsrep_node_name')",
-    "SHOW GLOBAL STATUS WHERE Variable_name IN ('Uptime','Threads_connected','wsrep_cluster_size','wsrep_cluster_status','wsrep_local_state_comment','wsrep_ready','wsrep_incoming_addresses')",
+    "SHOW GLOBAL STATUS WHERE Variable_name IN ('Uptime','Threads_connected','Max_used_connections','Slow_queries','Questions',"
+    "'Aborted_connects','Innodb_buffer_pool_bytes_data','wsrep_cluster_size','wsrep_cluster_status','wsrep_local_state_comment','wsrep_ready','wsrep_incoming_addresses')",
     "SELECT User, Host, Db, IF(Select_priv='Y' AND Insert_priv='Y' AND Update_priv='Y' AND Delete_priv='Y' AND Create_priv='Y' AND Drop_priv='Y', 'all', "
     "IF(Insert_priv='Y', 'readwrite', IF(Select_priv='Y', 'read', 'other'))) FROM mysql.db ORDER BY Db, User, Host",
+    MARIADB_SIZES,
     "SELECT ID, USER, HOST, DB, COMMAND, TIME, STATE FROM information_schema.PROCESSLIST",   # no INFO: statement text stays private
 ]
 

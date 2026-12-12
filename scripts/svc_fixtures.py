@@ -272,8 +272,11 @@ def tomcat(known=True):
 def mariadb(known=True):
     k = lambda v: v if known else None
     body = {"installed": True, "version": k("10.6.18-MariaDB"), "databases": k(["mysql", "lac_test_app"]),
-            "users": k([{"user": "root", "host": "localhost"}, {"user": "lac_test_app", "host": "192.0.2.%"}]),
-            "variables": k({"bind_address": "127.0.0.1", "port": "3306", "wsrep_on": "OFF"}), "status": k({"Uptime": "3600", "Threads_connected": "2"}),
+            "users": k([{"user": "root", "host": "localhost", "global": "all"}, {"user": "lac_test_app", "host": "192.0.2.%", "global": "none"},
+                        {"user": "lac_test_admin", "host": "localhost", "global": "all"}]),
+            "sizes": k({"mysql": 2539520, "lac_test_app": 49152}),
+            "variables": k({"bind_address": "127.0.0.1", "port": "3306", "wsrep_on": "OFF"}), "status": k({"Uptime": "3600", "Threads_connected": "2", "Max_used_connections": "7", "Slow_queries": "1", "Questions": "420",
+                                                                                                                 "Aborted_connects": "0", "Innodb_buffer_pool_bytes_data": "8388608"}),
             "grants": k([{"user": "lac_test_app", "host": "192.0.2.%", "db": "lac_test_app", "level": "readwrite"}]),
             "processlist": k([{"id": "7", "user": "lac_test_app", "host": "192.0.2.5:51000", "db": "lac_test_app", "command": "Sleep", "time": "12", "state": None}]),
             "replica": None, "replica_error": None if known else "mariadb exit 1", "_source": SRC}
@@ -812,4 +815,19 @@ def time_sync_checks(open_page, settle, check, out, text):
     pg.close()
 
 
-CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks, editor_apply_checks, entry_checks, dns_flag_checks, time_sync_checks]
+def mariadb_rights_checks(open_page, settle, check, out, text):
+    """§12: an account with global ALL is shown as such (it has no per-database grant rows); resources and sizes (B8)."""
+    pg = open_page("#/svc/mariadb/accounts", mariadb())
+    row = pg.locator(".main tbody tr", has_text="lac_test_admin").first
+    check("mariadb: global ALL is visible on an account without database grants", "*.* all" in row.inner_text(), row.inner_text())
+    pg.close()
+    pg = open_page("#/svc/mariadb/overview", mariadb())
+    tx = text(pg)
+    check("mariadb: resources since start and data size", "동시 최대 연결 수" in tx and "8.0 MiB" in tx and "2.5 MiB" in tx, tx[:700])
+    pg.close()
+    pg = open_page("#/svc/mariadb/overview", mariadb(known=False))
+    check("mariadb: unread resources say unknown", "확인할 수 없음" in text(pg) or "알 수 없음" in text(pg), text(pg)[:500])
+    pg.close()
+
+
+CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks, editor_apply_checks, entry_checks, dns_flag_checks, time_sync_checks, mariadb_rights_checks]
