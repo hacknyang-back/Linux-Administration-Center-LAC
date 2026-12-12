@@ -24,9 +24,11 @@ from lac.core.runner import Runner  # noqa: E402
 R.load_all()
 S = settings()
 tmp = tempfile.mkdtemp(prefix="lac-test-priv-")
+data = tmp + "/lac-data"      # LAC refuses changes under the parent of its state dir; keep work files outside it
+os.mkdir(data)
 ex = LocalExecutor(S.helper_path)
-rb = RollbackManager(tmp + "/state")
-run = Runner(ex, AuditLog(tmp + "/audit.db"), getpass.getuser(), tmp + "/state", rb)
+rb = RollbackManager(data + "/state")
+run = Runner(ex, AuditLog(data + "/audit.db"), getpass.getuser(), data + "/state", rb)
 rb.attach(run)
 ONLY = set(sys.argv[sys.argv.index("--only") + 1].split(",")) if "--only" in sys.argv else None
 results, cleanup = [], []
