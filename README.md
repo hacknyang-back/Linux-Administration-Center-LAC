@@ -106,6 +106,8 @@ sudo bash scripts/setup-privileged.sh     # 시스템 변경 기능: root 소유
 
 검사 결과, 수용한 위험, **검사하지 못한 항목**은 [Security & Trust](docs/SECURITY_AND_TRUST.md)와 앱의 보안·신뢰 화면에 있습니다. 프로젝트 자체 검사이며 **공식 인증이 아닙니다**. 취약점 신고는 [SECURITY.md](SECURITY.md)를 따라 주세요.
 
+![보안·신뢰 화면: 평가한 커밋, 빌드 일치 표시, 10개 검증 영역 PASS 6·미검사 3·재검사 필요 1](docs/screenshots/v1.1.0/security.webp)
+
 ## 지원 환경과 알려진 제한
 
 - 관리 서버와 원격 대상 모두 **Ubuntu 22.04** 기준입니다. 다른 배포판·버전은 지원한다고 표시하지 않습니다.

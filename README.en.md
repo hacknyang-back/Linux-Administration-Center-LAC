@@ -106,6 +106,10 @@ Then open **http://127.0.0.1:8000** and create the administrator (there is no de
 
 Check results, accepted risks and **what was not tested** are in [Security & Trust](docs/SECURITY_AND_TRUST.md) and on the in-app page. These are the project's own tests, **not a certification**. To report a vulnerability see [SECURITY.md](SECURITY.md).
 
+For v1.1.0: 6 of 10 areas pass, 1 needs a retest and 3 were not run (DAST, malware scan, traffic capture).
+
+![Security & Trust page: assessed commit, build match, areas passed, not tested and needing a retest](docs/screenshots/v1.1.0/security.webp)
+
 ## Supported environment and known limits
 
 - Manager and managed servers: **Ubuntu 22.04**. Other releases and distributions are not claimed.

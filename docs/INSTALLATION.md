@@ -84,7 +84,7 @@ rm -rf ~/lac/lac-1.1.0                  # 프로그램 폴더 (데이터는 남�
 # root 헬퍼 제거(root): /etc/sudoers.d/lac-helper  /usr/local/libexec/lac  /usr/local/lib/lac  /etc/lac
 ```
 
-## 검증 상태 (v1.0.1)
+## 검증 상태 (v1.1.0)
 
-- 이 문서의 3~6절 명령은 개발 VM(Ubuntu 22.04)의 격리 데이터 디렉터리·별도 포트에서 실행해 확인했습니다.
-- **깨끗한 Ubuntu 22.04 VM 에서의 전체 설치**와 **GitHub Release 에서 내려받는 2절**은 릴리스 게시와 새 VM 이 준비된 뒤 검증합니다. 결과는 [VERIFICATION.md](../VERIFICATION.md) 의 "Clean install" 절에 기록합니다.
+- 릴리스 압축본으로 **설치 → 최초 관리자 → 로그인 → 백업·재시작**, **1.0.1 → 1.1.0 업데이트 → 롤백**을 개발 VM(Ubuntu 22.04)의 격리 인스턴스에서 확인했습니다([기록](../VERIFICATION.md) "v1.1.0 release").
+- **깨끗한 Ubuntu 22.04 에서의 설치는 재현하지 못했습니다.** 개발 VM 에는 필요한 시스템 패키지가 이미 있어, 빈 시스템에서 `install.sh` 와 `setup-privileged.sh` 가 패키지를 설치하는 단계는 확인되지 않았습니다. 문제가 있으면 알려 주세요.

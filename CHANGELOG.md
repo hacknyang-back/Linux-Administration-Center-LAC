@@ -8,7 +8,7 @@
 
 v1.0.1 이후의 모든 변경이다. DB 는 테이블 `fleet_last` 하나가 추가된다. **`lac/core` 변경 → 업데이트 후 root 헬퍼를 다시 설치해야 한다**
 (`sudo bash scripts/setup-privileged.sh`; 다르면 root 작업은 `permission_required` 로 거부되고 화면에 안내). 아래 소제목의 검증 수치는 **그 작업 시점의
-기록**이며, 출시 코드의 검증 결과는 [VERIFICATION.md](VERIFICATION.md) "v1.1.0 출시" 절과 [Security & Trust](docs/SECURITY_AND_TRUST.md) 에 있다.
+기록**이며, 출시 코드의 검증 결과는 [VERIFICATION.md](VERIFICATION.md) "v1.1.0 release" 절과 [Security & Trust](docs/SECURITY_AND_TRUST.md) 에 있다.
 
 ### 관계 시각화와 설정 구문 강조 (출시 마무리)
 - **선의 종류가 근거를 뜻한다**(모든 서비스 구조 그림): 실선 = 지금 관찰, 점선 = 설정·기록에서 유도, 점선 `?` = 확인 못 함, 빨간 `×` = 받는 쪽이 없음을 관찰.

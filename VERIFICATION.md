@@ -1124,7 +1124,25 @@ On the development machine with the same code: `pytest` 454 passed, i18n 1564 ke
 `e2e_fleet.py` 34/34, `verify_unprivileged.py` 22/22, `compare_consoles.py` 0 differ (10 root-only items unverified: the installed
 helper is outdated). Static analysis: the same findings as on `eda82f9` (Bandit 188, Semgrep 6 + 6, fuzzing 0 crashes).
 
-## Clean install (pending)
-To be filled in after the clean Ubuntu 22.04 VM is available: OS image and package baseline, each INSTALLATION.md step, first
-admin, service restart, helper install and match, remote node registration and a safe `lac-test-` action, data preservation,
-update and rollback.
+## v1.1.0 release (2026-12-13, commit `9c2cb79`)
+
+| Check | Command | Result |
+|---|---|---|
+| pytest | `.venv/bin/python -m pytest -q tests` | 461 passed |
+| i18n / design package | `scripts/check_i18n.py`, `scripts/build_design_package.py --check` | 1611 keys, 0 missing / in sync |
+| Console browser regression | `scripts/e2e_consoles.py` | 491/491 |
+| Screen audit | `scripts/ui_audit.py --interact --server=<test node>` | 346 views (local + one remote node, 5 viewports), 0 issues |
+| Privileged regression on the manager | `scripts/verify_privileged.py --only users,acl,services,storage,luks` (helper `7e1bb686e07974ae`) | 92/92, no leftovers. The first run was 86/92: the script kept its work files inside the folder LAC protects as its own data; script fixed. `network, firewall, raid-lvm, quota, infra, auto-rollback` were not run in this pass |
+| Remote node | [docs/REMOTE_NODE_VERIFICATION.md](docs/REMOTE_NODE_VERIFICATION.md) | 930 checks at `e1e76f0`; not repeated after the relation diagrams and highlighting |
+| Relation diagrams | `tests/test_relations.py`, `tests/test_infra_api.py`, fixtures in the console regression, local screens | pass; `scripts/verify_relations.py` (lab on a node) **was not run** — it needs sudo on the node |
+| Security | [docs/SECURITY_AND_TRUST.md](docs/SECURITY_AND_TRUST.md) | 6 PASS, 1 RETEST REQUIRED, 3 NOT TESTED |
+
+### Install, update, rollback from release archives
+
+Isolated instance on the development VM (own data folder, config, ports 8017/8018, user unit `lac-test-up`; the real `lac`
+unit and data untouched): v1.0.1 archive `install.sh --with-ansible --service` → admin created, login 200 → `./run.sh update
+--from <release files>` → SHA-256 OK, 1.1.0 running, admin preserved, login 200 → `./run.sh rollback` → 1.0.1 running, login 200
+→ fresh install of `lac-1.1.0.tar.gz` → login 200, `backup` and `restart` pass, login after restart 200 → service removed.
+
+**Not done: installation on a clean Ubuntu 22.04.** No clean machine, container runtime or root was available on the
+development VM, so the system-package steps of `install.sh` and `setup-privileged.sh` were not exercised from zero.
