@@ -42,7 +42,7 @@ TARGET_HEADER = "x-lac-target"
 REMOTE_OK = ("/api/dashboard", "/api/metrics", "/api/services", "/api/logs", "/api/packages", "/api/actions/",
              "/api/users", "/api/groups", "/api/files", "/api/processes", "/api/ports", "/api/cron", "/api/storage",
              "/api/firewall", "/api/network", "/api/infra", "/api/sysconf", "/api/backups", "/api/archive/list", "/api/luks/dump",
-             "/api/editor")
+             "/api/editor", "/api/discovery")
 TARGET_FREE = ("/api/session", "/api/login", "/api/logout", "/api/setup", "/api/password", "/api/meta", "/api/servers",
                "/api/audit", "/api/guide", "/api/security", "/api/rollbacks", "/api/cron/describe", "/api/terminal/ticket",
                "/api/topology")
@@ -1152,6 +1152,33 @@ def create_app(s: Settings | None = None) -> FastAPI:
                            args={k: srv[k] for k in ("name", "host", "port", "user", "role")} if srv else {},
                            message=message, steps=list(steps))
         return st.audit.record(res, "servers", actor, "web", [])
+
+    @app.get("/api/discovery")
+    def discovery(request: Request, refresh: bool = False, sess=Depends(require)):
+        """Live topology of ONE server (the selected target): what is installed, running and listening there, plus the
+        LAC manager itself when the target is this machine. Cached per target for a few seconds; ?refresh=1 re-reads."""
+        from ..core.queries import discovery as QD
+        srv = getattr(request.state, "server", None)
+        key = f"srv:{srv['id']}" if srv else "local"
+
+        def run():
+            ex, lang = ex_for(request), lang_of(request)
+            node = {"name": srv["name"] if srv else os.uname().nodename, "address": srv["host"] if srv else s.host,
+                    "remote": bool(srv), "role": srv.get("role") if srv else None,
+                    "status": srv.get("status") if srv else "local", "last_ok_at": srv.get("last_ok_at") if srv else None}
+            try:
+                r = runner_for(request).read("infra.sockets", {}, lang)   # root: socket owners (helper / sudo -n)
+                ss_root = r.steps[0].stdout if r.status == "success" and r.steps else None
+                with trace() as calls:
+                    out = QD.discover(ex, ss_root, manager=None if srv else QD.manager_info(s), remote=bool(srv))
+                out["_source"] = [x.display for x in r.steps] + calls
+                out["owners_note"] = None if ss_root is not None else r.status
+            except Exception as e:   # unreachable target, missing tools: say so, never an empty "all fine" picture
+                out = {"services": [], "other_listeners": [], "owners_known": False, "manager": None, "remote": bool(srv),
+                       "checked_at": time.time(), "error": str(e)[:300], "_source": []}
+            out["node"] = node
+            return out
+        return QD.cached(key, run, refresh)
 
     @app.get("/api/topology")
     def topology(sess=Depends(require)):
