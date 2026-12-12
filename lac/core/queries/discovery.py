@@ -70,7 +70,10 @@ def classify(svc: dict, dpkg: dict, have: set[str], owners_known: bool) -> dict:
     held = [p for p in ports if p["state"] == "other"]
     mine = [p for p in ports if p["state"] == "listening"]
     unknown = [p for p in ports if p["state"] == "unknown"]
-    if not installed:
+    tables = " ".join(svc.get("unread") or [])
+    if "dpkg-query" in tables or "systemctl" in tables:
+        state = "not_checked"            # package or unit table unread: neither "not installed" nor "stopped" is known
+    elif not installed:
         state = "config_only" if (removed or conf_present) else "not_installed"
     elif held and (active or failed):
         state = "port_conflict"
@@ -78,6 +81,8 @@ def classify(svc: dict, dpkg: dict, have: set[str], owners_known: bool) -> dict:
         state = "failed"
     elif not active:
         state = "stopped"
+    elif any(p["state"] == "unread" for p in ports):
+        state = "not_checked"            # running, but the socket table could not be read
     elif mine:
         state = "running"
     elif unknown:
@@ -101,7 +106,7 @@ def discover(ex, ss_root: str | None, *, manager: dict | None = None, remote: bo
     dpkg = _dpkg_states(ex, pkgs)
     have = _existing(ex, sorted({c for s in st["services"] for c in s["configs"]}))
     # the socket table as this account sees it: owners of its own processes are visible without root (the LAC manager)
-    socks = IN.parse_ss(ss_root if owners_known else ex.run(["ss", "-ltnupH"]).stdout)
+    socks = [] if st.get("sockets_unread") else IN.parse_ss(ss_root if owners_known else ex.run(["ss", "-ltnupH"]).stdout)
     services, claimed = [], set()
     for s in st["services"]:
         c = classify(s, dpkg, have, owners_known)
@@ -143,7 +148,8 @@ def discover(ex, ss_root: str | None, *, manager: dict | None = None, remote: bo
         m["procs"] = sorted(set(m["procs"]) | set(o["procs"]))
         m["loopback"] = m["loopback"] and o["loopback"]
     return {"services": services, "other_listeners": sorted(merged.values(), key=lambda o: (int(o["port"].split("/")[0]), o["port"])),
-            "owners_known": owners_known, "manager": manager, "remote": remote, "checked_at": time.time(), "ms": int((time.time() - t0) * 1000),
+            "owners_known": owners_known, "manager": manager, "remote": remote, "unread": st.get("unread", []),
+            "sockets_unread": bool(st.get("sockets_unread")), "checked_at": time.time(), "ms": int((time.time() - t0) * 1000),
             "_source": st.get("_source", [])}
 
 

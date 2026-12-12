@@ -83,11 +83,23 @@ def status(ex, ss_text: str | None = None) -> dict:
     without it a port is only known to be in use, not by which program."""
     pkgs = sorted({p for v in CATALOG.values() for p in v[1]})
     units = sorted({u for v in CATALOG.values() for u in v[2]})
-    inst = parse_dpkg(ex.run(["dpkg-query", "-W", "-f", "${Package}\t${db:Status-Abbrev}\t${Version}\n", *pkgs]).stdout)
-    show = parse_show(ex.run(["systemctl", "show", "--no-pager", "-p",
-                              "Id,LoadState,ActiveState,SubState,UnitFileState,MainPID,ControlGroup",
-                              *[u + ".service" for u in units]]).stdout)
-    socks = parse_ss(ss_text if ss_text is not None else ex.run(["ss", "-ltnuH"]).stdout)
+    rp = ex.run(["dpkg-query", "-W", "-f", "${Package}\t${db:Status-Abbrev}\t${Version}\n", *pkgs])
+    rs = ex.run(["systemctl", "show", "--no-pager", "-p", "Id,LoadState,ActiveState,SubState,UnitFileState,MainPID,ControlGroup",
+                 *[u + ".service" for u in units]])
+    rn = None if ss_text is not None else ex.run(["ss", "-ltnuH"])
+    # a table that could not be read is "not checked", never "not installed" / "stopped" / "closed". dpkg-query -W exits 1
+    # when some names are unknown: that is an answer, so only other stderr lines (or no answer at all) mean a failed read.
+    unread = []
+    if rp.returncode and (not rp.stdout.strip() or any(ln and "no packages found matching" not in ln for ln in rp.stderr.splitlines())):
+        unread.append(f"dpkg-query: {(rp.stderr.strip().splitlines() or [f'rc={rp.returncode}'])[-1][:160]}")
+    if rs.returncode and not rs.stdout.strip():
+        unread.append(f"systemctl: {(rs.stderr.strip().splitlines() or [f'rc={rs.returncode}'])[-1][:160]}")
+    sock_unread = bool(rn is not None and rn.returncode)
+    if sock_unread:
+        unread.append(f"ss: {(rn.stderr.strip().splitlines() or [f'rc={rn.returncode}'])[-1][:160]}")
+    inst = parse_dpkg(rp.stdout)
+    show = parse_show(rs.stdout)
+    socks = [] if sock_unread else parse_ss(ss_text if ss_text is not None else rn.stdout)
     out = []
     for sid, (title, ps, us, confs, chk, ports) in CATALOG.items():
         pids = set()
@@ -100,7 +112,7 @@ def status(ex, ss_text: str | None = None) -> dict:
             hits = [x for x in socks if x["port"] == int(n) and x["proto"] == proto]
             mine = [x for x in hits if any(pr["pid"] in pids for pr in x["procs"])]
             others = sorted({pr["name"] for x in hits for pr in x["procs"] if pr["pid"] not in pids})
-            state = ("listening" if mine else "other" if others else "unknown" if hits and ss_text is None
+            state = ("unread" if sock_unread else "listening" if mine else "other" if others else "unknown" if hits and ss_text is None
                      else "other" if hits else "closed")
             listening.append({"port": want, "state": state, "addrs": sorted({x["addr"] for x in (mine or hits)}),
                               "others": others})
@@ -116,8 +128,8 @@ def status(ex, ss_text: str | None = None) -> dict:
         out.append({"id": sid, "title": title, "packages": {p: inst.get(p) for p in ps},
                     "units": [{"unit": u, **{k: show.get(u, {}).get(k, "") for k in ("LoadState", "ActiveState", "SubState", "UnitFileState", "MainPID")}}
                               for u in us],
-                    "configs": confs, "check": " ".join(chk) if chk else None, "ports": listening})
-    return {"services": out, "owners_known": ss_text is not None}
+                    "configs": confs, "check": " ".join(chk) if chk else None, "ports": listening, "unread": unread})
+    return {"services": out, "owners_known": ss_text is not None, "unread": unread, "sockets_unread": sock_unread}
 
 
 register(Action(

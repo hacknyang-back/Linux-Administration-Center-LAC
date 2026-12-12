@@ -23,6 +23,7 @@ export async function render(root, ctx) {
     const d = await api.get('/api/infra');
     clear(body, h('div.stack', { style: { gap: '14px' } },
       d.owners_known ? null : h('div.guard.warn', icon('alert'), h('div', t('inf.owners_unknown'))),
+      d.unread?.length ? h('div.guard.warn', icon('alert'), h('div', t('inf.unread', { e: d.unread.join(' · ') }))) : null,
       // by purpose, not as one long list; a service the catalogue does not group is still shown
       ...[...GROUPS, ['inf.g_other', d.services.map(s => s.id).filter(id => !GROUPS.some(([, ids]) => ids.includes(id)))]]
         .map(([g, ids]) => [g, ids.map(id => d.services.find(s => s.id === id)).filter(Boolean)]).filter(([, list]) => list.length)

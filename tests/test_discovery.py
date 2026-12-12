@@ -9,7 +9,8 @@ from lac.core.queries import discovery as QD
 class FakeEx:
     """Answers the exact read-only commands discovery runs, from a scenario."""
 
-    def __init__(self, pkgs=None, units=None, socks=None, files=(), cgroups=None):
+    def __init__(self, pkgs=None, units=None, socks=None, files=(), cgroups=None, fail=()):
+        self.fail = set(fail)             # commands that fail as a whole (no systemd, dpkg lock, ss missing)
         self.pkgs = pkgs or {}            # name -> (abbrev, version)
         self.units = units or {}          # unit -> (ActiveState, SubState, MainPID)
         self.socks = socks or []          # (proto, addr, port, [(proc, pid)])
@@ -22,6 +23,8 @@ class FakeEx:
 
     def run(self, argv, **kw):
         self.calls.append(argv)
+        if argv[0] in self.fail:
+            return types.SimpleNamespace(stdout="", stderr=f"{argv[0]}: cannot run here", returncode=1, display=" ".join(argv))
         if argv[0] == "dpkg-query":
             fmt, names = argv[3], argv[4:]
             lines = []
@@ -231,3 +234,32 @@ def test_api_unreachable_server_is_an_error_not_an_empty_success(client):
     sid = client.post("/api/servers", json={"name": "gone", "host": "127.0.0.1", "port": 1, "user": "nobody"}).json()["id"]
     d = client.get("/api/discovery", headers={"X-LAC-Target": str(sid)}).json()
     assert d.get("error") and d["services"] == [] and d["node"]["remote"] is True
+
+
+# ---------------------------------------------------------------- a read that failed is "not checked", never "absent"
+@pytest.mark.parametrize("broken", ["systemctl", "dpkg-query"])
+def test_failed_read_is_not_checked_not_stopped_or_absent(broken):
+    d = QD.discover(FakeEx(**APACHE_RUNNING, fail={broken}), None)
+    a = by_id(d)["apache"]
+    assert a["state"] == "not_checked", a["state"]
+    assert broken in " ".join(a["unread"])
+    assert by_id(d)["nginx"]["state"] == "not_checked"     # nothing about nginx was read either
+
+
+def test_failed_socket_read_keeps_unit_state_but_ports_are_unread():
+    d = QD.discover(FakeEx(**APACHE_RUNNING, fail={"ss"}), None)
+    a = by_id(d)["apache"]
+    assert a["state"] == "not_checked" and all(p["state"] == "unread" for p in a["ports"])
+    assert d["other_listeners"] == [] and d["sockets_unread"]
+
+
+def test_dpkg_query_exit_1_for_absent_packages_is_a_normal_answer():
+    """dpkg-query -W exits 1 when SOME names are unknown: that is an answer ('not installed'), not a failed read."""
+    class Partial(FakeEx):
+        def run(self, argv, **kw):
+            r = super().run(argv, **kw)
+            if argv[0] == "dpkg-query":
+                r.returncode, r.stderr = 1, "dpkg-query: no packages found matching nginx\n"
+            return r
+    d = QD.discover(Partial(**APACHE_RUNNING), None)
+    assert by_id(d)["nginx"]["state"] == "not_installed" and by_id(d)["apache"]["state"] != "not_checked"

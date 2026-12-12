@@ -27,6 +27,8 @@ addStrings({
   'inf.start': ['Start', '시작'],
   'inf.stop': ['Stop', '중지'],
   'inf.restart': ['Restart', '재시작'],
+  'inf.not_checked': ['Not checked', '확인 안 됨'], 'inf.unread': ['Could not read: {e}. Installed and running are unknown, not "no".', '읽지 못함: {e}. 설치·실행 여부를 모르는 것이지 "없음"이 아닙니다.'],
+  'inf.p.unread': ['not read', '읽지 못함'], 'inf.reload': ['Reload', '다시 읽기'],
   'inf.owners_unknown': ['Socket owners could not be read as root (helper / sudo -n); ports are shown as "in use" only.', 'root 로 소켓 소유자를 읽지 못했습니다(헬퍼 / sudo -n). 포트는 "사용 중"으로만 표시합니다.'],
 });
 
@@ -34,13 +36,15 @@ export const UNIT_ST = u => u.ActiveState === 'active' ? ['ok', 'inf.running'] :
 export const installedPackages = s => Object.entries(s.packages).filter(([, v]) => v);
 export const loadedUnits = s => s.units.filter(u => u.LoadState === 'loaded');
 const mainUnit = s => loadedUnits(s).find(u => u.ActiveState === 'active') || loadedUnits(s)[0];
-/** 'not_installed' | 'running' | 'failed' | 'stopped' */
+/** 'not_checked' | 'not_installed' | 'running' | 'failed' | 'stopped' — not_checked: the package or unit table could not be read */
+export const tablesUnread = s => (s.unread || []).filter(x => /^(dpkg-query|systemctl):/.test(x));
 export function svcState(s) {
+  if (tablesUnread(s).length) return 'not_checked';
   if (!installedPackages(s).length) return 'not_installed';
   const u = mainUnit(s);
   return u?.ActiveState === 'active' ? 'running' : u?.ActiveState === 'failed' ? 'failed' : 'stopped';
 }
-export const svcBadge = s => ({ not_installed: ['', 'inf.not_installed'], running: ['ok', 'inf.running'], failed: ['err', 'inf.failed'], stopped: ['warn', 'inf.stopped'] })[svcState(s)];
+export const svcBadge = s => ({ not_checked: ['warn', 'inf.not_checked'], not_installed: ['', 'inf.not_installed'], running: ['ok', 'inf.running'], failed: ['err', 'inf.failed'], stopped: ['warn', 'inf.stopped'] })[svcState(s)];
 
 export function svcChain(s) {
   const portBadge = p => h('span.badge', { class: p.state === 'listening' ? 'ok' : p.state === 'closed' ? '' : 'warn', title: p.addrs.join(', '), style: { height: 'auto', minHeight: '22px', flexWrap: 'wrap', whiteSpace: 'normal', padding: '3px 8px', rowGap: '2px' } },
@@ -64,14 +68,16 @@ export function svcConfigs(s, target) {
       h('button.btn.sm.ghost', { title: t('inf.cfg_edit') + ': ' + c, onclick: () => openEditorModal(c, { target, edit: true }) }, icon('edit', 'sm'), t('inf.cfg_edit'))] : null)));
 }
 
+const RELOAD = new Set(['nginx', 'apache2', 'named', 'smbd']);   // ExecReload defined in the Ubuntu units
 /** Install, config check and start/stop/restart buttons; `run` is runAction bound to the page (target + reload). */
 export function svcButtons(s, run) {
-  const installed = svcState(s) !== 'not_installed';
+  const st = svcState(s), installed = st !== 'not_installed';
   const pkg = Object.keys(s.packages)[0];
   const verb = (v, u) => h('button.btn.sm', { onclick: () => run({ action: `service.${v}`, title: `systemctl ${v} ${u}`, iconName: 'server', fixed: { unit: u } }) }, t('inf.' + v));
   return [
     !installed ? h('button.btn.sm.primary', { onclick: () => run({ action: 'package.install', title: `${t('inf.install')}: ${pkg}`, iconName: 'package', fixed: { packages: [pkg] } }) }, icon('package', 'sm'), `${t('inf.install')} ${pkg}`) : null,
     installed && s.check ? h('button.btn.sm', { style: { height: 'auto', minHeight: '28px', whiteSpace: 'normal', textAlign: 'left', flexWrap: 'wrap', maxWidth: '100%' }, onclick: () => run({ action: 'infra.check', title: s.check, iconName: 'check', fixed: { service: s.id }, submitLabel: t('inf.check') }) }, icon('check', 'sm'), t('inf.check'), h('span.mono.tiny.muted', { style: { overflowWrap: 'anywhere', minWidth: 0 } }, ` ${s.check}`)) : null,
-    ...loadedUnits(s).flatMap(u => u.ActiveState === 'active' ? [verb('restart', u.unit), verb('stop', u.unit)] : [verb('start', u.unit)]),
+    // reload: re-read the configuration without dropping connections (systemctl reload), only where the unit supports it
+    ...loadedUnits(s).flatMap(u => u.ActiveState === 'active' ? [RELOAD.has(u.unit) ? verb('reload', u.unit) : null, verb('restart', u.unit), verb('stop', u.unit)] : [verb('start', u.unit)]),
   ];
 }

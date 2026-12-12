@@ -8,6 +8,7 @@ import { api, getTarget } from '../api.js';
 import { t, addStrings } from '../i18n.js';
 import { h, clear, icon, pageHead, card, fmt, loading, cmdLine, tabs, sourceLine } from '../ui.js';
 import { openEditorModal } from '../editor.js';
+import { CONSOLES } from '../svc/catalog.js';
 
 addStrings({
   'topo.desc': ['Live: every service discovered on the selected server, from its own package, systemd, process and socket tables. Roles: the WEB → WAS → DB chain of the registered servers, with real connection tests.',
@@ -42,9 +43,11 @@ addStrings({
   'lv.s.stopped': ['Installed · stopped', '설치됨 · 중지'], 'lv.s.config_only': ['Config only (package removed)', '설정만 남음 (패키지 제거)'], 'lv.s.not_installed': ['Not installed', '미설치'],
   'lv.s.not_checked': ['Not checked', '확인 안 됨'],
   'lv.p.listening': ['LISTEN (owned)', 'LISTEN (소유)'], 'lv.p.unknown': ['in use, owner unknown', '사용 중, 소유자 모름'], 'lv.p.other': ['held by {p}', '{p} 가 사용 중'], 'lv.p.closed': ['not listening', 'LISTEN 없음'],
+  'lv.p.unread': ['not read', '읽지 못함'],
+  'lv.unread': ['Part of this server could not be read ({e}): services that depend on it are "Not checked", not absent or stopped.', '이 서버의 일부를 읽지 못했습니다 ({e}): 그 정보가 필요한 서비스는 없음·중지가 아니라 "확인 안 됨"으로 표시합니다.'],
   'lv.p.extra': ['not the default port: found on the unit\'s own process', '기본 포트 아님: 이 유닛의 프로세스가 LISTEN'],
   'lv.pkg': ['Package', '패키지'], 'lv.unit': ['Unit', '유닛'], 'lv.pid': ['PID', 'PID'], 'lv.sock': ['Sockets', '소켓'], 'lv.conf': ['Config', '설정'],
-  'lv.detail': ['Service detail', '서비스 상세'], 'lv.logs': ['Logs', '로그'], 'lv.edit': ['Open config', '설정 열기'],
+  'lv.detail': ['Service detail', '서비스 상세'], 'lv.console': ['Console', '전문 콘솔'], 'lv.logs': ['Logs', '로그'], 'lv.edit': ['Open config', '설정 열기'],
   'lv.shares': ['{p} is also wanted by {s}: only one program can listen on it.', '{p} 는 {s} 도 사용하려는 포트입니다: 한 프로그램만 LISTEN 할 수 있습니다.'],
   'lv.conflict': ['{p} is held by {o} — this service cannot bind it.', '{p} 를 {o} 가 사용 중 — 이 서비스는 그 포트를 쓸 수 없습니다.'],
   'lv.removed': ['dpkg: removed, configuration kept (rc): {p}', 'dpkg: 제거됨, 설정 유지 (rc): {p}'],
@@ -58,7 +61,7 @@ const ST = { configured: ['info', 'info'], ok: ['ok', 'check'], fail: ['err', 'x
 const edgeState = e => e.state !== 'ok' ? (e.state || 'configured') : e.app?.state === 'ok' ? 'ok' : e.app?.state === 'fail' ? 'appfail' : 'appskip';
 const badge = s => h('span.badge', { class: ST[s][0] }, icon(ST[s][1], 'sm'), t('topo.st.' + s));
 const LV = { running: 'ok', running_client: 'ok', running_noport: 'warn', owner_unknown: 'info', port_conflict: 'err', failed: 'err', stopped: '', config_only: 'warn', not_installed: '', not_checked: 'warn' };
-const ACTIVE = new Set(['running', 'running_client', 'running_noport', 'owner_unknown', 'port_conflict', 'failed']);
+const ACTIVE = new Set(['running', 'running_client', 'running_noport', 'owner_unknown', 'port_conflict', 'failed', 'not_checked']);
 
 export async function render(root, ctx) {
   const body = h('div');
@@ -101,6 +104,7 @@ export async function render(root, ctx) {
     clear(body,
       head,
       d.owners_known ? null : h('div.guard.warn.small', icon('alert'), h('div', t('lv.owners_unknown', { s: d.owners_note || '—' }))),
+      d.unread?.length ? h('div.guard.warn.small', icon('alert'), h('div', t('lv.unread', { e: d.unread.join(' · ') }))) : null,
       h('div.lv-wrap', { class: n.remote ? 'remote' : '' }, remoteMgr,
         h('div.lv-node', { 'data-testid': 'lv-node' },
           h('div.lv-node-h', icon('server'), h('b', n.name), h('span.small.muted', n.remote ? `${n.address} · ${t('lv.node_remote')}` : t('lv.node_local')),
@@ -126,9 +130,12 @@ export async function render(root, ctx) {
     const loaded = s.units.filter(u => u.LoadState === 'loaded');
     return h('div.lv-svc', { class: `st-${s.state}`, 'data-svc': s.id },
       h('div.lv-svc-h', h('b', s.title), h('span.badge', { class: LV[s.state] }, t('lv.s.' + s.state))),
-      compact ? (s.removed_packages.length ? h('div.tiny.muted', t('lv.removed', { p: s.removed_packages.join(', ') })) : null) : h('dl.lv-chain',
+      compact ? [s.removed_packages.length ? h('div.tiny.muted', t('lv.removed', { p: s.removed_packages.join(', ') })) : null,
+        // stopped / config only: the unit's boot state and the config stay reachable (stop → fix config → start)
+        loaded.length ? h('div.tiny.mono', loaded.map(u => `${u.unit}.service ${u.ActiveState}${u.UnitFileState ? ' · ' + u.UnitFileState : ''}`).join(', ')) : null,
+        s.configs_present.map(c => h('span.cfg-path', h('span.mono.tiny', c), h('button.btn.sm.ghost', { onclick: () => openEditorModal(c, { target: tg }) }, icon('eye', 'sm'), t('lv.edit'))))] : h('dl.lv-chain',
         h('dt', t('lv.pkg')), h('dd.mono.small', installed.length ? installed.map(([p, v]) => `${p} ${v}`).join(', ') : '—'),
-        h('dt', t('lv.unit')), h('dd.small', loaded.map(u => h('span.chip.static.mono', `${u.unit}.service ${u.ActiveState}/${u.SubState}`)),
+        h('dt', t('lv.unit')), h('dd.small', loaded.map(u => h('span.chip.static.mono', `${u.unit}.service ${u.ActiveState}/${u.SubState}`, u.UnitFileState ? h('span.muted', ` · ${u.UnitFileState}`) : null)),
           s.aliases.length > 1 ? h('span.tiny.muted', ` = ${s.aliases.join(' / ')}`) : null),
         h('dt', t('lv.pid')), h('dd.mono.small', s.pids.length ? s.pids.join(', ') : '—'),
         h('dt', t('lv.sock')), h('dd', s.state === 'running_client' ? h('span.small.muted', t('lv.s.running_client')) : s.ports.map(portRow)),
@@ -136,7 +143,8 @@ export async function render(root, ctx) {
           h('button.btn.sm.ghost', { onclick: () => openEditorModal(c, { target: tg }) }, icon('eye', 'sm'), t('lv.edit')))) : '—')),
       s.conflicts.map(c => h('div.guard.deny.small', icon('alert'), h('div', t('lv.conflict', { p: c.port, o: c.held_by.join(', ') || '?' })))),
       Object.entries(s.shares_port_with || {}).map(([p, ids]) => h('div.guard.warn.small', icon('info'), h('div', t('lv.shares', { p, s: ids.join(', ') })))),
-      compact ? null : h('div.row', { style: { gap: '6px', flexWrap: 'wrap' } },
+      s.state === 'not_installed' ? null : h('div.row', { style: { gap: '6px', flexWrap: 'wrap' } },
+        CONSOLES.includes(s.id) ? h('a.btn.sm', { href: `#/svc/${s.id}` }, icon('arrowright', 'sm'), t('lv.console')) : null,
         h('a.btn.sm', { href: `#/infra?svc=${s.id}` }, icon('server', 'sm'), t('lv.detail')),
         loaded.length ? h('a.btn.sm', { href: `#/logs?unit=${loaded[0].unit}.service` }, icon('logs', 'sm'), t('lv.logs')) : null));
   }

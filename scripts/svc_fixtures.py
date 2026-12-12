@@ -615,6 +615,23 @@ def topology_checks(open_page, settle, check, out, text):
     check("topology live: a cached read is not called 'just now'", "방금" not in tx, tx[:500])
     pg.screenshot(path=out / "fixture-topology-live-remote.png", full_page=True)
     pg.close()
+    def svc(sid, title, state, unit, active, enabled):
+        return {"id": sid, "title": title, "state": state, "packages": {unit: "1.0"}, "removed_packages": [], "aliases": [unit],
+                "units": [{"unit": unit, "LoadState": "loaded", "ActiveState": active, "SubState": "running" if active == "active" else "dead",
+                           "UnitFileState": enabled, "MainPID": "0"}], "pids": [], "ports": [], "configs_present": [f"/etc/{unit}/{unit}.conf"],
+                "conflicts": [], "shares_port_with": {}}
+    local = {**disc, "node": {**node, "remote": False, "port": None}, "cached": False, "services": [
+        svc("nginx", "Nginx", "running_noport", "nginx", "active", "enabled"), svc("apache", "Apache", "stopped", "apache2", "inactive", "disabled")]}
+    pg = open_page("#/topology?view=live", [("**/api/discovery*", local)])
+    pg.wait_for_selector(".lv-node")
+    pg.locator("details.lv-rest summary").click()
+    hrefs = lambda sid: pg.locator(f".lv-svc[data-svc={sid}] a").evaluate_all("els => els.map(e => e.getAttribute('href'))")
+    check("topology live: a card links to the service console", "#/svc/nginx" in hrefs("nginx"), hrefs("nginx"))
+    check("topology live: a stopped service keeps its console link and config", "#/svc/apache" in hrefs("apache")
+          and pg.locator(".lv-svc[data-svc=apache] button", has_text="설정 열기").count() == 1, hrefs("apache"))
+    tx = text(pg)
+    check("topology live: boot-time state (enabled/disabled) is shown", "enabled" in tx and "disabled" in tx, tx[:600])
+    pg.close()
     srv = lambda i, role, host: {"id": i, "name": f"lac-test-{role.lower()}", "host": host, "role": role, "last_ok_at": None}
     nodes = [srv(1, "WEB", "192.0.2.11")]
     conf = {"tiers": ["WEB"], "nodes": nodes, "edges": [{"from": "client", "to": 1, "tier": "WEB"}], "ports": {"WEB": 80, "WAS": 8080, "DB": 3306}}
@@ -661,4 +678,23 @@ def editor_leave_checks(open_page, settle, check, out, text):
         d.rmdir()
 
 
-CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks]
+def unread_checks(open_page, settle, check, out, text):
+    """A package/unit table that could not be read is 'not checked': no 'not installed', no install button (B1). Reload (B5)."""
+    pat, body = _summary("nginx", "Nginx", "nginx", "nginx", "80/tcp", "/etc/nginx/nginx.conf", "nginx -t", "not_installed")
+    svc = body["services"][0]
+    svc["units"][0]["LoadState"] = ""
+    svc["unread"] = ["systemctl: System has not been booted with systemd as init system (PID 1)."]
+    svc["ports"][0]["state"] = "closed"
+    pg = open_page("#/svc/nginx/sites", [(pat, body), *web("nginx")[1:]])
+    tx = text(pg)
+    check("unread: the console says the state was not read, not 'not installed'",
+          "확인 안 됨" in tx and "설치되어 있지 않" not in tx and "systemd" in tx, tx[:500])
+    check("unread: no install button when the package table is unknown", pg.locator(".svc-summary button", has_text="설치").count() == 0)
+    pg.close()
+    pg = open_page("#/svc/nginx/sites", web("nginx"))
+    check("reload: a running web server offers 'reload' next to restart", pg.locator(".svc-summary button", has_text="다시 읽기").count() == 1,
+          pg.locator(".svc-summary button").all_inner_texts())
+    pg.close()
+
+
+CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks]

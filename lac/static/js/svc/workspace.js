@@ -34,7 +34,7 @@ export const L = pair => pair[getLang() === 'ko' ? 1 : 0];
 export function workspace(root, { mod, ctx }) {
   const id = mod.meta.id, target = getTarget();
   const get = (url, params) => api.get(url, params, target);
-  let seq = 0, gone = false, state = null, data = null, open = null;
+  let seq = 0, gone = false, state = null, unread = [], data = null, open = null;
   let tab = mod.tabs.some(x => x.id === ctx.sub[1]) ? ctx.sub[1] : mod.tabs[0].id;
   const params = { ...ctx.params };
   const summary = h('div'), bar = h('div'), body = h('div'), foot = h('div.row', { style: { gap: '8px', flexWrap: 'wrap', alignItems: 'center' } });
@@ -100,7 +100,7 @@ export function workspace(root, { mod, ctx }) {
       return;
     }
     clear(bar, state === 'running' ? null : h('div.guard.warn', icon('alert'), h('div',
-      state === 'not_installed' ? t('svc.client_only', { name: serviceName(id) }) : t('svc.down_p'))),
+      state === 'not_checked' ? t('inf.unread', { e: unread.join(' · ') }) : state === 'not_installed' ? t('svc.client_only', { name: serviceName(id) }) : t('svc.down_p'))),
       Object.assign(tabs(mod.tabs.map(x => ({ id: x.id, label: L(x.label), icon: x.icon })), v => { tab = v; setUrl(); paint(); }, tab), { className: 'tabs svc-tabs' }));
     paint();
   }
@@ -119,7 +119,7 @@ export function workspace(root, { mod, ctx }) {
     }
     if (gone || my !== seq) return;
     const s = sum.services.find(x => x.id === id), [cls, key] = svcBadge(s);   // by id: never show another service in its place
-    state = svcState(s);
+    state = svcState(s); unread = s.unread || [];
     data = d;
     clear(summary, card(h('span', s.title), h('div.stack', { style: { gap: '8px' } },
       sum.owners_known ? null : h('div.guard.warn', icon('alert'), h('div', t('inf.owners_unknown'))),
