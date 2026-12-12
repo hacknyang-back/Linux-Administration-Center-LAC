@@ -169,7 +169,7 @@ def run(out: Path, tmp: Path, sshd_port: int):
 
         # ------------------------------------------------------------- layouts, languages, themes (fixtures)
         pages = [("dns-zones", "#/svc/dns/zones", X.dns()), ("dns-records", "#/svc/dns/records?zone=lab.test", X.dns()),
-                 ("dhcp-pools", "#/svc/dhcp/pools", X.dhcp()), ("dhcp-leases", "#/svc/dhcp/leases", X.dhcp())]
+                 ("dhcp-pools", "#/svc/dhcp/pools", X.dhcp()), ("dhcp-leases", "#/svc/dhcp/leases", X.dhcp())] + X.extra_pages()
         for name, w, h, lang, theme in VIEWS:
             for label, path, routes in pages:
                 pg = open_page(path, routes, lang=lang, theme=theme, size=(w, h))

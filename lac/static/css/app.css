@@ -1100,3 +1100,5 @@ summary.lv-sec { cursor: pointer; }
   .card.stack-table table.t td { border: 0; padding: 3px 14px; text-align: left; overflow-wrap: anywhere; white-space: normal; }
   .card.stack-table table.t td[data-label]:not(:empty)::before { content: attr(data-label) ": "; color: var(--text-2); font-size: 12px; font-weight: 600; margin-right: 4px; }
 }
+.card.stack-table > .card-head { flex-wrap: wrap; padding-block: 6px; }
+.card.stack-table > .card-head .actions { flex-wrap: wrap; }

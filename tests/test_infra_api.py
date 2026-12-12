@@ -349,3 +349,67 @@ def test_dns_and_dhcp_routes_over_real_ssh(client, sshd):  # noqa: F811
     assert dns["installed"] is False and dns["zones"] == [] and dns["error"] is None
     ev = c.get("/api/infra/dhcp/events", headers=h).json()
     assert ev["items"] == [] and any("journalctl" in x and "isc-dhcp-server.service" in x for x in ev["_source"])
+
+
+# ------------------------------------------------------------------ consoles D3+
+def _server(monkeypatch, files=None, cmds=None, which=()):
+    """A server faked at the executor: files {path: text | exception}, cmds {argv[0]: (rc, stdout)} or a callable."""
+    files, cmds = files or {}, cmds or {}
+    real_which, real_run, real_read = LocalExecutor.which, LocalExecutor.run, LocalExecutor.read_text
+
+    def read_text(self, path, max_bytes=2_000_000):
+        if path not in files:
+            return real_read(self, path, max_bytes)
+        if isinstance(files[path], Exception):
+            raise files[path]
+        return files[path][:max_bytes]
+
+    def run(self, argv, **kw):
+        out = cmds.get(argv[0])
+        if callable(out):
+            out = out(argv)
+        if out is None:
+            return real_run(self, argv, **kw)
+        return ExecResult(kind="exec", display=" ".join(argv), argv=argv, returncode=out[0], stdout=out[1], stderr="")
+
+    monkeypatch.setattr(LocalExecutor, "read_text", read_text)
+    monkeypatch.setattr(LocalExecutor, "run", run)
+    monkeypatch.setattr(LocalExecutor, "which", lambda self, n: f"/usr/sbin/{n}" if n in which else real_which(self, n))
+
+
+EXPORTS = ("/srv/both 192.0.2.0/24(rw,sync) 198.51.100.7\n/srv/only \\\n  192.0.2.9(ro)\n/srv/changed *(ro)\n")
+EXPORTFS = ("/srv/both \t192.0.2.0/24(sync,wdelay,rw,root_squash)\n/srv/both \t198.51.100.7(sync,wdelay,ro,root_squash)\n"
+            "/srv/changed \t<world>(sync,wdelay,rw,no_root_squash)\n/srv/runtime \t192.0.2.5(sync,ro,root_squash)\n")
+
+
+def test_nfs_compare_states(client, monkeypatch):
+    _server(monkeypatch, files={"/etc/exports": EXPORTS}, which=("exportfs",))
+    _read_answers(monkeypatch, {"nfs.read": [(0, EXPORTFS)]})
+    d = client.get("/api/infra/nfs").json()
+    got = {(c["path"], c["client"]): (c["state"], c["differs"]) for c in d["compare"]}
+    assert got == {("/srv/both", "192.0.2.0/24"): ("both", False), ("/srv/both", "198.51.100.7"): ("both", False),
+                   ("/srv/only", "192.0.2.9"): ("config_only", False), ("/srv/changed", "*"): ("both", True),
+                   ("/srv/runtime", "192.0.2.5"): ("active_only", False)}
+    both = next(c for c in d["compare"] if c["client"] == "192.0.2.0/24")
+    assert both["config"] == {"access": "rw", "squash": "root_squash", "sync": True} == both["active"]
+    assert d["unparsed"] == [] and d["conf_error"] is None
+
+
+@pytest.mark.parametrize("extra,rc", [("", 1), ("/srv/d -rw,sync 192.0.2.1\n", 0)])
+def test_nfs_compare_is_unknown_when_a_side_is_not_understood(client, monkeypatch, extra, rc):
+    _server(monkeypatch, files={"/etc/exports": EXPORTS + extra}, which=("exportfs",))
+    _read_answers(monkeypatch, {"nfs.read": [(rc, EXPORTFS if not rc else "")]})
+    d = client.get("/api/infra/nfs").json()
+    states = {(c["path"], c["state"]) for c in d["compare"]}
+    assert ("/srv/runtime", "active_only") not in states
+    if rc:                                                  # exportfs failed: nothing may be called "not exported"
+        assert {s for _, s in states} == {"unknown"} and d["active_known"] is False
+    else:
+        assert d["unparsed"] == ["/srv/d -rw,sync 192.0.2.1"] and ("/srv/d", "unknown") in states
+
+
+def test_nfs_unreadable_exports_is_said(client, monkeypatch):
+    _server(monkeypatch, files={"/etc/exports": PermissionError("Permission denied")}, which=("exportfs",))
+    _read_answers(monkeypatch, {"nfs.read": [(0, EXPORTFS)]})
+    d = client.get("/api/infra/nfs").json()
+    assert "Permission denied" in d["conf_error"] and {c["state"] for c in d["compare"]} == {"unknown"}

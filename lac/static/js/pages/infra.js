@@ -11,22 +11,15 @@ import { CONSOLES } from '../svc/catalog.js';
 addStrings({
   'inf.desc': ['Network services on the selected server, read live: package (dpkg-query) → systemd unit (systemctl show) → processes → listening ports (ss -p as root). A port counts as the service\'s only when one of the unit\'s processes owns the socket.',
     '선택한 서버의 네트워크 서비스를 실시간으로 읽습니다: 패키지(dpkg-query) → systemd 유닛(systemctl show) → 프로세스 → LISTEN 포트(root 로 ss -p). 유닛의 프로세스가 소켓을 가진 경우에만 그 서비스의 포트로 봅니다.'],
-  'inf.nfs': ['NFS exports & mounts', 'NFS 공유와 마운트'], 'inf.nfs_desc': ['Configured exports come from /etc/exports and /etc/exports.d/*.exports (LAC writes only its own blocks in lac.exports); "exported" means exportfs -v (root) lists it right now. Connected clients = established TCP sessions on port 2049.',
-    '설정된 공유는 /etc/exports 와 /etc/exports.d/*.exports 에서 읽습니다(LAC 는 lac.exports 의 자기 블록만 씀). "공유 중" 은 exportfs -v(root)에 지금 나타난다는 뜻입니다. 연결된 클라이언트 = 2049 포트의 TCP 연결.'],
-  'inf.nfs_add': ['Add export', '공유 추가'], 'inf.nfs_remove': ['Remove', '삭제'], 'inf.nfs_manual': ['edit by hand', '직접 편집한 항목'], 'inf.nfs_path': ['Directory', '디렉터리'],
-  'inf.nfs_clients': ['Allowed clients (host, IP, network/prefix, *)', '허용 클라이언트 (호스트, IP, 네트워크/접두어, *)'], 'inf.nfs_exported': ['exported', '공유 중'], 'inf.nfs_not_exported': ['configured, not exported', '설정됨, 공유 안 됨'],
-  'inf.nfs_server': ['Server directory', '서버 디렉터리'], 'inf.nfs_allowed': ['Allowed clients (options)', '허용 클라이언트 (옵션)'], 'inf.nfs_peers': ['Connected now (2049/tcp)', '지금 연결됨 (2049/tcp)'],
-  'inf.nfs_none': ['No exports configured.', '설정된 공유가 없습니다.'], 'inf.nfs_extra': ['Exported but not in the files (exportfs -o / etab):', '파일에 없지만 공유 중 (exportfs -o / etab):'],
-  'inf.nfs_mounts': ['NFS mounts on this server (client side)', '이 서버의 NFS 마운트 (클라이언트)'], 'inf.nfs_mount': ['Mount NFS', 'NFS 마운트'], 'inf.nfs_srv': ['NFS server (host or IP)', 'NFS 서버 (호스트 또는 IP)'],
+   'inf.nfs_remove': ['Remove', '삭제'], 'inf.nfs_manual': ['edit by hand', '직접 편집한 항목'], 'inf.nfs_path': ['Directory', '디렉터리'],
+  'inf.nfs_server': ['Server directory', '서버 디렉터리'],  
+  'inf.nfs_none': ['No exports configured.', '설정된 공유가 없습니다.'], 
   'inf.smb': ['Samba shares & users', 'Samba 공유와 사용자'], 'inf.smb_desc': ['Shares are read from testparm -s (the effective smb.conf with defaults); LAC writes only its own [share] blocks, checked with testparm before the file is replaced. Samba users have their own password database (pdbedit -L); open connections come from smbstatus -S.',
     '공유는 testparm -s(기본값이 합쳐진 실제 smb.conf)에서 읽습니다. LAC 는 자기 [공유] 블록만 쓰며 파일을 바꾸기 전에 testparm 으로 검사합니다. Samba 사용자는 별도 비밀번호 DB(pdbedit -L), 열린 연결은 smbstatus -S 입니다.'],
   'inf.smb_add': ['Add share', '공유 추가'], 'inf.smb_name': ['Share name', '공유 이름'], 'inf.smb_valid': ['Allowed users / @groups (empty = any Samba user)', '허용 사용자 / @그룹 (비우면 모든 Samba 사용자)'],
   'inf.smb_writable': ['Writable', '쓰기 허용'], 'inf.smb_unc': ['Client path', '클라이언트 경로'], 'inf.smb_who': ['valid users', '허용 사용자'], 'inf.smb_any': ['any Samba user', '모든 Samba 사용자'],
   'inf.smb_open': ['Open now (smbstatus)', '지금 연결 (smbstatus)'], 'inf.smb_users': ['Samba users (pdbedit -L)', 'Samba 사용자 (pdbedit -L)'], 'inf.smb_user_add': ['Add Samba user', 'Samba 사용자 추가'],
   'inf.smb_linux_user': ['Existing Linux user', '기존 Linux 사용자'], 'inf.smb_pw': ['Samba password', 'Samba 비밀번호'],
-  
-  
-  
   'inf.dns_ask': ['Query', '질의'], 
   'inf.time': ['Time synchronisation', '시간 동기화'], 'inf.time_desc': ['Read live: timedatectl show, and for chrony chronyc -N sources / tracking (state * = selected, reach = last 8 polls), for systemd-timesyncd timedatectl timesync-status. Upstream sources → this server → clients it serves (chrony allow, 123/udp).',
     '실시간 조회: timedatectl show, chrony 는 chronyc -N sources / tracking (상태 * = 선택됨, reach = 최근 8번 폴링), systemd-timesyncd 는 timedatectl timesync-status. 상위 소스 → 이 서버 → 이 서버가 시간을 주는 클라이언트(chrony allow, 123/udp).'],
@@ -35,11 +28,6 @@ addStrings({
   'inf.time_client_only': ['client only (timesyncd cannot serve time)', '클라이언트 전용 (timesyncd 는 시간 제공 불가)'], 'inf.time_src_add': ['Add NTP source', 'NTP 소스 추가'],
   'inf.time_host': ['NTP server (host or IP)', 'NTP 서버 (호스트 또는 IP)'], 'inf.time_allow_add': ['Serve a network', '네트워크에 시간 제공'], 'inf.time_net': ['Network (e.g. 192.168.111.0/24)', '네트워크 (예: 192.168.111.0/24)'],
   'inf.time_install_chrony': ['Install chrony (replaces timesyncd)', 'chrony 설치 (timesyncd 대체)'],
-  
-  
-  
-  
-  
   'inf.ngx': ['Nginx sites', 'Nginx 사이트'], 'inf.ngx_desc': ['Server blocks from nginx -T (root): the whole configuration nginx really loads, with the file each one comes from. LAC sites are sites-available/lac-NAME + a link in sites-enabled; nginx -t checks the whole configuration before the reload and a failed change is undone.',
     'nginx -T(root)의 server 블록 — nginx 가 실제로 읽는 전체 설정과 각 블록의 파일입니다. LAC 사이트는 sites-available/lac-이름 + sites-enabled 링크이며, reload 전에 nginx -t 로 전체 설정을 검사하고 실패한 변경은 되돌립니다.'],
   'inf.ngx_add': ['Add site', '사이트 추가'], 'inf.ngx_name': ['Site name (file lac-NAME)', '사이트 이름 (파일 lac-이름)'], 'inf.ngx_mode': ['Type', '종류'], 'inf.ngx_client': ['Client → port', '클라이언트 → 포트'],
@@ -105,7 +93,6 @@ export async function render(root, ctx) {
         svcButtons(s, run),
         units.length ? h('a.btn.sm', { href: `#/logs?unit=${units[0].unit}.service` }, icon('logs', 'sm'), t('inf.logs')) : null,
         s.id === 'ssh' && installed ? h('button.btn.sm', { onclick: () => ssh('') }, icon('key', 'sm'), t('inf.ssh')) : null,
-        s.id === 'nfs' ? h('button.btn.sm', { onclick: nfs }, icon('folder', 'sm'), t('inf.nfs')) : null,
         s.id === 'samba' && installed ? h('button.btn.sm', { onclick: samba }, icon('folder', 'sm'), t('inf.smb')) : null,
         s.id === 'time' ? h('button.btn.sm', { onclick: time }, icon('clock', 'sm'), t('inf.time')) : null,
         s.id === 'nginx' && installed ? h('button.btn.sm', { onclick: nginx }, icon('server', 'sm'), t('inf.ngx')) : null,
@@ -113,47 +100,6 @@ export async function render(root, ctx) {
         s.id === 'mariadb' && installed ? h('button.btn.sm', { onclick: mariadb }, icon('database', 'sm'), t('inf.mdb')) : null,
         s.id === 'tomcat' && installed ? h('button.btn.sm', { onclick: tomcat }, icon('server', 'sm'), t('inf.tc')) : null)),
       { iconName: 'server', actions: [h('span.badge', { class: cls }, t(key))], cls: `svc-${s.id}` });
-  }
-
-  async function nfs() {
-    clear(sshBox, loading());
-    const d = await api.get('/api/infra/nfs');
-    const add = (e = {}) => runAction({ action: 'nfs.export_add', title: t('inf.nfs_add'), iconName: 'folder',
-      values: { path: e.path || '/srv/lac-test-nfs', clients: e.clients || ['192.168.0.0/16'], access: 'rw', sync: true, squash: 'root_squash' },
-      fields: [{ name: 'path', label: t('inf.nfs_path'), required: true, full: true }, { name: 'clients', label: t('inf.nfs_clients'), type: 'list', full: true },
-        { name: 'access', label: 'ro / rw', type: 'select', options: ['ro', 'rw'].map(x => ({ value: x, label: x })) }, { name: 'sync', label: 'sync', type: 'checkbox' },
-        { name: 'squash', label: 'squash', type: 'select', options: ['root_squash', 'no_root_squash', 'all_squash'].map(x => ({ value: x, label: x })) }] }).then(nfs);
-    const byPath = {};
-    d.active.forEach(e => (byPath[e.path] = byPath[e.path] || []).push(e));
-    const confPaths = new Set(d.configured.map(c => c.path));
-    const exportRow = c => { const act = byPath[c.path] || [];
-      return h('div.vol-raid', h('div.row', { style: { gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
-          icon('folder'), h('b.mono', c.path), h('span.badge', { class: act.length ? 'ok' : 'warn' }, t(act.length ? 'inf.nfs_exported' : 'inf.nfs_not_exported')),
-          h('span.tiny.muted.mono', c.file), c.lac ? h('span.badge.info', 'LAC') : null, h('div', { style: { flex: 1 } }),
-          c.lac ? h('button.btn.sm.danger', { onclick: () => runAction({ action: 'nfs.export_remove', title: `${t('inf.nfs_remove')}: ${c.path}`, iconName: 'x', fixed: { path: c.path } }).then(nfs) }, t('inf.nfs_remove')) : h('span.tiny.muted', t('inf.nfs_manual'))),
-        h('div.infra-chain', { style: { marginTop: '8px' } },
-          h('div.infra-step', h('div.tiny.muted', t('inf.nfs_server')), h('div.mono.small', c.path)),
-          h('div.infra-arrow', '→'),
-          h('div.infra-step', h('div.tiny.muted', t('inf.nfs_allowed')), (act.length ? act : c.clients.map(x => ({ client: x.split('(')[0], options: [(x.match(/\((.*)\)/) || [, ''])[1]] }))).map(e =>
-            h('div.small', h('b.mono', e.client), ' ', h('span.mono.tiny.muted', e.options.filter(o => /^(rw|ro|sync|async|\w+_squash)$/.test(o)).join(','))))),
-          h('div.infra-arrow', '→'),
-          h('div.infra-step', h('div.tiny.muted', t('inf.nfs_peers')), d.peers.length ? d.peers.map(p => h('div.mono.small', p)) : h('span.muted.small', '—'))));
-    };
-    const extra = d.active.filter(e => !confPaths.has(e.path));
-    clear(sshBox, card(t('inf.nfs'), h('div.stack', { style: { gap: '10px' } },
-      h('p.small.muted', t('inf.nfs_desc')),
-      d.error ? h('div.guard.deny', icon('alert'), h('div', `${d.error.status}: ${d.error.message || ''}`)) : null,
-      d.configured.length ? d.configured.map(exportRow) : h('div.muted.small', t('inf.nfs_none')),
-      extra.length ? h('div.small', t('inf.nfs_extra'), ' ', extra.map(e => h('span.mono', `${e.path} ${e.client}  `))) : null,
-      h('div.vol-h', t('inf.nfs_mounts')),
-      d.mounts.length ? d.mounts.map(m => h('div.vol-lv', h('b.mono', m.target), h('span.mono.small', m.source), h('span.badge', m.fstype), h('div', { style: { flex: 1 } }),
-        h('button.btn.sm', { onclick: () => runAction({ action: 'storage.umount', title: `umount ${m.target}`, iconName: 'eject', fixed: { mountpoint: m.target } }).then(nfs) }, 'umount'))) : h('div.muted.small', '—'),
-      sourceLine(d._source)),
-      { iconName: 'folder', actions: [h('button.btn.sm.primary', { disabled: !d.installed, onclick: () => add() }, icon('plus', 'sm'), t('inf.nfs_add')),
-        h('button.btn.sm', { onclick: () => runAction({ action: 'nfs.mount', title: t('inf.nfs_mount'), iconName: 'link', values: { server: '', export: '/srv/lac-test-nfs', mountpoint: '/mnt/lac-test-nfs', version: '4', readonly: false },
-          fields: [{ name: 'server', label: t('inf.nfs_srv'), required: true }, { name: 'export', label: t('inf.nfs_path'), required: true }, { name: 'mountpoint', label: t('sto.mountpoint'), required: true },
-            { name: 'version', label: 'NFS', type: 'select', options: ['4', '3'].map(x => ({ value: x, label: 'v' + x })) }, { name: 'readonly', label: 'ro', type: 'checkbox' }] }).then(nfs) }, icon('link', 'sm'), t('inf.nfs_mount'))] }));
-    sshBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   async function samba() {

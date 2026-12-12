@@ -16,11 +16,12 @@ def route(pg, pattern, body):
 
 
 def _summary(sid, title, package, unit, port, config, check, state):
-    active = {"running": ("active", "running"), "stopped": ("inactive", "dead"), "failed": ("failed", "failed")}[state]
+    missing = state == "not_installed"
+    active = {"running": ("active", "running"), "stopped": ("inactive", "dead"), "failed": ("failed", "failed")}.get(state, ("inactive", "dead"))
     return (re.compile(rf"/api/infra\?only={sid}$"), {"owners_known": True, "_source": SRC, "services": [{
-        "id": sid, "title": title, "packages": {package: "1.0-fixture"}, "check": check, "configs": [config],
-        "units": [{"unit": unit, "LoadState": "loaded", "ActiveState": active[0], "SubState": active[1], "UnitFileState": "enabled",
-                   "MainPID": "4242" if state == "running" else "0"}],
+        "id": sid, "title": title, "packages": {package: None if missing else "1.0-fixture"}, "check": check, "configs": [config],
+        "units": [{"unit": unit, "LoadState": "not-found" if missing else "loaded", "ActiveState": active[0], "SubState": active[1],
+                   "UnitFileState": "" if missing else "enabled", "MainPID": "4242" if state == "running" else "0"}],
         "ports": [{"port": port, "state": "listening" if state == "running" else "closed", "addrs": [], "others": []}]}]})
 
 
@@ -162,6 +163,49 @@ def console_checks(open_page, settle, check, out):
     n = pg.locator(".main table tbody tr").count()
     check("fixture dhcp: 5000 leases are paged", 0 < n <= 100 and "5000" in text(pg).replace(",", ""), n)
     pg.close()
+    for more in CHECKS:
+        more(open_page, settle, check, out, text)
     pg = open_page("#/svc/dhcp/leases", dhcp(state="stopped"))
     check("fixture dhcp stopped: leases shown as file contents, state said", "실행 중이 아" in text(pg) and "192.0.2.101" in text(pg))
     pg.close()
+
+
+# ------------------------------------------------------------------ consoles D3+
+def _svc(sid, state="running", package=None, unit=None, port="0/tcp"):
+    return _summary(sid, f"{sid} (fixture)", package or sid, unit or sid, port, f"/etc/{sid}.conf", f"{sid} -t", state)
+
+
+def nfs(state="running", known=True):
+    o = lambda access, squash="root_squash": {"access": access, "sync": True, "squash": squash}
+    cmp_ = lambda path, client, st, c, a, differs=False: {"path": path, "client": client, "state": st if known else "unknown", "config": c,
+                                                          "active": a if known else None, "differs": differs and known, "file": "/etc/exports" if c else None, "lac": False}
+    compare = [cmp_("/srv/lab/both", "192.0.2.0/24", "both", o("rw"), o("rw")), cmp_("/srv/lab/only", "192.0.2.9", "config_only", o("ro"), None),
+               cmp_("/srv/lab/changed", "*", "both", o("ro"), o("rw", "no_root_squash"), True)]
+    body = {"installed": True, "configured": [{"path": c["path"], "clients": [], "file": "/etc/exports", "lac": False} for c in compare],
+            "active": [{"path": "/srv/lab/both", "client": "192.0.2.0/24", "options": ["rw"]}] if known else [], "active_known": known,
+            "compare": compare, "unparsed": [], "conf_error": None, "peers": ["192.0.2.50"],
+            "mounts": [{"target": "/mnt/lac-test-nfs", "source": "192.0.2.5:/srv/x", "fstype": "nfs4", "options": "rw"}], "_source": SRC}
+    if not known:
+        body["error"] = {"status": "permission_required", "message": "exportfs needs root"}
+    return [_svc("nfs", state, "nfs-kernel-server", "nfs-server", "2049/tcp"), (re.compile(r"/api/infra/nfs$"), body)]
+
+
+# (label, path, routes) of every console page the layout sweep visits
+def extra_pages():
+    return [("nfs-exports", "#/svc/nfs/exports", nfs()), ("nfs-conns", "#/svc/nfs/conns", nfs())]
+
+
+def nfs_checks(open_page, settle, check, out, text):
+    pg = open_page("#/svc/nfs/exports", nfs())
+    check("fixture nfs: config and exported are compared", "설정만 있음" in text(pg) and "옵션이 다름" in text(pg), text(pg)[:400])
+    pg.screenshot(path=out / "fixture-nfs-exports.png", full_page=True)
+    pg.close()
+    pg = open_page("#/svc/nfs/exports", nfs(known=False))
+    check("fixture nfs: without exportfs nothing is called not exported", "비교할 수 없음" in text(pg) and "설정만 있음" not in text(pg) and "권한이 필요" in text(pg), text(pg)[:400])
+    pg.close()
+    pg = open_page("#/svc/nfs/conns", nfs(state="not_installed"))
+    check("fixture nfs: client mounts stay without a server", "/mnt/lac-test-nfs" in text(pg) and "클라이언트로서의 정보" in text(pg), text(pg)[:400])
+    pg.close()
+
+
+CHECKS = [nfs_checks]

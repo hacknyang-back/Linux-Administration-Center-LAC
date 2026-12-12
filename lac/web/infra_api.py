@@ -80,6 +80,32 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         out["_source"] = calls + more
         return out
 
+    def _nfs_opts(options) -> dict:
+        """The three choices with the exports(5) defaults filled in (ro, root_squash, sync)."""
+        o = {x.strip() for x in options}
+        return {"access": "rw" if "rw" in o else "ro", "sync": "async" not in o,
+                "squash": next((s for s in ("all_squash", "no_root_squash") if s in o), "root_squash")}
+
+    def _nfs_compare(configured, active, unparsed, conf_known):
+        """Configured (file) next to exported (exportfs -v), per directory and client. 'unknown' whenever one side is not
+        known well enough to call something missing. active is None when exportfs could not be read."""
+        conf = {}
+        for c in configured:
+            for spec in c["clients"] or ["*"]:
+                m = re.match(r"^([^(]*)(?:\((.*)\))?$", spec)
+                client, opts = (m.group(1) or "*", (m.group(2) or "").split(",")) if m else (spec, [])
+                conf[(c["path"], client)] = {"config": _nfs_opts(opts), "file": c["file"], "lac": c["lac"]}
+        live = {(a["path"], "*" if a["client"] == "<world>" else a["client"]): _nfs_opts(a["options"]) for a in active or []}
+        out = []
+        for path, client in sorted(set(conf) | set(live)):
+            c, a = conf.get((path, client)), live.get((path, client))
+            unsure = (active is None or not conf_known or any(ln.split()[0] == path for ln in unparsed)
+                      or (c is None and bool(unparsed)))
+            state = "unknown" if unsure else "both" if c and a else "config_only" if c else "active_only"
+            out.append({"path": path, "client": client, "state": state, "config": c["config"] if c else None, "active": a,
+                        "differs": bool(c and a and c["config"] != a), "file": c["file"] if c else None, "lac": bool(c and c["lac"])})
+        return out
+
     @app.get("/api/infra/nfs")
     def infra_nfs(request: Request, sess=Depends(require)):
         """NFS: exports in /etc/exports + /etc/exports.d (LAC blocks marked), what exportfs -v really exports (root),
@@ -89,21 +115,33 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         ex, lang = ex_for(request), lang_of(request)
         with trace() as calls:
             files = ["/etc/exports"] + sorted(f"/etc/exports.d/{n}" for n in _listdir(ex, "/etc/exports.d") if n.endswith(".exports"))
-            configured = []
+            configured, unparsed, conf_why = [], [], None
             for f in files:
-                text = _read(ex, f)
+                text, why = _file(ex, f)
+                if why and why != "missing":
+                    conf_why = conf_why or why
+                text = (text or "").replace("\\\n", " ")          # exports(5) continuation lines
+                # "-rw,sync" default options and quoted paths are not understood: said, never compared as if they were
+                unparsed += [ln.strip() for ln in text.splitlines() if ln.split("#")[0].strip()
+                             and (ln.lstrip().startswith('"') or any(w.startswith("-") for w in ln.split("#")[0].split()[1:]))]
                 lac = {b.split("\n")[0].split()[0] for b in MG.blocks(text).values() if b.strip()}
                 configured += [{**e, "file": f, "lac": e["path"] in lac and f == NF.LAC_FILE} for e in NF.parse_exports_file(text)]
             peers = sorted({ln.split()[-1].rsplit(":", 1)[0].strip("[]") for ln in ex.run(["ss", "-Htn", "state", "established", "( sport = :2049 )"]).stdout.splitlines() if ln.strip()})
             mounts = ex.run(["findmnt", "-J", "-t", "nfs,nfs4", "-o", "TARGET,SOURCE,FSTYPE,OPTIONS"]).stdout
         out = {"installed": ex.which("exportfs") is not None, "configured": configured, "peers": peers,
-               "mounts": (json.loads(mounts).get("filesystems", []) if mounts.strip() else []), "active": []}
+               "mounts": (json.loads(mounts).get("filesystems", []) if mounts.strip() else []), "active": [],
+               "unparsed": unparsed, "conf_error": conf_why}
+        known = False
         if out["installed"]:
             r = runner_for(request).read("nfs.read", {}, lang)
             calls += [st_.display for st_ in r.steps]
-            out["active"] = NF.parse_exportfs(r.steps[0].stdout) if r.status == "success" and r.steps else []
-            if r.status != "success":
-                out["error"] = {"status": r.status, "message": r.message}
+            known = r.status == "success" and bool(r.steps) and r.steps[0].returncode == 0
+            out["active"] = NF.parse_exportfs(r.steps[0].stdout) if known else []
+            if not known:
+                out["error"] = {"status": r.status if r.status != "success" else "failed",
+                                "message": r.message or next((s_.stderr for s_ in r.steps if s_.returncode), "")}
+        out["active_known"] = known
+        out["compare"] = _nfs_compare(configured, out["active"] if known else None, unparsed, conf_why is None)
         out["_source"] = calls
         return out
 

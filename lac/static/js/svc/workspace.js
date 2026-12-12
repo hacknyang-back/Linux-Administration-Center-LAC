@@ -19,6 +19,9 @@ addStrings({
   'svc.down_p': ['The service is not running (stopped or failed). Configuration below is read from its files; runtime state and real answers cannot be checked.',
     '서비스가 실행 중이 아닙니다 (중지 또는 실패). 아래 설정 내용은 파일에서 읽은 것이며, 실행 상태와 실제 응답은 확인할 수 없습니다.'],
   'svc.no_runtime': ['Cannot check: the service is not running.', '서비스가 실행 중이 아니라 확인할 수 없습니다.'],
+  'svc.read_failed': ['This could not be read', '읽지 못했습니다'],
+  'svc.client_only': ['{name} (server) is not installed here. What this server does as a client is still shown below.',
+    '이 서버에는 {name} 서버가 설치되어 있지 않습니다. 클라이언트로서의 정보는 아래에 표시합니다.'],
   'svc.perm': ['Permission needed', '권한이 필요합니다'], 'svc.perm_partial': ['Only part of the log is readable with this account.', '이 계정으로는 로그의 일부만 읽을 수 있습니다.'],
   'svc.no_logs': ['No log lines in this period.', '이 기간의 로그가 없습니다.'],
   'svc.logs_cut': ['Only the newest {n} lines of the period are shown.', '이 기간에서 최신 {n}줄만 표시합니다.'],
@@ -50,7 +53,7 @@ export function workspace(root, { mod, ctx }) {
 
   function blocked(err) {
     if (!err) return null;
-    return h('div.guard.warn', icon('lock'), h('div', h('b', t('svc.perm')), h('div.small', err.message || err.status)));
+    return h('div.guard.warn', icon('lock'), h('div', h('b', t(err.status === 'permission_required' ? 'svc.perm' : 'svc.read_failed')), h('div.small', err.message || err.status)));
   }
 
   const ws = {
@@ -91,12 +94,13 @@ export function workspace(root, { mod, ctx }) {
     mod.tabs.find(x => x.id === tab).render(el, data, ws);
   }
   function paintBar() {
-    if (state === 'not_installed') {
+    if (state === 'not_installed' && !mod.meta.client) {      // meta.client: there is something to show without the server
       clear(bar);
       clear(body, h('div.card', h('div.card-body', h('div.empty', icon('package'), h('p', t('svc.not_installed_p', { name: serviceName(id) }))))));
       return;
     }
-    clear(bar, state === 'running' ? null : h('div.guard.warn', icon('alert'), h('div', t('svc.down_p'))),
+    clear(bar, state === 'running' ? null : h('div.guard.warn', icon('alert'), h('div',
+      state === 'not_installed' ? t('svc.client_only', { name: serviceName(id) }) : t('svc.down_p'))),
       Object.assign(tabs(mod.tabs.map(x => ({ id: x.id, label: L(x.label), icon: x.icon })), v => { tab = v; setUrl(); paint(); }, tab), { className: 'tabs svc-tabs' }));
     paint();
   }
