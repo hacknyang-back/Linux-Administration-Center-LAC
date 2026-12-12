@@ -104,7 +104,7 @@ export function explorer({ path = '', multiple = true, mode = 'any', onSelect = 
     h('button.th-sort', { title: t('ex.sort', { c: label }), onclick: () => { st.dir = st.sort === id ? -st.dir : 1; st.sort = id; drawHead(); draw(); } }, label,
       st.sort === id ? icon(st.dir > 0 ? 'sortup' : 'sortdown', 'sm') : null));
   const headRow = h('tr');
-  const drawHead = () => clear(headRow, multiple ? h('th.cb', '') : null, th('name', t('name')), compact ? null : th('perm', t('permissions')),
+  const drawHead = () => clear(headRow, multiple ? h('th.cb', '') : null, th('name', t('name')), th('perm', t('permissions')),
     th('owner', t('owner')), compact ? null : th('group', t('group')), th('size', t('size'), 'num'), compact ? null : th('mtime', t('modified')));
   drawHead();
   const wrap = h('div.table-wrap.ex-list', { style: height ? { maxHeight: height } : {}, onscroll: () => hint() }, h('table.t.ex-table', { class: compact ? 'compact' : '' }, h('thead', headRow), listBody));
@@ -164,7 +164,7 @@ export function explorer({ path = '', multiple = true, mode = 'any', onSelect = 
   function draw() {
     const d = st.data;
     const rows = d.entries ? visible() : [];
-    const span = compact ? 4 : 7;
+    const span = compact ? 5 : 7;
     if (d.error === 'permission_denied') {
       clear(listBody, h('tr', h('td', { colSpan: span }, h('div.empty', icon('lock'), t('dir_no_permission', { user: '' }), h('div.small', t('dir_no_permission_hint'))))));
     } else if (d.unread) {
@@ -201,7 +201,7 @@ export function explorer({ path = '', multiple = true, mode = 'any', onSelect = 
             e.special && e.special.setuid ? h('span.badge.err', 'SUID') : null, e.special && e.special.setgid ? h('span.badge.warn', 'SGID') : null,
             e.special && e.special.sticky ? h('span.badge.info', 'Sticky') : null,
             !e.readable ? h('span.badge', { title: t('not_readable') }, icon('lock', 'sm')) : null)),
-          compact ? null : h('td.c-perm', h('span.row.nowrap', { style: { gap: '6px' } }, permText(e.mode_symbolic), h('span.oct', e.mode_octal))),
+          h('td.c-perm', h('span.row.nowrap', { style: { gap: '6px' } }, permText(e.mode_symbolic), h('span.oct', e.mode_octal))),
           h('td.c-owner', h('span.nowrap', e.owner, h('span.og-group', `:${e.group}`))), compact ? null : h('td.c-group', e.group),
           h('td.num.c-size', isDir(e) ? '' : fmt.bytes(e.size)),
           compact ? null : h('td.c-mtime.muted.small.mono.nowrap', fmt.time(e.mtime)));

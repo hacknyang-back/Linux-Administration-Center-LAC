@@ -951,4 +951,23 @@ def topology_inside_checks(open_page, settle, check, out, text):
     pg.close()
 
 
-CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks, editor_apply_checks, entry_checks, dns_flag_checks, time_sync_checks, mariadb_rights_checks, tomcat_ops_checks, dhcp_overview_checks, samba_access_checks, flow_checks, state_word_checks, topology_inside_checks]
+def picker_checks(open_page, settle, check, out, text):
+    """v1.1 D§3.2: the file chooser (every path field: backup, compression, integrity…) shows the real rwx / octal mode,
+    not only names and owners (B15)."""
+    me = {"path": "/srv/lac-test", "name": "lac-test", "type": "dir", "size": 4096, "mtime": 1797000000, "uid": 0, "gid": 0, "owner": "root",
+          "group": "root", "mode_octal": "0755", "mode_symbolic": "drwxr-xr-x", "inode": 1, "nlink": 2, "readable": True, "writable": False}
+    f = {**me, "path": "/srv/lac-test/site.conf", "name": "site.conf", "type": "file", "size": 3, "mode_octal": "0640", "mode_symbolic": "-rw-r-----"}
+    listing = {"path": "/srv/lac-test", "parent": "/srv", "self": me, "entries": [f], "_source": [], "server": {"name": "fixture", "remote": False}}
+    pg = open_page("#/dashboard", [("**/api/files?*", listing)])
+    pg.evaluate("import('/static/js/files.js').then(m => { m.pickPath({ mode: 'file', start: '/srv/lac-test/' }); })")   # what every path field calls
+    pg.wait_for_selector(".modal .ex-table tbody tr")
+    m = pg.locator(".modal .ex-table").inner_text()
+    check("picker: the file chooser shows the permission column (rwx and octal)", "-rw-r-----" in m and "0640" in m, m[:300])
+    pg.set_viewport_size({"width": 390, "height": 800})
+    pg.wait_for_timeout(300)
+    over = pg.evaluate("() => document.documentElement.scrollWidth > window.innerWidth + 1")
+    check("picker: no page-wide horizontal scroll at 390px with the permission column", not over, over)
+    pg.close()
+
+
+CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks, editor_apply_checks, entry_checks, dns_flag_checks, time_sync_checks, mariadb_rights_checks, tomcat_ops_checks, dhcp_overview_checks, samba_access_checks, flow_checks, state_word_checks, topology_inside_checks, picker_checks]
