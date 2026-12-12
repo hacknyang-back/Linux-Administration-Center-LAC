@@ -27,7 +27,6 @@ addStrings({
   
   
   
-  
   'inf.dns_ask': ['Query', '질의'], 
   'inf.time': ['Time synchronisation', '시간 동기화'], 'inf.time_desc': ['Read live: timedatectl show, and for chrony chronyc -N sources / tracking (state * = selected, reach = last 8 polls), for systemd-timesyncd timedatectl timesync-status. Upstream sources → this server → clients it serves (chrony allow, 123/udp).',
     '실시간 조회: timedatectl show, chrony 는 chronyc -N sources / tracking (상태 * = 선택됨, reach = 최근 8번 폴링), systemd-timesyncd 는 timedatectl timesync-status. 상위 소스 → 이 서버 → 이 서버가 시간을 주는 클라이언트(chrony allow, 123/udp).'],
@@ -36,13 +35,11 @@ addStrings({
   'inf.time_client_only': ['client only (timesyncd cannot serve time)', '클라이언트 전용 (timesyncd 는 시간 제공 불가)'], 'inf.time_src_add': ['Add NTP source', 'NTP 소스 추가'],
   'inf.time_host': ['NTP server (host or IP)', 'NTP 서버 (호스트 또는 IP)'], 'inf.time_allow_add': ['Serve a network', '네트워크에 시간 제공'], 'inf.time_net': ['Network (e.g. 192.168.111.0/24)', '네트워크 (예: 192.168.111.0/24)'],
   'inf.time_install_chrony': ['Install chrony (replaces timesyncd)', 'chrony 설치 (timesyncd 대체)'],
-  'inf.dhcp': ['DHCP subnets & leases', 'DHCP 서브넷과 임대'], 'inf.dhcp_desc': ['Read live: dhcpd.conf (subnets, ranges, reservations), INTERFACESv4, dhcpd -t and the lease database (/var/lib/dhcp/dhcpd.leases, active leases). A subnet only serves clients when the server has an address in it and its interface is listed in INTERFACESv4.',
-    '실시간 조회: dhcpd.conf(서브넷, 범위, 고정 할당), INTERFACESv4, dhcpd -t, 임대 DB(/var/lib/dhcp/dhcpd.leases 의 활성 임대). 서버가 그 네트워크의 주소를 갖고 그 인터페이스가 INTERFACESv4 에 있어야 클라이언트에게 주소를 줍니다.'],
-  'inf.dhcp_add': ['Serve DHCP on an interface', '인터페이스에 DHCP 제공'], 'inf.dhcp_iface': ['Interface (its IPv4 network becomes the subnet)', '인터페이스 (그 IPv4 네트워크가 서브넷이 됨)'],
-  'inf.dhcp_start': ['Range start', '범위 시작'], 'inf.dhcp_end': ['Range end', '범위 끝'], 'inf.dhcp_no_iface': ['no interface in this network', '이 네트워크의 인터페이스 없음'],
-  'inf.dhcp_not_listening': ['not in INTERFACESv4', 'INTERFACESv4 에 없음'], 'inf.dhcp_pool': ['Address pool', '주소 풀'], 'inf.dhcp_in_use': ['leased', '임대 중'],
-  'inf.dhcp_opts': ['Options given to clients', '클라이언트에 주는 옵션'], 'inf.dhcp_leases': ['Active leases', '활성 임대'], 'inf.dhcp_none': ['No subnets declared.', '선언된 서브넷이 없습니다.'],
-  'inf.dhcp_hosts': ['Reservations (host … fixed-address)', '고정 할당 (host … fixed-address)'], 'inf.dhcp_host_add': ['Add reservation', '고정 할당 추가'], 'inf.dhcp_host_name': ['Host name', '호스트 이름'],
+  
+  
+  
+  
+  
   'inf.ngx': ['Nginx sites', 'Nginx 사이트'], 'inf.ngx_desc': ['Server blocks from nginx -T (root): the whole configuration nginx really loads, with the file each one comes from. LAC sites are sites-available/lac-NAME + a link in sites-enabled; nginx -t checks the whole configuration before the reload and a failed change is undone.',
     'nginx -T(root)의 server 블록 — nginx 가 실제로 읽는 전체 설정과 각 블록의 파일입니다. LAC 사이트는 sites-available/lac-이름 + sites-enabled 링크이며, reload 전에 nginx -t 로 전체 설정을 검사하고 실패한 변경은 되돌립니다.'],
   'inf.ngx_add': ['Add site', '사이트 추가'], 'inf.ngx_name': ['Site name (file lac-NAME)', '사이트 이름 (파일 lac-이름)'], 'inf.ngx_mode': ['Type', '종류'], 'inf.ngx_client': ['Client → port', '클라이언트 → 포트'],
@@ -111,7 +108,6 @@ export async function render(root, ctx) {
         s.id === 'nfs' ? h('button.btn.sm', { onclick: nfs }, icon('folder', 'sm'), t('inf.nfs')) : null,
         s.id === 'samba' && installed ? h('button.btn.sm', { onclick: samba }, icon('folder', 'sm'), t('inf.smb')) : null,
         s.id === 'time' ? h('button.btn.sm', { onclick: time }, icon('clock', 'sm'), t('inf.time')) : null,
-        s.id === 'dhcp' && installed ? h('button.btn.sm', { onclick: dhcp }, icon('network', 'sm'), t('inf.dhcp')) : null,
         s.id === 'nginx' && installed ? h('button.btn.sm', { onclick: nginx }, icon('server', 'sm'), t('inf.ngx')) : null,
         s.id === 'apache' && installed ? h('button.btn.sm', { onclick: apache }, icon('server', 'sm'), t('inf.ap')) : null,
         s.id === 'mariadb' && installed ? h('button.btn.sm', { onclick: mariadb }, icon('database', 'sm'), t('inf.mdb')) : null,
@@ -233,46 +229,6 @@ export async function render(root, ctx) {
         d.chrony_installed ? h('button.btn.sm', { onclick: () => runAction({ action: 'time.allow_add', title: t('inf.time_allow_add'), iconName: 'plus', values: { network: '' },
           fields: [{ name: 'network', label: t('inf.time_net'), required: true }] }).then(time) }, icon('plus', 'sm'), t('inf.time_allow_add')) : h('button.btn.sm', { onclick: () => runAction({ action: 'package.install', title: 'chrony', iconName: 'package', fixed: { packages: ['chrony'] } }).then(time) }, icon('package', 'sm'), t('inf.time_install_chrony'))),
       sourceLine(d._source)), { iconName: 'clock' }));
-    sshBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
-  async function dhcp() {
-    clear(sshBox, loading());
-    const d = await api.get('/api/infra/dhcp');
-    const ipNum = ip => ip.split('.').reduce((a, b) => a * 256 + +b, 0);
-    const inSubnet = (ip, cidr) => { const [n, p] = cidr.split('/'); const m = p === '0' ? 0 : (~0 << (32 - p)) >>> 0; return ((ipNum(ip) & m) >>> 0) === ((ipNum(n) & m) >>> 0); };
-    const leases = d.leases.filter(l => l.state === 'active');
-    const setSubnet = (iface = '') => runAction({ action: 'dhcp.subnet_set', title: t('inf.dhcp_add'), iconName: 'network', values: { interface: iface, range_start: '', range_end: '', routers: '', dns: [], lease_time: 600 },
-      fields: [{ name: 'interface', label: t('inf.dhcp_iface'), type: 'select', options: d.ifaces.filter(i => i.name !== 'lo').map(i => ({ value: i.name, label: `${i.name} ${i.cidr}${d.default_ifaces.includes(i.name) ? ' (default route)' : ''}` })) },
-        { name: 'range_start', label: t('inf.dhcp_start'), required: true }, { name: 'range_end', label: t('inf.dhcp_end'), required: true },
-        { name: 'routers', label: 'option routers' }, { name: 'dns', label: 'option domain-name-servers', type: 'list' }, { name: 'lease_time', label: 'default-lease-time (s)', type: 'number' }] }).then(dhcp);
-    const subnetRow = sn => { const ls = leases.filter(l => inSubnet(l.ip, sn.subnet));
-      const used = sn.range ? ls.filter(l => ipNum(l.ip) >= ipNum(sn.range[0]) && ipNum(l.ip) <= ipNum(sn.range[1])).length : 0;
-      const size = sn.range ? ipNum(sn.range[1]) - ipNum(sn.range[0]) + 1 : 0;
-      return h('div.vol-raid', h('div.row', { style: { gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, icon('network'), h('b.mono', sn.subnet),
-          sn.iface ? h('span.badge', sn.iface) : h('span.badge.warn', t('inf.dhcp_no_iface')), d.interfaces.includes(sn.iface) ? h('span.badge.ok', 'INTERFACESv4') : h('span.badge', { title: 'INTERFACESv4' }, t('inf.dhcp_not_listening')),
-          sn.lac ? h('span.badge.info', 'LAC') : h('span.tiny.muted', t('inf.nfs_manual')), h('div', { style: { flex: 1 } }),
-          sn.lac ? h('button.btn.sm.danger', { onclick: () => runAction({ action: 'dhcp.subnet_remove', title: `${t('inf.nfs_remove')}: ${sn.iface}`, iconName: 'x', fixed: { interface: sn.iface } }).then(dhcp) }, t('inf.nfs_remove')) : null),
-        h('div.infra-chain', { style: { marginTop: '8px' } },
-          h('div.infra-step', h('div.tiny.muted', t('inf.dhcp_pool')), h('div.mono.small', sn.range ? `${sn.range[0]} – ${sn.range[1]}` : '—'),
-            sn.range ? h('div.bar', { title: `${used}/${size}` }, h('span', { style: { width: `${Math.min(100, used / size * 100)}%` } })) : null, h('div.tiny.muted', `${used} / ${size} ${t('inf.dhcp_in_use')}`)),
-          h('div.infra-arrow', '→'),
-          h('div.infra-step', h('div.tiny.muted', t('inf.dhcp_opts')), h('div.mono.small', `routers ${sn.routers || '—'}`), h('div.mono.small', `dns ${sn.dns || '—'}`), h('div.mono.tiny.muted', `lease ${sn.lease_time || '?'} s`)),
-          h('div.infra-arrow', '→'),
-          h('div.infra-step', h('div.tiny.muted', t('inf.dhcp_leases')), ls.length ? ls.map(l => h('div.small', h('b.mono', l.ip), h('span.mono.tiny.muted', ` ${l.mac} ${l.hostname || ''}`), h('div.tiny.muted', `→ ${l.ends || '?'} UTC`))) : h('span.muted.small', '—')))); };
-    clear(sshBox, card(t('inf.dhcp'), h('div.stack', { style: { gap: '10px' } },
-      h('p.small.muted', t('inf.dhcp_desc')),
-      h('div.row', { style: { gap: '8px', flexWrap: 'wrap', alignItems: 'center' } }, h('span.badge', { class: d.active === 'active' ? 'ok' : 'warn' }, `isc-dhcp-server ${d.active}`),
-        d.check ? h('span.badge', { class: d.check.ok ? 'ok' : 'err' }, d.check.ok ? 'dhcpd -t OK' : 'dhcpd -t ✗') : null, h('span.mono.small', `INTERFACESv4="${d.interfaces.join(' ')}"`)),
-      d.check && !d.check.ok ? h('pre.mono.small', d.check.output) : null,
-      d.subnets.length ? d.subnets.map(subnetRow) : h('div.muted.small', t('inf.dhcp_none')),
-      h('div.vol-h', t('inf.dhcp_hosts')),
-      d.hosts.length ? h('div.table-wrap', h('table.acl', h('tbody', d.hosts.map(x => h('tr', h('td.mono', x.name), h('td.mono', x.mac || '—'), h('td.mono', x.ip || '—'),
-        h('td', x.lac ? h('button.btn.sm.ghost', { onclick: () => runAction({ action: 'dhcp.host_remove', title: `${t('inf.nfs_remove')}: ${x.name}`, iconName: 'x', fixed: { name: x.name } }).then(dhcp) }, '×') : h('span.tiny.muted', t('inf.nfs_manual')))))))) : h('div.muted.small', '—'),
-      sourceLine(d._source)),
-      { iconName: 'network', actions: [h('button.btn.sm.primary', { onclick: () => setSubnet() }, icon('plus', 'sm'), t('inf.dhcp_add')),
-        h('button.btn.sm', { onclick: () => runAction({ action: 'dhcp.host_set', title: t('inf.dhcp_host_add'), iconName: 'plus', values: { name: '', mac: '', ip: '' },
-          fields: [{ name: 'name', label: t('inf.dhcp_host_name'), required: true }, { name: 'mac', label: 'MAC', required: true }, { name: 'ip', label: 'fixed-address', required: true }] }).then(dhcp) }, icon('plus', 'sm'), t('inf.dhcp_host_add'))] }));
     sshBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 

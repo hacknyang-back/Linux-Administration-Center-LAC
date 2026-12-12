@@ -12,6 +12,7 @@ from fastapi import Depends, HTTPException, Request
 
 from ..core.executor import trace
 from ..core.queries import accounts as QA
+from ..core.queries import ops as QO
 
 
 def _listdir(ex, path):
@@ -249,16 +250,49 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         out["_source"] = calls
         return out
 
+    def _file(ex, path):
+        """(text, None) | (None, "missing") | (None, why it could not be read) — unreadable must never look empty."""
+        try:
+            return ex.read_text(path), None
+        except FileNotFoundError:
+            return None, "missing"
+        except OSError as e:
+            return None, str(e)[-300:] or type(e).__name__
+
+    def _pool_stats(sn, hosts, leases, unparsed):
+        """Addresses of one subnet's ranges, only when the whole picture is known. (stats, None) | (None, why not)."""
+        if unparsed:
+            return None, "unparsed"
+        if leases is None:
+            return None, "leases"
+        if not sn["ranges"]:
+            return None, "no_range"
+
+        def num(ip):
+            try:
+                return int(ipaddress.IPv4Address(ip))
+            except ValueError:
+                return None
+        ranges = [(num(a), num(b)) for a, b in sn["ranges"]]
+        if any(a is None or b is None for a, b in ranges):
+            return None, "unparsed"
+        inside = lambda ip: ip is not None and any(a <= ip <= b for a, b in ranges)
+        reserved = {n for h in hosts if inside(n := num(h["ip"]))}
+        valid = {n for x in leases if x["state"] == "active" and x["validity"] == "valid" and inside(n := num(x["ip"]))}
+        size = sum(b - a + 1 for a, b in ranges)
+        return {"size": size, "reserved_in_range": len(reserved), "valid_leases": len(valid), "free": size - len(reserved | valid)}, None
+
     @app.get("/api/infra/dhcp")
     def infra_dhcp(request: Request, sess=Depends(require)):
-        """ISC DHCP: dhcpd.conf (subnets, reservations; LAC blocks marked), INTERFACESv4, dhcpd -t, lease database,
-        the server's IPv4 interfaces and which one carries the default route."""
+        """ISC DHCP: dhcpd.conf (subnets, pools, reservations; LAC blocks marked; what is not understood is listed),
+        INTERFACESv4, dhcpd -t, lease database with validity by the server's clock, IPv4 interfaces, default route."""
         from ..core import managed as MG
         from ..core.actions import dhcp as DH
         ex = ex_for(request)
         with trace() as calls:
             installed = ex.which("dhcpd") is not None
-            conf = _read(ex, DH.CONF)
+            conf, conf_why = _file(ex, DH.CONF)
+            lease_text, lease_why = _file(ex, DH.LEASES)
             ifaces = []
             try:
                 for i in json.loads(ex.run(["ip", "-j", "-4", "addr"]).stdout or "[]"):
@@ -266,21 +300,54 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                         ifaces.append({"name": i["ifname"], "cidr": f"{a_['local']}/{a_['prefixlen']}"})
             except ValueError:
                 pass
-            out = {"installed": installed, **DH.parse_conf(conf), "interfaces": DH.parse_interfaces(_read(ex, DH.DEFAULTS)),
-                   "lac": [k for k in MG.blocks(conf)], "leases": DH.parse_leases(_read(ex, DH.LEASES)), "ifaces": ifaces,
+            now_s = ex.run(["date", "+%s"]).stdout.strip()
+            now = int(now_s) if now_s.isdigit() else None
+            leases = DH.parse_leases(lease_text) if lease_text is not None else [] if lease_why == "missing" else None
+            out = {"installed": installed, **DH.parse_conf(conf or ""), "interfaces": DH.parse_interfaces(_read(ex, DH.DEFAULTS)),
+                   "lac": [k for k in MG.blocks(conf or "")], "leases": leases, "ifaces": ifaces,
+                   "conf_error": (conf_why or None) if installed else None,
+                   "leases_error": None if leases is not None else lease_why, "leases_missing": lease_why == "missing",
+                   "time_basis": DH.lease_time_basis(conf or ""), "now": now,
                    "default_ifaces": sorted(DH.default_ifaces(ex)),
                    "active": ex.run(["systemctl", "is-active", "isc-dhcp-server"]).stdout.strip()}
+            q = ex.run(["dpkg-query", "-W", "-f", "${Package} ${db:Status-Abbrev}\\n", "kea-dhcp4-server", "dnsmasq"])
+            out["others"] = [ln.split()[0] for ln in q.stdout.splitlines() if ln.split()[1:2] == ["ii"]]     # not read by this console
             if installed:
                 t_ = ex.run(["dhcpd", "-t", "-4", "-cf", DH.CONF])
                 out["check"] = {"ok": t_.returncode == 0, "output": (t_.stdout + t_.stderr).strip()[-600:]}
+        for x in out["leases"] or []:
+            x["validity"] = DH.lease_validity(x, now)
         for sn in out["subnets"]:
-            net = __import__("ipaddress").IPv4Network(sn["subnet"])
-            sn["iface"] = next((i["name"] for i in ifaces if __import__("ipaddress").IPv4Interface(i["cidr"]).network == net), None)
+            net = ipaddress.IPv4Network(sn["subnet"])
+            sn["iface"] = next((i["name"] for i in ifaces if ipaddress.IPv4Interface(i["cidr"]).network == net), None)
             sn["lac"] = f"dhcp subnet {sn['iface']}" in out["lac"]
+            sn["stats"], sn["stats_reason"] = _pool_stats(sn, out["hosts"], out["leases"],
+                                                          out["unparsed"] or (["conf"] if out["conf_error"] else []))
         for hst in out["hosts"]:
             hst["lac"] = f"dhcp host {hst['name']}" in out["lac"]
         out["_source"] = calls
         return out
+
+    @app.get("/api/infra/dhcp/events")
+    def infra_dhcp_events(request: Request, since: str = "-1h", sess=Depends(require)):
+        """DHCP messages dhcpd wrote to the journal: history, not the present state."""
+        if not QO.SINCE_RE.match(since):
+            raise HTTPException(400, "use today, yesterday, -1h, -30min, YYYY-MM-DD [HH:MM]")
+        with trace() as calls:
+            j = QO.journal(ex_for(request), "isc-dhcp-server.service", since=since, lines=1000)
+        items = []
+        for e in j["entries"]:
+            m = re.match(r"(DHCP(?:DISCOVER|OFFER|REQUEST|ACK|NAK|RELEASE|DECLINE|INFORM))\b(.*)", e["message"])
+            if not m:
+                continue
+            ip = re.search(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", m.group(2))
+            mac = re.search(r"\b(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\b", m.group(2))
+            items.append({"ts": e["ts"], "type": m.group(1), "ip": ip.group(0) if ip else None,
+                          "mac": mac.group(0).lower() if mac else None, "message": e["message"]})
+        denied = bool(re.search(r"insufficient permissions|not seeing messages", j["stderr"], re.I))
+        error = ({"status": "permission_required", "message": j["stderr"]} if denied and not items else
+                 {"status": "failed", "message": j["stderr"]} if j["returncode"] and not items else None)
+        return {"items": items, "partial": denied and bool(items), "error": error, "_source": calls}
 
     @app.get("/api/infra/nginx")
     def infra_nginx(request: Request, sess=Depends(require)):

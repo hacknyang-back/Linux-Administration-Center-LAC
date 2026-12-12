@@ -13,7 +13,7 @@ from lac.core.runner import Runner
 from test_remote import sshd  # noqa: F401 — fixture: a throwaway non-root sshd on 127.0.0.1
 
 ROUTES = ["/api/infra", "/api/infra/ssh", "/api/infra/nfs", "/api/infra/samba", "/api/infra/dns", "/api/infra/dns/query",
-          "/api/infra/dns/compare", "/api/infra/time", "/api/infra/dhcp", "/api/infra/nginx", "/api/infra/apache", "/api/infra/mariadb",
+          "/api/infra/dns/compare", "/api/infra/time", "/api/infra/dhcp", "/api/infra/dhcp/events", "/api/infra/nginx", "/api/infra/apache", "/api/infra/mariadb",
           "/api/infra/tomcat", "/api/infra/http"]
 
 
@@ -204,3 +204,112 @@ def test_dns_compare_rejects_bad_input(client, monkeypatch, params, status):
     seen = _named(monkeypatch)
     assert client.get("/api/infra/dns/compare", params=params).status_code == status
     assert not [a for a in seen if a[0] == "dig"]
+
+
+# ------------------------------------------------------------------ DHCP console (D2)
+NOW = 1800003000          # 2027-01-15 08:50 UTC: between the start and the end of the fixture leases
+SUBNET = ("subnet 192.0.2.0 netmask 255.255.255.0 {\n  range 192.0.2.100 192.0.2.109;\n}\n"
+          "host a { hardware ethernet 02:00:00:00:00:01; fixed-address 192.0.2.105; }\n"
+          "host outside { hardware ethernet 02:00:00:00:00:02; fixed-address 192.0.2.5; }\n")
+JOURNAL = [{"__REALTIME_TIMESTAMP": "1800000000000000", "MESSAGE": m} for m in (
+    "DHCPDISCOVER from 02:aa:00:00:00:01 (lab-pc) via lac0", "DHCPACK on 192.0.2.101 to 02:aa:00:00:00:01 via lac0",
+    "DHCPRELEASE of 192.0.2.101 from 02:aa:00:00:00:01 via lac0 (found)", "DHCPINFORM from 192.0.2.7 via lac0", "Server starting service.")]
+
+
+def _dhcpd(monkeypatch, conf=SUBNET, leases=None, journal=None, journal_err=""):
+    """A server with isc-dhcp-server (fixture data). leases=None → the fixture file; an exception → reading it fails."""
+    files = {"/etc/dhcp/dhcpd.conf": conf, "/etc/default/isc-dhcp-server": 'INTERFACESv4="lac0"\n',
+             "/var/lib/dhcp/dhcpd.leases": _fx("dhcpd.leases") if leases is None else leases}
+    real_which, real_run, real_read = LocalExecutor.which, LocalExecutor.run, LocalExecutor.read_text
+
+    def read_text(self, path, *a, **kw):
+        if path not in files:
+            return real_read(self, path, *a, **kw)
+        if isinstance(files[path], Exception):
+            raise files[path]
+        return files[path]
+
+    def run(self, argv, **kw):
+        out = {"date": (0, f"{NOW}\n", ""), "dhcpd": (0, "", ""), "systemctl": (0, "active\n", ""),
+               "journalctl": (0, "".join(json.dumps(e) + "\n" for e in (journal or [])), journal_err)}.get(argv[0])
+        if out is None:
+            return real_run(self, argv, **kw)
+        return ExecResult(kind="exec", display=" ".join(argv), argv=argv, returncode=out[0], stdout=out[1], stderr=out[2])
+
+    monkeypatch.setattr(LocalExecutor, "read_text", read_text)
+    monkeypatch.setattr(LocalExecutor, "run", run)
+    monkeypatch.setattr(LocalExecutor, "which", lambda self, n: "/usr/sbin/dhcpd" if n == "dhcpd" else real_which(self, n))
+
+
+def test_dhcp_route_validity_and_stats(client, monkeypatch):
+    _dhcpd(monkeypatch)
+    d = client.get("/api/infra/dhcp").json()
+    assert d["now"] == NOW and d["time_basis"] == "UTC" and d["unparsed"] == [] and d["conf_error"] is None
+    v = {x["ip"]: x["validity"] for x in d["leases"]}
+    assert v == {"192.0.2.101": "valid", "192.0.2.102": "expired", "192.0.2.103": "valid"}
+    # 10 addresses, one reserved inside the range (the other reservation is outside), leases .101 and .103 valid
+    assert d["subnets"][0]["stats"] == {"size": 10, "reserved_in_range": 1, "valid_leases": 2, "free": 7}
+    assert d["subnets"][0]["stats_reason"] is None
+
+
+@pytest.mark.parametrize("conf,leases,reason", [
+    (SUBNET + 'include "/etc/dhcp/more.conf";\n', None, "unparsed"),
+    ("subnet 192.0.2.0 netmask 255.255.255.0 { }\n", None, "no_range"),
+    (SUBNET, PermissionError("Permission denied"), "leases")])
+def test_dhcp_stats_only_when_fully_parsed(client, monkeypatch, conf, leases, reason):
+    _dhcpd(monkeypatch, conf=conf, leases=leases)
+    d = client.get("/api/infra/dhcp").json()
+    assert d["subnets"][0]["stats"] is None and d["subnets"][0]["stats_reason"] == reason
+
+
+def test_dhcp_unreadable_files_are_not_empty_lists(client, monkeypatch):
+    _dhcpd(monkeypatch, leases=PermissionError("Permission denied"))
+    d = client.get("/api/infra/dhcp").json()
+    assert d["leases"] is None and "Permission denied" in d["leases_error"]
+    _dhcpd(monkeypatch, leases=FileNotFoundError("no such file"))
+    d = client.get("/api/infra/dhcp").json()
+    assert d["leases"] == [] and d["leases_error"] is None and d["leases_missing"] is True
+    _dhcpd(monkeypatch, conf=PermissionError("Permission denied"))
+    d = client.get("/api/infra/dhcp").json()
+    assert "Permission denied" in d["conf_error"]
+
+
+def test_dhcp_5000_leases_page(client, monkeypatch):
+    many = "".join(f"lease 10.0.{i // 250}.{i % 250 + 1} {{\n  ends never;\n  binding state active;\n}}\n" for i in range(5000))
+    _dhcpd(monkeypatch, leases=many)
+    d = client.get("/api/infra/dhcp").json()
+    assert len(d["leases"]) == 5000 and {x["validity"] for x in d["leases"]} == {"valid"}
+
+
+def test_dhcp_events_parse(client, monkeypatch):
+    _dhcpd(monkeypatch, journal=JOURNAL)
+    d = client.get("/api/infra/dhcp/events").json()
+    assert d["error"] is None and d["_source"] == []          # the fake run() records no command trace
+    assert [(e["type"], e["ip"], e["mac"]) for e in d["items"]] == [                        # newest first
+        ("DHCPINFORM", "192.0.2.7", None), ("DHCPRELEASE", "192.0.2.101", "02:aa:00:00:00:01"),
+        ("DHCPACK", "192.0.2.101", "02:aa:00:00:00:01"), ("DHCPDISCOVER", None, "02:aa:00:00:00:01")]
+    assert client.get("/api/infra/dhcp/events", params={"since": "; rm -rf /"}).status_code == 400
+
+
+def test_dhcp_events_permission_required_is_not_empty(client, monkeypatch):
+    _dhcpd(monkeypatch, journal=[], journal_err="Hint: You are currently not seeing messages from other users and the system.")
+    d = client.get("/api/infra/dhcp/events").json()
+    assert d["items"] == [] and d["error"]["status"] == "permission_required"
+
+
+def test_dns_and_dhcp_routes_over_real_ssh(client, sshd):  # noqa: F811
+    """The same routes through SSHExecutor (this machine via a throwaway sshd; BIND and dhcpd are not installed here)."""
+    c = client
+    sid = c.post("/api/servers", json={"name": "lac-test-infra2", "host": "127.0.0.1", "port": sshd["port"],
+                                       "user": getpass.getuser()}).json()["id"]
+    sshd["authorized_keys"].write_text(c.post("/api/servers/key").json()["public_key"] + "\n")
+    keys = c.post(f"/api/servers/{sid}/hostkey/scan").json()["keys"]
+    c.post(f"/api/servers/{sid}/hostkey/trust", json={"fingerprints": [k["fingerprint"] for k in keys]})
+    h = {"X-LAC-Target": str(sid)}
+    dhcp = c.get("/api/infra/dhcp", headers=h).json()
+    assert dhcp["installed"] is False and dhcp["conf_error"] is None and dhcp["leases"] == [] and dhcp["leases_missing"]
+    assert isinstance(dhcp["now"], int) and any("dhcpd.leases" in x for x in dhcp["_source"])
+    dns = c.get("/api/infra/dns", headers=h).json()
+    assert dns["installed"] is False and dns["zones"] == [] and dns["error"] is None
+    ev = c.get("/api/infra/dhcp/events", headers=h).json()
+    assert ev["items"] == [] and any("journalctl" in x and "isc-dhcp-server.service" in x for x in ev["_source"])
