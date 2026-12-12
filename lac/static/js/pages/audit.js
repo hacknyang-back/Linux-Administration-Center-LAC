@@ -46,6 +46,7 @@ export async function render(root, ctx) {
         Object.keys(full.args || {}).length ? h('pre.code.plain.small', JSON.stringify(full.args, null, 2)) : null),
       renderResult(res)) });
   }
+  if (ctx.params.q) f.q = qIn.value = ctx.params.q;   // a service console links here with its action prefix
   await load();
   if (ctx.params.id) show({ id: Number(ctx.params.id) });
   return { refresh: load };

@@ -5,6 +5,7 @@ import { t, setLang, getLang, addStrings } from './i18n.js';
 import { h, clear, icon, drawer, toast, cmdLine, statusBadge, fmt, setPageContext } from './ui.js';
 import { history, rollbackControls } from './actions.js';
 import { openPalette } from './palette.js';
+import { SERVICES, serviceName } from './svc/catalog.js';
 
 addStrings({
   activity: ['Activity', '활동'], 'act.empty': ['Nothing has run yet. Every action you run appears here with its exact commands.', '아직 실행한 작업이 없습니다. 실행한 모든 작업이 정확한 명령과 함께 여기에 표시됩니다.'],
@@ -29,7 +30,7 @@ addStrings({
   'srv.st.timeout': ['Timed out', '응답 시간 초과'], 'tg.switch_local': ['Switch to this server (local)', '이 서버(로컬)로 전환'], 'tg.gone': ['The selected server was removed; switched back to local.', '선택한 서버가 삭제되어 로컬로 전환했습니다.'],
 });
 // pages whose API reads/changes follow the selected target (see REMOTE_OK in lac/web/app.py)
-export const REMOTE_PAGES = new Set(['fleet', 'dashboard', 'servers', 'topology', 'users', 'groups', 'permissions', 'processes', 'services', 'logs', 'packages', 'scheduler', 'storage', 'encryption', 'infra', 'compression', 'backup', 'integrity', 'firewall', 'network', 'terminal', 'audit', 'guide', 'security', 'settings', 'sysconf']);
+export const REMOTE_PAGES = new Set(['fleet', 'dashboard', 'servers', 'topology', 'users', 'groups', 'permissions', 'processes', 'services', 'logs', 'packages', 'scheduler', 'storage', 'encryption', 'infra', 'svc', 'compression', 'backup', 'integrity', 'firewall', 'network', 'terminal', 'audit', 'guide', 'security', 'settings', 'sysconf']);
 
 export const NAV = [
   { section: 'nav.s.overview', items: [['fleet', 'gauge'], ['dashboard', 'dashboard'], ['servers', 'layers'], ['topology', 'network']] },
@@ -42,6 +43,7 @@ export const NAV = [
 ];
 const PAGE = Object.fromEntries(NAV.flatMap(s => s.items.map(([id, ic]) => [id, { section: s.section, icon: ic }])));
 
+PAGE.svc = { section: 'nav.s.system', icon: 'database', nav: 'infra' };   // consoles live under Infrastructure, not in the menu
 const state = { meta: null, page: null, user: null, target: null };
 const root = document.getElementById('app');
 
@@ -253,16 +255,20 @@ async function route() {
   }
   lastHash = location.hash;
   const [path, qs] = (location.hash.slice(2) || 'dashboard').split('?');
-  const id = path.split('/')[0] || 'dashboard';
+  const [first, ...sub] = path.split('/').filter(Boolean);
+  const id = first || 'dashboard';
   const params = Object.fromEntries(new URLSearchParams(qs || ''));
   const pg = PAGE[id] || { section: '', icon: 'info' };
-  navEl.querySelectorAll('a').forEach(a => a.classList.toggle('active', a.dataset.id === id));
+  navEl.querySelectorAll('a').forEach(a => a.classList.toggle('active', a.dataset.id === (pg.nav || id)));
+  const service = id === 'svc' && SERVICES.includes(sub[0]) ? serviceName(sub[0]) : null;
+  const title = service || t('nav.' + (pg.nav || id));
   const tg = state.target;    // which machine this page reads and changes — on every page, next to its title
   const fleetPage = id === 'fleet';   // the overview is about every server, so no single target is shown as "current"
   clear(crumbEl, fleetPage ? h('button.tgt-chip', { title: t('tg.title'), onclick: openTargets }, icon('layers', 'sm'), h('b', t('tg.all')))
     : h('button.tgt-chip', { class: tg ? 'remote' : '', title: `${t('tg.title')}: ${tg ? `${tg.name} — ${tg.user}@${tg.host}` : state.meta.host}`, onclick: openTargets },
       icon(tg ? 'globe' : 'server', 'sm'), h('b', tg ? tg.name : state.meta.host), h('span.hide-sm', tg ? t('tg.remote_short') : t('tg.local_short'))),
-    h('span.sep', '/'), pg.section ? [h('span.hide-sm', t(pg.section)), h('span.sep.hide-sm', '/')] : null, h('b', t('nav.' + id)));
+    h('span.sep', '/'), pg.section ? [h('span.hide-sm', t(pg.section)), h('span.sep.hide-sm', '/')] : null,
+    service ? [h('a.hide-sm', { href: '#/infra' }, t('nav.' + pg.nav)), h('span.sep.hide-sm', '/')] : null, h('b', title));
   setPageContext(pg.section ? t(pg.section) : '', pg.icon);
   if (state.page && state.page.destroy) state.page.destroy();
   state.page = null;
@@ -273,13 +279,13 @@ async function route() {
     return;
   }
   clear(mainEl, h('div.loading', h('span.spinner'), ' ', t('loading')));
-  document.title = `${t('nav.' + id)} · LAC`;
+  document.title = `${title} · LAC`;
   try {
     const mod = await import(`./pages/${id}.js`);
     const container = h('div');
     clear(mainEl, state.target || fleetPage ? null : helperNotice(), container);   // the local helper is irrelevant for a remote target
     mainEl.scrollTop = 0;
-    state.page = (await mod.render(container, { meta: state.meta, params, refreshMeta, target: state.target })) || {};
+    state.page = (await mod.render(container, { meta: state.meta, params, sub, refreshMeta, target: state.target })) || {};
     refreshRollbacks();
   } catch (e) {
     const remote = String(e.detail || '').match(/^remote:(\w+)/);

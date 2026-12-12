@@ -1,0 +1,143 @@
+"""Browser fixtures for scripts/e2e_consoles.py: console API responses replaced in the page.
+
+FIXTURE DATA, not a measurement: DNS and DHCP are not installed on the development machine. Addresses are documentation
+ranges (192.0.2.0/24, 198.51.100.0/24). The shapes follow lac/web/infra_api.py; tests/test_infra_api.py checks the real ones.
+"""
+from __future__ import annotations
+
+import re
+
+NOW = 1_800_000_000
+SRC = ["[fixture] no command ran"]
+
+
+def route(pg, pattern, body):
+    pg.route(pattern, lambda r: r.fulfill(json=body))
+
+
+def _summary(sid, title, package, unit, port, config, check, state):
+    active = {"running": ("active", "running"), "stopped": ("inactive", "dead"), "failed": ("failed", "failed")}[state]
+    return (re.compile(rf"/api/infra\?only={sid}$"), {"owners_known": True, "_source": SRC, "services": [{
+        "id": sid, "title": title, "packages": {package: "1.0-fixture"}, "check": check, "configs": [config],
+        "units": [{"unit": unit, "LoadState": "loaded", "ActiveState": active[0], "SubState": active[1], "UnitFileState": "enabled",
+                   "MainPID": "4242" if state == "running" else "0"}],
+        "ports": [{"port": port, "state": "listening" if state == "running" else "closed", "addrs": [], "others": []}]}]})
+
+
+def _rr(name, type_, value, ttl=3600):
+    return {"name": name, "ttl": ttl, "type": type_, "value": value}
+
+
+def _zone(name, **kw):
+    z = {"zone": name, "type": "primary", "file": f"/etc/bind/db.lac.{name}", "view": None, "kind": "forward", "builtin": False,
+         "lac": False, "lac_records": [], "soa": None, "records": [], "check": {"ok": True, "output": ""}}
+    z.update(kw)
+    return z
+
+
+def dns(state="running"):
+    soa = {"mname": "ns.lab.test.", "rname": "admin.lab.test.", "serial": 2026121201, "refresh": 3600, "retry": 900,
+           "expire": 604800, "minimum": 300}
+    zones = [
+        _zone("lab.test", lac=True, lac_records=["www A 192.0.2.10"], soa=soa,
+              records=[_rr("lab.test.", "SOA", "ns.lab.test. admin.lab.test. 2026121201 3600 900 604800 300"),
+                       _rr("lab.test.", "NS", "ns.lab.test."), _rr("ns.lab.test.", "A", "192.0.2.1"), _rr("www.lab.test.", "A", "192.0.2.10")]),
+        _zone("2.0.192.in-addr.arpa", file="/etc/bind/db.manual-reverse", kind="reverse",
+              records=[_rr("10.2.0.192.in-addr.arpa.", "PTR", "www.lab.test.")]),
+        _zone("mirror.test", type="secondary", file="/var/cache/bind/db.mirror", builtin=True),
+        _zone("split.test", view="internal", file="/etc/bind/db.split-in", records=[_rr("split.test.", "A", "192.0.2.20")]),
+        _zone("split.test", view="external", file="/etc/bind/db.split-out", records=[_rr("split.test.", "A", "198.51.100.20")]),
+        _zone(".", type="hint", file="/usr/share/dns/root.hints", builtin=True),
+    ]
+    stopped = state != "running"
+    return [
+        _summary("dns", "DNS server (BIND9)", "bind9", "named", "53/udp", "/etc/bind/named.conf", "named-checkconf -z", state),
+        (re.compile(r"/api/infra/dns$"), {"installed": True, "zones": zones, "views": ["internal", "external"], "error": None,
+                                          "active": "inactive" if stopped else "active", "_source": SRC}),
+        (re.compile(r"/api/infra/dns/compare"), {"zone": "lab.test", "name": "www.lab.test.", "type": "A", "file": ["192.0.2.10"],
+                                                 "answer": {"status": "NOERROR", "values": ["192.0.2.10"], "server": "127.0.0.1"},
+                                                 "match": "same", "_source": SRC}),
+    ]
+
+
+def leases(n):
+    out = []
+    for i in range(n):
+        ip = f"10.{i // 62500}.{i // 250 % 250}.{i % 250 + 1}"
+        out.append({"ip": ip, "starts": "2027/01/15 07:00:00", "ends": "2027/01/15 09:00:00", "starts_ts": NOW - 3600, "ends_ts": NOW + 3600,
+                    "state": "active", "mac": f"02:00:00:{i >> 16 & 255:02x}:{i >> 8 & 255:02x}:{i & 255:02x}", "hostname": f"pc-{i}",
+                    "validity": "valid"})
+    return out
+
+
+def dhcp(state="running", events="ok", many=0):
+    subnets = [
+        {"subnet": "192.0.2.0/24", "range": ["192.0.2.100", "192.0.2.200"], "ranges": [["192.0.2.100", "192.0.2.200"]], "pools": [],
+         "routers": "192.0.2.1", "dns": "192.0.2.1", "lease_time": "600", "max_lease_time": "7200", "shared_network": None,
+         "iface": "lac-test-veth0", "lac": True, "stats": {"size": 101, "reserved_in_range": 1, "valid_leases": 1, "free": 99},
+         "stats_reason": None},
+        {"subnet": "198.51.100.0/24", "range": ["198.51.100.10", "198.51.100.20"], "ranges": [["198.51.100.10", "198.51.100.20"]],
+         "pools": [{"ranges": [["198.51.100.10", "198.51.100.20"]], "statements": ['allow members of "lab"']}], "routers": None,
+         "dns": None, "lease_time": None, "max_lease_time": None, "shared_network": "campus", "iface": None, "lac": False,
+         "stats": None, "stats_reason": "unparsed"},
+    ]
+    one = [{"ip": "192.0.2.101", "starts": "2027/01/15 07:00:00", "ends": "2027/01/15 09:00:00", "starts_ts": NOW - 3600,
+            "ends_ts": NOW + 3600, "state": "active", "mac": "02:aa:00:00:00:01", "hostname": "lab-pc", "validity": "valid"},
+           {"ip": "192.0.2.102", "starts": "2027/01/15 01:00:00", "ends": "2027/01/15 02:00:00", "starts_ts": NOW - 20000,
+            "ends_ts": NOW - 17000, "state": "active", "mac": "02:aa:00:00:00:02", "hostname": None, "validity": "expired"}]
+    body = {"installed": True, "active": "active" if state == "running" else "inactive",
+            "globals": {"default-lease-time": "600", "max-lease-time": "7200", "authoritative": ""}, "subnets": subnets,
+            "hosts": [{"name": "printer", "mac": "02:aa:00:00:00:09", "ip": "192.0.2.150", "lac": True}],
+            "unparsed": ['failover peer "lab-failover"'], "interfaces": ["lac-test-veth0"], "lac": ["dhcp subnet lac-test-veth0"],
+            "leases": leases(many) if many else one, "ifaces": [{"name": "lac-test-veth0", "cidr": "192.0.2.1/24"}],
+            "default_ifaces": ["ens32"], "check": {"ok": True, "output": ""}, "time_basis": "UTC", "now": NOW, "others": [], "_source": SRC}
+    ev = {"items": [{"ts": NOW - 60, "type": "DHCPACK", "ip": "192.0.2.101", "mac": "02:aa:00:00:00:01",
+                     "message": "DHCPACK on 192.0.2.101 to 02:aa:00:00:00:01 (lab-pc) via lac-test-veth0"}], "_source": SRC}
+    if events == "permission":
+        ev = {"items": [], "error": {"status": "permission_required", "message": "journal of isc-dhcp-server is not readable"}, "_source": SRC}
+    return [
+        _summary("dhcp", "DHCP server (isc-dhcp-server)", "isc-dhcp-server", "isc-dhcp-server", "67/udp", "/etc/dhcp/dhcpd.conf",
+                 "dhcpd -t -4 -cf /etc/dhcp/dhcpd.conf", state),
+        (re.compile(r"/api/infra/dhcp$"), body),
+        (re.compile(r"/api/infra/dhcp/events"), ev),
+    ]
+
+
+def console_checks(open_page, settle, check, out):
+    """What each console must say (and must not claim)."""
+    text = lambda pg: pg.inner_text(".main")
+    # ------------------------------------------------------------- DNS
+    pg = open_page("#/svc/dns/zones", dns())
+    check("fixture dns: views are called read-only", "view" in text(pg) and "읽기만" in text(pg), text(pg)[:300])
+    check("fixture dns: secondary zone listed, no records invented", "mirror.test" in text(pg) and "secondary" in text(pg))
+    check("fixture dns: reverse zone marked", "역방향" in text(pg))
+    pg.close()
+    pg = open_page("#/svc/dns/records?zone=lab.test", dns())
+    check("fixture dns: records of the chosen zone", "www" in text(pg) and "192.0.2.10" in text(pg), text(pg)[:300])
+    pg.locator(".main tr", has_text="192.0.2.10").locator("button", has_text="비교").click()
+    settle(pg)
+    check("fixture dns: file and answer compared", "같음" in pg.inner_text("body"))
+    pg.screenshot(path=out / "fixture-dns-compare.png", full_page=True)
+    pg.close()
+    pg = open_page("#/svc/dns/records?zone=split.test&view=external", dns())
+    check("fixture dns: a view zone shows its own records", "198.51.100.20" in text(pg) and "192.0.2.20" not in text(pg), text(pg)[:400])
+    check("fixture dns: no record editing inside a view", pg.locator(".main button", has_text="레코드 추가").count() == 0)
+    pg.close()
+    # ------------------------------------------------------------- DHCP
+    pg = open_page("#/svc/dhcp/pools", dhcp())
+    check("fixture dhcp: partial configuration is announced", "해석하지 못한 구성" in text(pg) and "lab-failover" in text(pg), text(pg)[:300])
+    check("fixture dhcp: no usage number for a partly read subnet", "사용률을 계산하지 않" in text(pg))
+    pg.screenshot(path=out / "fixture-dhcp-pools.png", full_page=True)
+    pg.close()
+    pg = open_page("#/svc/dhcp/leases", dhcp())
+    check("fixture dhcp: expired lease is said to be expired", "만료됨" in text(pg), text(pg)[:400])
+    check("fixture dhcp: a lease never means the client is online", "접속 중" not in text(pg) and "online" not in text(pg).lower())
+    check("fixture dhcp: time basis shown", "UTC" in text(pg))
+    pg.close()
+    pg = open_page("#/svc/dhcp/leases", dhcp(many=5000))
+    n = pg.locator(".main table tbody tr").count()
+    check("fixture dhcp: 5000 leases are paged", 0 < n <= 100 and "5000" in text(pg).replace(",", ""), n)
+    pg.close()
+    pg = open_page("#/svc/dhcp/leases", dhcp(state="stopped"))
+    check("fixture dhcp stopped: leases shown as file contents, state said", "실행 중이 아" in text(pg) and "192.0.2.101" in text(pg))
+    pg.close()
