@@ -70,7 +70,7 @@ auto-rollback) + 9/9 (storage, LUKS).
 | O-4 | `tests/test_editor.py::test_remote_read_and_ansible_save_over_real_ssh` 간헐 실패. 조사(2026-12-12): 이 시험은 127.0.0.1 sshd 를 거쳐 실제 사용자 홈의 `~/.cache/lac-editor-backups` 에 백업을 쓰고 "새 파일이 정확히 1개" 를 확인했다. 같은 컴퓨터에서 시험 두 개가 겹치면 서로의 백업을 세거나 지운다(반복 실행과 전체 실행을 동시에 돌려 2건 재현, 개수 2 와 0). 시험이 자기 실행 단계에 적힌 백업만 확인·삭제하도록 고쳤고, 수정 후 반복 30회와 전체 2회를 겹쳐 돌려 모두 통과. 단, 처음 기록한 실패(전체 1회)는 출력을 `passed\|failed` 로 걸러 보아 실패한 줄이 남지 않았다. 이전의 "검증 단계에서 실패" 라는 표현은 근거가 없었다 | 동시 실행 경합 1건 수정. 최초 1회 실패의 원인은 확정하지 못함(다시 나면 검증 항목·실행 단계가 오류 메시지에 남음) |
 | O-3 | 공개 v1.0.1 은 선택 대상이 모든 탭에 공유된다(태그의 `api.js` 코드로 확인, v1.0.1 화면에서 재현하지는 않음) | 알려진 문제. 릴리스는 유지하기로 결정 |
 
-| O-5 | 전문 콘솔·전체 감사에서 `lac/core` 변경 → root 헬퍼를 다시 설치해야 함 | **다시 미해결 (2026-12-12 감사 수정 후)**. 관리 서버의 설치본은 감사 전 버전이라 root 작업과 root 조회(SSH 유효 포트, Apache 사이트 등)가 거부된다 — 화면에 "헬퍼 갱신 필요" 표시, `compare_consoles.py` 미검증 4. 사용자가 `sudo bash scripts/setup-privileged.sh` 를 실행해야 한다(에이전트는 실행하지 않음) |
+| O-5 | 전문 콘솔·전체 감사에서 `lac/core` 변경 → root 헬퍼를 다시 설치해야 함 | 관리 서버는 해결 (2026-12-12 23:53 사용자가 재설치, 설치본 버전 `d03022ccc9d12266` = 현재 `lac/core`, `current: True`). 다른 컴퓨터에 배포할 때는 재설치 필요. `verify_privileged.py --only infra` 는 관리 서버의 서비스를 바꾸므로 미실행 |
 | O-6 | 콘솔의 **실제 서비스 검증** 부족: BIND·dhcpd·NFS·Samba·Tomcat·chrony·복제·TLS 없음 (손으로 작성한 fixture 만). DB-01 은 등록돼 있지 않아 원격 검증 불가 | 미검증. 테스트 노드(DB-01) 주소·계정 등록과 호스트 키 지문 확인이 필요 |
 | O-7 | `bandit` B314 / semgrep `use-defused-xml` (`tomcat.parse_connectors`) | 감사 후 구조 변경: `tomcat.read` 가 대상 서버에서 `python3 -I` 스크립트로 `server.xml` 을 해석해 커넥터 필드만 JSON 으로 돌려준다. 정적 지적은 사라졌지만 해석은 여전히 표준 `xml.etree` 로 **대상 서버에서 root 로** 한다(파일은 root 소유). 정식 릴리스 전 보안 재평가에서 다시 확인 |
 
@@ -92,7 +92,8 @@ auto-rollback) + 9/9 (storage, LUKS).
 `e2e_consoles.py` 433/433 · `e2e_fleet.py` 34/34 · `ui_audit.py --interact`(1366·1440 어둡게·1920·390, 상세 패널·작업 창 포함) 322개 화면 문제 0 ·
 `run_sast.sh`: bandit 188(HIGH 3 은 기존 archive B202), semgrep 6·semgrep-lac 6 — 이전 대비 새 지적은 fixture 문자열 `0.0.0.0` 2건(B104, 시험 데이터)뿐,
 O-7 의 B314·use-defused-xml 은 사라짐, gitleaks 는 기존 xterm 오탐 1건, pip-audit 는 ansible-core `PYSEC-2026-3458`(기존) ·
-`compare_consoles.py` 24항목 같음 20·다름 0·미검증 4 — 미검증 4 중 2건(SSH 유효 포트, Apache 사이트)은 헬퍼가 이전 버전이라 root 조회가 거부된 것(O-5).
+`compare_consoles.py` 24항목 같음 20·다름 0·미검증 4(헬퍼가 이전 버전이라 root 조회 거부) → **헬퍼 재설치 후(23:53) 같음 22·다름 0·미검증 2**
+(SSH 유효 포트·Apache 사이트 이름이 "같음" 으로 바뀜. 남은 미검증 2: Nginx 사이트 이름, MariaDB 데이터베이스 목록 — 비교용 직접 명령에 root 가 필요해 명령 쪽을 읽지 못함).
 독립 리뷰(새 컨텍스트): Critical 0, Important 2(DNS 개요가 읽지 못한 영역 파일을 "정상" 으로, LAC 데이터 보호가 백업·압축 대상에 빠짐), Minor 9 — 모두 수정.
 간헐: 한 번의 전체 실행에서 시간 콘솔 fixture 2건이 실패했으나 단독 실행과 다음 전체 실행에서 통과. 원인 미확정(대기 시간 문제로 추정, 근거 없음).
 

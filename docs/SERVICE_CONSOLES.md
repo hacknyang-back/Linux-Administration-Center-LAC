@@ -132,4 +132,5 @@ root 작업이 `permission_required` 로 거부된다. 콘솔 D3 이후 작업�
 * 최종 결과(2026-12-12, `b480eda`): `pytest` 357 passed, `e2e_consoles.py` 407/407, `e2e_fleet.py` 34/34, `ui_audit.py` 322개 화면 문제 0.
 * 전체 제품 감사 후(2026-12-12): `pytest` 397 passed, `e2e_consoles.py` 433/433(감사 확인 26개 추가: 서버 전환, 일괄 작업, 탐색기 소유자, 대시보드 실시간 표시,
   DHCP·DNS·Web·SSH·로그 화면, 1366×768 배치, 12px 미만 글자), `e2e_fleet.py` 34/34, `ui_audit.py --interact` 322개 화면 문제 0,
-  `compare_consoles.py` 같음 20·다름 0·미검증 4(헬퍼가 이전 버전이라 root 조회 2건 거부 — 헬퍼 재설치 후 다시 실행해야 함).
+  `compare_consoles.py` 같음 20·다름 0·미검증 4(헬퍼가 이전 버전이라 root 조회 2건 거부) → 헬퍼 재설치 후 같음 22·다름 0·미검증 2
+  (Nginx 사이트 이름, MariaDB 데이터베이스 목록 — 비교용 직접 명령에 root 필요).
