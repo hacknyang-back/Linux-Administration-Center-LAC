@@ -79,7 +79,8 @@ def main():
 
 def analyse(log: Path, work: Path, data: Path):
     text = log.read_text(errors="replace")
-    execs = [ln for ln in text.splitlines() if " execve(" in ln and "= 0" in ln.rsplit(")", 1)[-1] + " "]
+    # every attempt that did not fail: a successful call can be split into "<unfinished ...>" and "resumed" lines
+    execs = [ln for ln in text.splitlines() if " execve(" in ln and " = -1 " not in ln]
     progs = {}
     for ln in execs:
         m = re.search(r'execve\("([^"]+)", \[(.*?)\]', ln)
