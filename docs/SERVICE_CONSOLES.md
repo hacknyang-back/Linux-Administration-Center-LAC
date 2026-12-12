@@ -172,3 +172,6 @@ root 작업이 `permission_required` 로 거부된다. **2026-12-13 요구사항
   DHCP·DNS·Web·SSH·로그 화면, 1366×768 배치, 12px 미만 글자), `e2e_fleet.py` 34/34, `ui_audit.py --interact` 322개 화면 문제 0,
   `compare_consoles.py` 같음 20·다름 0·미검증 4(헬퍼가 이전 버전이라 root 조회 2건 거부) → 헬퍼 재설치 후 같음 22·다름 0·미검증 2
   (Nginx 사이트 이름, MariaDB 데이터베이스 목록 — 비교용 직접 명령에 root 필요).
+* 요구사항 대조·최종 리뷰 수정 후(2026-12-13, `eda82f9`): `pytest` 430 passed, `e2e_consoles.py` 489/489, `e2e_fleet.py` 34/34,
+  `ui_audit.py --interact` 322개 화면 문제 0(이 VM 에 DB-01 이 없어 로컬 대상 4개 변형: 1366·1440 어둡게·1920·390), 정적 분석은 이전과 같음.
+  `compare_consoles.py` 는 다시 실행하지 않았다(헬퍼가 다시 이전 버전 — 재설치 후 실행해야 root 조회가 비교된다).

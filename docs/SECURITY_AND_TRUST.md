@@ -132,7 +132,7 @@ PASS 는 "정의된 검사 범위에서 기준을 충족했고 증거가 있다"
 
 | 영역 | 이 브랜치에서 한 것 | 결과 |
 |---|---|---|
-| SAST·SCA·비밀정보 | `scripts/security/run_sast.sh` 재실행 (커밋 `c00ce6c`, 최종 `f08cbb5` 두 번 — 결과 같음) | Bandit·Semgrep(LAC 규칙 포함): `lac/` 의 새 항목 0. 시험 fixture 의 `0.0.0.0` 문자열 2건(코드가 아닌 시험 데이터). Gitleaks: 기존 vendor `xterm.js` 오탐 1건. pip-audit: ansible-core `PYSEC-2026-3458`(기존 항목) |
+| SAST·SCA·비밀정보 | `scripts/security/run_sast.sh` 재실행 (커밋 `c00ce6c`, `f08cbb5`, 리뷰 수정 후 `eda82f9` 세 번 — 결과 같음) | Bandit·Semgrep(LAC 규칙 포함): `lac/` 의 새 항목 0. 시험 fixture 의 `0.0.0.0` 문자열 2건(코드가 아닌 시험 데이터). Gitleaks: 기존 vendor `xterm.js` 오탐 1건. pip-audit: ansible-core `PYSEC-2026-3458`(기존 항목) |
 | 새 조회 경로 | 모두 읽기. 콘솔은 변경을 기존 액션(미리보기 → 실행 → 검증 → 감사)으로만 한다 | Samba 권한 비교는 LAC 계정으로 `stat`·`getfacl`·`id`, 서버에 묻기는 이 서버 자신(127.0.0.1)에게 익명 `smbclient -N -L` 하나. 토폴로지의 서버 안 연결은 root 없이 `ss -tn state established`. 새 root 읽기 없음 |
 | 새 변경 액션 | `time.sync_now` (헬퍼 허용 목록, 고정 argv, 원격은 같은 argv) | 시계가 바뀔 수 있다는 경고. 관리 서버에서는 실행하지 않음 |
 | 민감정보 | Tomcat 커넥터는 대상 서버에서 필드만 추출(비밀번호·secret 제외). MariaDB 연결 목록은 SQL 문장(INFO)을 읽지 않음. 편집기 감사에 원문·Diff 없음 | 자동 테스트 |

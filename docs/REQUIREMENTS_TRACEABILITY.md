@@ -49,7 +49,7 @@ Push·Tag·Release 없음. 이 문서도 다른 문서처럼 **검증한 것보�
 | 드래그·키보드 리사이즈, 전체 너비, 패널 접기, 편집기 확대 | 충족 | `lac/static/js/files.js` (`ws-sep`, role=separator) | `ui_audit.py --interact`, V1.1_UX_REVIEW.md "파일 탐색기 사용성" | 개발 VM 브라우저 |
 | 이름·권한·소유자 열 우선 보존, 긴 경로 전체 보기, 다중 선택·정렬·breadcrumb | 충족 | `files.js` | `explorer_checks`, `e2e_ui.py` (선택한 파일에만 일괄 chmod) | 개발 VM |
 | 실제 rwx·8진수·소유자/그룹, 색만으로 판단하지 않음 | 충족 | `files.js`, `queries/files.py` | `explorer_checks` | 개발 VM `stat` 과 비교 (VERIFICATION.md v1.1) |
-| 1366×768·1440×900·1920×1080·390px·110% | 충족 | — | `ui_audit.py` (322개 화면, 2026-12-12), `e2e_consoles.py` 7개 크기·110% | 실제 프로젝터·스크린 리더는 미검증 |
+| 1366×768·1440×900·1920×1080·390px·110% | 충족 | — | `ui_audit.py --interact` (322개 화면, 2026-12-12 · 2026-12-13 `eda82f9` 다시 0), `e2e_consoles.py` 7개 크기·110% | 실제 프로젝터·스크린 리더는 미검증 |
 | 작업 대상 정확성(UI 수정이 삭제·압축 대상을 바꾸지 않음) | 충족 | — | `e2e_ui.py` chmod·ZIP-AES, 감사 후 "일괄 작업" 확인 | — |
 | 파일 고르기 대화상자의 권한 열 | **충족(2026-12-13)** | `files.js` `pickPath` → `explorer({compact: true})`: 이름·**권한(rwx + 8진수)**·`소유자:그룹`·크기 (수정 시각은 본 화면에만) | `picker_checks` (390px 에서 페이지 가로 스크롤 없음 포함) | — |
 
@@ -109,7 +109,7 @@ Push·Tag·Release 없음. 이 문서도 다른 문서처럼 **검증한 것보�
 | 요구 | 판정 | 근거 |
 |---|---|---|
 | 기존 v1.0.1 PASS 를 새 코드의 PASS 로 단정하지 않음 | 충족 | Trust Center 는 "평가 후 코드 변경" 표시 유지. 평가 증거(`docs/security-evidence/`)는 **갱신하지 않음** |
-| SAST·SCA·비밀정보 재점검 | 충족(부분 재실행) | 2026-12-13 `scripts/security/run_sast.sh` (커밋 `c00ce6c`, `f08cbb5` — 결과 같음): Bandit 의 새 항목은 시험 fixture 의 `0.0.0.0` 문자열 2개뿐, Tomcat XML 관련 항목은 사라짐. Semgrep(LAC 규칙 포함) 새 항목 0. Gitleaks: 기존 `xterm.js` 오탐 1건. pip-audit: ansible-core `PYSEC-2026-3458`(기존). DAST·악성코드·트래픽·strace 는 재실행하지 않음 |
+| SAST·SCA·비밀정보 재점검 | 충족(부분 재실행) | 2026-12-13 `scripts/security/run_sast.sh` (커밋 `c00ce6c`, `f08cbb5`, `eda82f9` — 결과 같음): Bandit 의 새 항목은 시험 fixture 의 `0.0.0.0` 문자열 2개뿐, Tomcat XML 관련 항목은 사라짐. Semgrep(LAC 규칙 포함) 새 항목 0. Gitleaks: 기존 `xterm.js` 오탐 1건. pip-audit: ansible-core `PYSEC-2026-3458`(기존). DAST·악성코드·트래픽·strace 는 재실행하지 않음 |
 | root helper 변경 시 버전 불일치 차단 + 재설치 요청, 몰래 설치하지 않음 | 충족 | `lac/core` 가 2026-12-13 작업으로 바뀌어 **설치된 헬퍼는 다시 이전 버전** → root 작업은 `permission_required`. 재설치는 사용자가 `sudo bash scripts/setup-privileged.sh` |
 | 원격 노드 없으면 BLOCKED 로 기록 | 충족 | DB-01 등 별도 원격 서버 검증은 **NOT VERIFIED** (127.0.0.1 임시 sshd 만) |
 | 관리망 DNS·DHCP 변경 금지, 위험한 서비스·네트워크 변경 금지 | 충족 | 이번 작업은 읽기만. `verify_privileged.py --only infra`, `time.sync_now` 실행 안 함 |
