@@ -7,8 +7,8 @@
   "프로젝트 소유자 + 개발 평가자 Claude Code(Opus 5.5) — 독립된 제3자 평가 아님"
  ],
  "environment": [
-  "Ubuntu 22.04 manager (VMware), remote node DB-01 (Ubuntu 22.04), throwaway LAC instances with synthetic data. The 10 areas were assessed on commit 55a515a. Release v1.0.1 (files hashed at bdbe2a0) changes lac/ only in the Security page label (assessed vs hashed commit) and adds install/update tooling outside lac/; for it SAST, SCA and secret scanning (incl. Git history) were re-run in full, plus pytest and the browser audit of every page. DAST, malware, traffic and strace results are those of 55a515a.",
-  "Ubuntu 22.04 관리 서버(VMware), 원격 노드 DB-01(Ubuntu 22.04), 합성 데이터를 쓰는 격리 LAC 인스턴스. 10개 영역은 커밋 55a515a 에서 평가했습니다. 릴리스 v1.0.1(해시 기준 bdbe2a0)은 lac/ 에서 보안 화면의 표시(평가 커밋과 해시 기준 커밋 구분)만 바꾸고 lac/ 밖에 설치·업데이트 도구를 추가했으며, 이에 대해 SAST·SCA·비밀정보 검사(Git 이력 포함)를 전체 재실행하고 pytest 와 전체 화면 브라우저 점검을 수행했습니다. DAST·악성코드·네트워크·strace 결과는 55a515a 의 것입니다."
+  "Ubuntu 22.04 manager (VMware), remote node DB-01 (Ubuntu 22.04), throwaway LAC instances with synthetic data. The 10 areas were assessed on commit 55a515a. Release v1.0.1 (files hashed at bdbe2a0) changes lac/ only in the Security page label (assessed vs hashed commit) and adds install/update tooling outside lac/; for it SAST, SCA and secret scanning (incl. Git history) were re-run in full, plus pytest and the browser audit of every page. DAST, malware, traffic and strace results are those of 55a515a. Candidate v1.1.0 (files hashed at cee0e38, not released) changes lac/ substantially since v1.0.1 (configuration editor, topology, official brand, shared design system; lac/core changed, so the root helper must be reinstalled). For it SAST, SCA and secret scanning (incl. Git history) and the input fuzzer were re-run in full on 2026-12-12, plus pytest (234 passed) and the browser audit of the local target (211 views, 0 issues). The new code was NOT put through DAST, malware scan, traffic capture or strace, and the remote-target browser audit was not run: those results are still those of 55a515a (see Not tested).",
+  "Ubuntu 22.04 관리 서버(VMware), 원격 노드 DB-01(Ubuntu 22.04), 합성 데이터를 쓰는 격리 LAC 인스턴스. 10개 영역은 커밋 55a515a 에서 평가했습니다. 릴리스 v1.0.1(해시 기준 bdbe2a0)은 lac/ 에서 보안 화면의 표시(평가 커밋과 해시 기준 커밋 구분)만 바꾸고 lac/ 밖에 설치·업데이트 도구를 추가했으며, 이에 대해 SAST·SCA·비밀정보 검사(Git 이력 포함)를 전체 재실행하고 pytest 와 전체 화면 브라우저 점검을 수행했습니다. DAST·악성코드·네트워크·strace 결과는 55a515a 의 것입니다. 후보 v1.1.0(해시 기준 cee0e38, 미배포)은 v1.0.1 이후 lac/ 를 크게 바꿨습니다(설정 편집기, 토폴로지, 공식 브랜드, 공통 디자인 시스템; lac/core 변경으로 root 헬퍼 재설치 필요). 이에 대해 2026-12-12 에 SAST·SCA·비밀정보 검사(Git 이력 포함)·입력 퍼저를 전체 재실행했고 pytest(234 통과)와 로컬 대상 브라우저 점검(211 화면, 이슈 0)을 수행했습니다. 새 코드는 DAST·악성코드 검사·네트워크 캡처·strace 를 거치지 않았고 원격 대상 브라우저 점검도 하지 않았습니다. 이 결과들은 여전히 55a515a 의 것입니다(미검증 항목 참조)."
  ],
  "disclaimer": [
   "These results describe what was tested, with which tools, on the build below. They are not a certification and do not guarantee the absence of vulnerabilities.",
@@ -38,8 +38,8 @@
     "lac/·scripts/ (Python·JS·셸). Semgrep 공식 규칙 p/python·p/security-audit·p/javascript·p/owasp-top-ten + LAC 전용 규칙 8개. 제외: docs/, lac/static/vendor(외부 xterm.js)."
    ],
    "result": [
-    "Bandit 137 → 155 hits (new security scripts), Semgrep registry 0, LAC rules 7 → 6. Every hit reviewed in code: fixed or documented as false positive (fixed argv lists, validated SQL identifiers, CSSOM styles). One latent HTML sink removed.",
-    "Bandit 137 → 155건(보안 스크립트 추가분), Semgrep 공식 0건, LAC 규칙 7 → 6건. 모든 탐지를 코드에서 확인해 수정하거나 오탐 근거를 기록(고정 argv, 검증된 SQL 식별자, CSSOM 스타일). 잠재 HTML 삽입 경로 1건 제거."
+    "Bandit 137 → 155 hits (new security scripts), Semgrep registry 0, LAC rules 7 → 6. Every hit reviewed in code: fixed or documented as false positive (fixed argv lists, validated SQL identifiers, CSSOM styles). One latent HTML sink removed. v1.1.0 candidate re-run (2026-12-12): Bandit 175 (169 at v1.0.1; 6 new — constant-source exec and '/tmp' allow-list literal in the editor module, assert/demo-path in 3 developer scripts), Semgrep registry 6 and LAC rules 6; every hit read in code: 0 fixed, all documented as false positives or accepted (constant exec source with no external data, chmod 0700 flagged as insecure, GitHub download URL forced to https, fixed localhost URL, f-string SQL built from validated column names, static script/stylesheet paths in the terminal page). Raw output is kept outside the repository.",
+    "Bandit 137 → 155건(보안 스크립트 추가분), Semgrep 공식 0건, LAC 규칙 7 → 6건. 모든 탐지를 코드에서 확인해 수정하거나 오탐 근거를 기록(고정 argv, 검증된 SQL 식별자, CSSOM 스타일). 잠재 HTML 삽입 경로 1건 제거. v1.1.0 후보 재실행(2026-12-12): Bandit 175건(v1.0.1 169건, 신규 6건 — 편집기 모듈의 상수 소스 exec·'/tmp' 허용 목록 문자열, 개발용 스크립트 3개의 assert·데모 경로), Semgrep 공식 6건, LAC 규칙 6건. 모든 탐지를 코드에서 확인: 수정 0건, 전부 오탐 또는 수용으로 기록(외부 데이터 없는 상수 exec 소스, 0700 chmod 오탐, https 로 강제되는 GitHub 다운로드 URL, 고정 localhost URL, 검증된 열 이름으로 만든 f-string SQL, 터미널 화면의 정적 스크립트·스타일 경로). 원본 출력은 저장소 밖에 보관."
    ],
    "limits": [
     "Static rules cannot prove absence of logic flaws; those are covered by areas 09 and 10.",
@@ -65,8 +65,8 @@
     "설치된 .venv(52개, 웹 앱)와 .venv-ansible(12개, 원격 엔진) 패키지 — 직접·전이 의존성."
    ],
    "result": [
-    "Web app: 0 known vulnerabilities after upgrading pip/setuptools. Ansible venv: 1 advisory in ansible-core 2.17.14 (PYSEC-2026-3458) — affects ansible-galaxy only, which LAC never runs; the fixed release needs Python ≥ 3.11. Recorded as accepted risk.",
-    "웹 앱: pip/setuptools 갱신 후 알려진 취약점 0건. Ansible 환경: ansible-core 2.17.14 권고 1건(PYSEC-2026-3458) — LAC 가 실행하지 않는 ansible-galaxy 에만 해당하며 수정 버전은 Python 3.11 이상 필요. 수용된 위험으로 기록."
+    "Web app: 0 known vulnerabilities after upgrading pip/setuptools. Ansible venv: 1 advisory in ansible-core 2.17.14 (PYSEC-2026-3458) — affects ansible-galaxy only, which LAC never runs; the fixed release needs Python ≥ 3.11. Recorded as accepted risk. Re-run on 2026-12-12 for the v1.1.0 candidate: same result (web app 0, ansible-core 2.17.14 PYSEC-2026-3458 only).",
+    "웹 앱: pip/setuptools 갱신 후 알려진 취약점 0건. Ansible 환경: ansible-core 2.17.14 권고 1건(PYSEC-2026-3458) — LAC 가 실행하지 않는 ansible-galaxy 에만 해당하며 수정 버전은 Python 3.11 이상 필요. 수용된 위험으로 기록. 2026-12-12 v1.1.0 후보 재실행: 같은 결과(웹 앱 0건, ansible-core 2.17.14 PYSEC-2026-3458 1건만)."
    ],
    "limits": [
     "System (apt) packages of the managed servers are outside this scan.",
@@ -92,8 +92,8 @@
     "전체 Git 이력(모든 커밋)과 작업 트리."
    ],
    "result": [
-    "No real secret found. One hit is a false positive inside the vendored xterm.js. SSH keys, the admin database and session secrets live outside the repository (mode 600/700).",
-    "실제 비밀정보 없음. 1건은 외부 xterm.js 내부의 오탐. SSH 키·관리자 DB·세션 비밀은 저장소 밖에 있으며 권한 600/700."
+    "No real secret found. One hit is a false positive inside the vendored xterm.js. SSH keys, the admin database and session secrets live outside the repository (mode 600/700). Re-run on 2026-12-12 (working tree and Git history) for the v1.1.0 candidate: same single false positive in vendored xterm.js.",
+    "실제 비밀정보 없음. 1건은 외부 xterm.js 내부의 오탐. SSH 키·관리자 DB·세션 비밀은 저장소 밖에 있으며 권한 600/700. 2026-12-12 v1.1.0 후보 재실행(작업 트리·Git 이력): 외부 xterm.js 오탐 1건으로 동일."
    ],
    "limits": [
     "Pattern-based; an unusual custom secret format could be missed.",
@@ -266,8 +266,8 @@
     "186개 작업의 검증 매개변수 279개 × 공격 값 28종(옵션·셸 메타문자·경로 이동·제어문자·긴 입력·유니코드/bidi·HTML·글롭), 심볼릭 링크 경로, 4개 형식의 압축 해제(zip slip·링크 멤버) — 로컬과 DB-01."
    ],
    "result": [
-    "4 real issues fixed (symlink bypass of protected paths, option injection into mount and ufw, control characters in names). Every accepted value was reviewed against how it is passed (argv position, `--`). No crash.",
-    "실제 문제 4건 수정(보호 경로 심볼릭 링크 우회, mount·ufw 옵션 삽입, 이름의 제어문자). 허용된 값은 전달 방식(argv 위치, `--`)과 대조해 검토. 충돌 없음."
+    "4 real issues fixed (symlink bypass of protected paths, option injection into mount and ufw, control characters in names). Every accepted value was reviewed against how it is passed (argv position, `--`). No crash. Fuzzer re-run on 2026-12-12 for the v1.1.0 candidate: 0 crashes (the new editor endpoints are covered by pytest attack-surface tests, not by this fuzzer).",
+    "실제 문제 4건 수정(보호 경로 심볼릭 링크 우회, mount·ufw 옵션 삽입, 이름의 제어문자). 허용된 값은 전달 방식(argv 위치, `--`)과 대조해 검토. 충돌 없음. 2026-12-12 v1.1.0 후보 퍼저 재실행: 충돌 0건(새 편집기 엔드포인트는 이 퍼저가 아니라 pytest 공격 표면 테스트가 다룸)."
    ],
    "limits": [
     "A path can still change between the check and its use (race); see residual risks.",
@@ -495,6 +495,28 @@
   {
    "state": "NOT TESTED",
    "title": [
+    "DAST, malware scan, traffic capture and strace on the v1.1.0 candidate code",
+    "v1.1.0 후보 코드에 대한 DAST·악성코드 검사·네트워크 캡처·strace"
+   ],
+   "reason": [
+    "Not re-run after the editor, topology, brand and design-system changes; areas 04–07 and 10 are still the results for 55a515a. A UI design pass adds no endpoint, but this is stated, not measured.",
+    "편집기·토폴로지·브랜드·디자인 시스템 변경 뒤에 다시 실행하지 않음. 영역 04–07·10 은 55a515a 의 결과. 화면 디자인 작업은 엔드포인트를 추가하지 않지만 이는 측정이 아니라 설명입니다."
+   ]
+  },
+  {
+   "state": "NOT TESTED",
+   "title": [
+    "Remote-target (DB-01) browser audit of the v1.1.0 candidate",
+    "v1.1.0 후보의 원격 대상(DB-01) 브라우저 점검"
+   ],
+   "reason": [
+    "No remote node is registered on the development VM during this run.",
+    "이번 실행 때 개발 VM 에 등록된 원격 노드가 없음."
+   ]
+  },
+  {
+   "state": "NOT TESTED",
+   "title": [
     "Active DAST of state-changing endpoints",
     "상태 변경 엔드포인트의 능동 DAST"
    ],
@@ -549,17 +571,17 @@
   }
  ],
  "regression": {
-  "pytest": "v1.0.1: 157 passed (incl. update/extraction safety tests and the assessed-commit check); 55a515a: 154 passed",
+  "pytest": "v1.1.0 candidate (cee0e38): 234 passed (incl. design-package tests); v1.0.1: 157 passed; 55a515a: 154 passed",
   "privileged": "78/78 targeted (users, ACL, firewall, quota, infra; helper fa40396c) + earlier 176/176 at be3062a",
-  "ui": "v1.0.1: every page/tab/drawer/form, 184 views (local 1366 ko, DB-01 390, DB-01 1440 dark, DB-01 1920) 0 issues; Security page 58 views 0 issues (55a515a)"
+  "ui": "v1.0.1: every page/tab/drawer/form, 184 views (local 1366 ko, DB-01 390, DB-01 1440 dark, DB-01 1920) 0 issues; Security page 58 views 0 issues (55a515a); v1.1.0 candidate: local target, every page/tab/drawer/form 211 views 0 issues (1366 ko; remote-target variants NOT run)"
  },
  "helper_version": "fa40396c176aa124",
  "integrity": {
-  "commit": "bdbe2a0b1e83d1ead8ef093368be1a32093be117a1efbe9e7bee4c24ad8cf62a",
-  "files": 203,
-  "sums_sha256": "625f0452f329d77a1306826babd3303455c8d574fbfda0dad8d6874ca073b7a6",
-  "lac_fingerprint": "ce9be8c2171c6f0b6e0423d4231b34c3c7392e6d92ae4707874d3af48d55719e"
+  "commit": "cee0e382da6e44beb1a6d2b6eef1607ff43df84c59f84e25263127683e7137d9",
+  "files": 246,
+  "sums_sha256": "5e86be950741f4d2d277051f1839419d21a424b6514db31ca9292acf47f7f968",
+  "lac_fingerprint": "1a533a28640cf79bd5bda7ee0eab97fa430751d4d98cd555691a8bfc4a54208c"
  },
  "assessed_commit": "55a515a0c096031d80e54988a89c8d3bcef36cc928fd90ab3d7cd837c78392a5",
- "release": "v1.0.1"
+ "release": "v1.1.0 candidate (unreleased, branch feature/lac-v1.1-experience; the published release is still v1.0.1)"
 }
