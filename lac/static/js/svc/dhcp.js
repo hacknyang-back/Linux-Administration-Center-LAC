@@ -6,6 +6,9 @@ import { h, clear, icon, card, loading, sourceLine, dataTable, kv, fmt } from '.
 import { prov } from './prov.js';
 
 addStrings({
+  'dhcp.pools_glance': ['Pools at a glance', '주소 풀 한눈에 보기'], 'dhcp.subnet': ['Subnet', '서브넷'], 'dhcp.free': ['Free', '남은 주소'],
+  'dhcp.free_of': ['{f} of {n}', '{n} 중 {f}'], 'dhcp.lease_times': ['Lease default / max', '임대 기본 / 최대'],
+  'dhcp.recent': ['Latest DHCP messages (24 h)', '최근 DHCP 메시지 (24시간)'], 'dhcp.all_logs': ['All logs', '전체 로그'],
   'dhcp.conf_open': ['Open dhcpd.conf', 'dhcpd.conf 열기'],
   'dhcp.partial': ['Some of the configuration is not understood by LAC, so what is shown here may be only a part of it:', '해석하지 못한 구성이 있습니다. 아래에 보이는 것은 설정의 일부일 수 있습니다:'],
   'dhcp.conf_error': ['dhcpd.conf could not be read, so subnets and reservations are unknown (not empty).', 'dhcpd.conf 를 읽지 못해 서브넷과 예약을 알 수 없습니다 (없는 것이 아닙니다).'],
@@ -121,6 +124,24 @@ export const tabs = [
       [t('dhcp.state'), ws.running() ? h('div.row', { style: { gap: '8px' } }, h('span.badge.ok', t('dhcp.state_on')), prov('runtime')) : ws.notRunning()]]),
     { actions: [prov('config')] }));
     if (data.check && !data.check.ok) el.append(h('pre.code.plain.small', data.check.output));
+    // each pool at a glance: what clients get (router, DNS, lease time) and how many addresses are left
+    if (known && data.subnets.length) {
+      const free = sn => sn.stats ? t('dhcp.free_of', { f: sn.stats.free, n: sn.stats.size }) : h('span.muted', t('dhcp.unknown'));
+      el.append(card(t('dhcp.pools_glance'), h('div.table-wrap', h('table.t', h('thead', h('tr', [t('dhcp.subnet'), t('dhcp.ranges'), t('dhcp.free'), 'routers', 'DNS', t('dhcp.lease_times')].map(x => h('th', x)))),
+        h('tbody', data.subnets.map(sn => h('tr', h('td.mono', sn.subnet), h('td.mono.small', sn.ranges.map(([a, b]) => a === b ? a : `${a} – ${b}`).join(', ') || '—'), h('td', free(sn)),
+          h('td.mono.small', sn.routers || '—'), h('td.mono.small', sn.dns || '—'),
+          h('td.mono.small', `${sn.lease_time || data.globals?.['default-lease-time'] || '—'} / ${sn.max_lease_time || data.globals?.['max-lease-time'] || '—'} s`)))))),
+      { flush: true, actions: [prov('config')] }));
+    }
+    // the newest DHCP messages from the journal (same read as the Logs tab)
+    const recent = h('div', loading());
+    el.append(card(t('dhcp.recent'), recent, { actions: [prov('history'), h('button.btn.sm', { onclick: () => ws.go('logs') }, icon('logs', 'sm'), t('dhcp.all_logs'))] }));
+    ws.get('/api/infra/dhcp/events', { since: '-24h' }).then(d => {
+      if (d.error) return void clear(recent, ws.blocked(d.error));
+      const last = d.items.slice(-5).reverse();
+      clear(recent, last.length ? h('div.stack', { style: { gap: '4px' } }, last.map(e => h('div.row', { style: { gap: '8px', flexWrap: 'wrap' } },
+        h('span.small.muted', fmt.time(e.ts)), h('span.badge', e.type), h('span.mono.small', [e.ip, e.mac].filter(Boolean).join(' · '))))) : h('div.muted.small', t('dhcp.no_events')));
+    }, e => clear(recent, h('div.guard.deny', icon('alert'), h('div', String(e.detail || e)))));
     const globals = Object.entries(data.globals || {});
     if (globals.length) el.append(card(t('dhcp.globals'), h('div.mono.small', { style: wrap }, globals.map(([k, v]) => h('div', `${k} ${v}`.trim()))), { actions: [prov('config')] }));
   } },

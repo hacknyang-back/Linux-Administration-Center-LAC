@@ -851,4 +851,15 @@ def tomcat_ops_checks(open_page, settle, check, out, text):
     pg.close()
 
 
-CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks, editor_apply_checks, entry_checks, dns_flag_checks, time_sync_checks, mariadb_rights_checks, tomcat_ops_checks]
+def dhcp_overview_checks(open_page, settle, check, out, text):
+    """§6.1: the overview shows each pool with free addresses, router/DNS and lease times, and the latest DHCP events (B10)."""
+    pg = open_page("#/svc/dhcp/overview", dhcp())
+    pg.wait_for_timeout(800)
+    tx = text(pg)
+    check("dhcp overview: pools with router, DNS and lease time", "routers" in tx.lower() or "라우터" in tx, tx[:900])
+    check("dhcp overview: latest events are shown with a link to the log", "DHCPACK" in tx and pg.locator(".main a, .main button", has_text="로그").count() >= 1, tx[-600:])
+    pg.screenshot(path=out / "fixture-dhcp-overview.png", full_page=True)
+    pg.close()
+
+
+CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks, editor_apply_checks, entry_checks, dns_flag_checks, time_sync_checks, mariadb_rights_checks, tomcat_ops_checks, dhcp_overview_checks]
