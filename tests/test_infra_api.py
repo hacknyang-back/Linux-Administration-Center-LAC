@@ -119,11 +119,11 @@ def test_mariadb_route_connections_and_replica(client, monkeypatch):
 
 def test_tomcat_route_connectors(client, monkeypatch):
     _installed(monkeypatch)
-    _read_answers(monkeypatch, {"tomcat.read": [(0, _fx("server.xml"))]})
+    conn = [{"port": "8080", "protocol": "HTTP/1.1", "address": None, "redirect_port": "8443", "tls": False}]
+    _read_answers(monkeypatch, {"tomcat.read": [(0, json.dumps({"connectors": conn}))]})
     d = client.get("/api/infra/tomcat").json()
-    assert [c["port"] for c in d["connectors"]] == ["8080", "8443"] and d.get("error") is None
-    assert "s3cret" not in json.dumps(d)                     # raw file text is never sent to the browser
-    _read_answers(monkeypatch, {"tomcat.read": [(0, "<Server><broken></Server>")]})
+    assert d["connectors"] == conn and d.get("error") is None
+    _read_answers(monkeypatch, {"tomcat.read": [(0, json.dumps({"error": "server.xml: mismatched tag: line 1"}))]})
     d = client.get("/api/infra/tomcat").json()
     assert d["connectors"] is None and "server.xml" in d["error"]["message"]
 
@@ -142,13 +142,13 @@ DUMP = ("lab.test.\t3600\tIN SOA\tns.lab.test. admin.lab.test. 7 3600 900 604800
         "lab.test.\t3600\tIN MX\t10 Mail.LAB.test.\n")
 
 
-def _named(monkeypatch, answers=None, checkzone_rc=0, conf=None):
+def _named(monkeypatch, answers=None, checkzone_rc=0, conf=None, checkzone_out=""):
     """A server with BIND: named-checkconf, named-checkzone and dig answer from here (fixture data). Returns the argv log."""
     seen = []
     real_which, real_run = LocalExecutor.which, LocalExecutor.run
 
     def run(self, argv, **kw):
-        out = {"named-checkconf": (0, conf or ZONES), "named-checkzone": (checkzone_rc, DUMP if not checkzone_rc else "")}.get(argv[0])
+        out = {"named-checkconf": (0, conf or ZONES), "named-checkzone": (checkzone_rc, DUMP if not checkzone_rc else checkzone_out)}.get(argv[0])
         if argv[0] == "dig":
             name, type_ = argv[2], argv[3]
             vals = (answers or {}).get((name, type_), [])
@@ -248,7 +248,7 @@ def test_dhcp_route_validity_and_stats(client, monkeypatch):
     v = {x["ip"]: x["validity"] for x in d["leases"]}
     assert v == {"192.0.2.101": "valid", "192.0.2.102": "expired", "192.0.2.103": "valid"}
     # 10 addresses, one reserved inside the range (the other reservation is outside), leases .101 and .103 valid
-    assert d["subnets"][0]["stats"] == {"size": 10, "reserved_in_range": 1, "valid_leases": 2, "free": 7}
+    assert d["subnets"][0]["stats"] == {"size": 10, "reserved_in_range": 1, "valid_leases": 2, "abandoned": 0, "free": 7}
     assert d["subnets"][0]["stats_reason"] is None
 
 
@@ -660,3 +660,46 @@ def test_logins_says_when_last_failed(client, monkeypatch):
     _server(monkeypatch, cmds={"last": (1, "")})
     d = client.get("/api/logs/logins").json()
     assert d["last_status"]["status"] == "failed" and d["last"]["rows"] == []
+
+
+# ------------------------------------------------------------------ full product audit (after 5023ca9)
+def test_dns_zone_file_lac_cannot_read_is_unread_not_a_failed_check(client, monkeypatch):
+    """named-checkzone runs as the LAC account: 'permission denied' says nothing about the zone itself."""
+    _named(monkeypatch, checkzone_rc=1, checkzone_out="zone lab.test/IN: loading from master file db.lab failed: permission denied\nzone lab.test/IN: not loaded due to errors.")
+    z = client.get("/api/infra/dns").json()["zones"][0]
+    assert z["check"] is None and "permission denied" in z["unread"] and z["records"] is None
+
+
+def test_dns_in_view_zone_names_the_view_it_uses(client, monkeypatch):
+    conf = ('options { directory "/var/cache/bind"; };\n'
+            'view "internal" { zone "lab.test" { type primary; file "db.lab"; }; };\n'
+            'view "external" { zone "lab.test" { in-view "internal"; }; };\n')
+    _named(monkeypatch, conf=conf)
+    zones = client.get("/api/infra/dns").json()["zones"]
+    ref = next(z for z in zones if z["view"] == "external")
+    assert ref["in_view"] == "internal" and ref["records"] is None and "check" not in ref
+    assert next(z for z in zones if z["view"] == "internal")["in_view"] is None
+
+
+LEASES_STATES = """
+lease 192.0.2.101 { starts 5 2027/01/15 07:00:00; ends 5 2027/01/15 09:00:00; binding state active; hardware ethernet 02:aa:00:00:00:01; }
+lease 192.0.2.102 { starts 5 2027/01/15 07:00:00; ends 6 2027/01/16 07:00:00; binding state abandoned; }
+lease 192.0.2.103 { starts 5 2027/01/15 01:00:00; ends 5 2027/01/15 02:00:00; binding state free; hardware ethernet 02:aa:00:00:00:03; }
+lease 192.0.2.104 { starts 5 2027/01/15 07:00:00; ends 6 2027/01/16 07:00:00; binding state backup; }
+"""
+
+
+def test_dhcp_abandoned_and_free_leases_are_not_leases_in_use(client, monkeypatch):
+    _dhcpd(monkeypatch, leases=LEASES_STATES)
+    d = client.get("/api/infra/dhcp").json()
+    assert {x["ip"]: x["status"] for x in d["leases"]} == {"192.0.2.101": "valid", "192.0.2.102": "abandoned", "192.0.2.103": "free", "192.0.2.104": "free"}
+    # an abandoned address is not handed out: it is neither a lease in use nor free
+    assert d["subnets"][0]["stats"] == {"size": 10, "reserved_in_range": 1, "valid_leases": 1, "abandoned": 1, "free": 7}
+
+
+def test_audit_list_can_be_limited_to_one_target(client, tmp_path):
+    assert client.post("/api/actions/file.mkdir/run", json={"args": {"path": str(tmp_path / "lac-test-audit")}}).json()["status"] == "success"
+    rows = client.get("/api/audit").json()["items"]
+    assert rows and {r["target"] for r in rows} == {"local"}
+    assert client.get("/api/audit", params={"target": "local"}).json()["items"] == rows
+    assert client.get("/api/audit", params={"target": "no-such-server"}).json()["items"] == []

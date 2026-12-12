@@ -28,6 +28,11 @@ CATALOG = {
 }
 
 
+# services whose check command really parses the configuration files (a syntax check). exportfs -v lists what is exported
+# now, timedatectl show the clock state, mariadb-admin ping only answers "alive": none of them reads an edited file.
+PARSES_CONFIG = {"ssh", "dns", "dhcp", "samba", "nginx", "apache"}
+
+
 def parse_dpkg(text: str) -> dict:
     """dpkg-query -W -f '${Package}\\t${db:Status-Abbrev}\\t${Version}\\n' -> {pkg: version} for installed ('ii')."""
     out = {}

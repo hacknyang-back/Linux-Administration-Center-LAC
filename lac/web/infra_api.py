@@ -317,7 +317,11 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                 if z["builtin"] or not z["file"]:
                     continue
                 d = _zone_dump(ex, z, directory)
-                z["check"] = {"ok": d.returncode == 0, "output": (d.stderr or d.stdout or "").strip()[-400:]}
+                said = (d.stderr or d.stdout or "").strip()[-400:]
+                if d.returncode and "permission denied" in said.lower():      # LAC could not open the file: nothing is known about the zone
+                    z["check"], z["unread"] = None, said
+                    continue
+                z["check"] = {"ok": d.returncode == 0, "output": said}
                 if d.returncode == 0:
                     z["records"] = DN.parse_dump(d.stdout)
                     z["soa"] = next((DN.parse_soa(x["value"]) for x in z["records"] if x["type"] == "SOA"), None)
@@ -433,9 +437,11 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
             return None, "unparsed"
         inside = lambda ip: ip is not None and any(a <= ip <= b for a, b in ranges)
         reserved = {n for h in hosts if inside(n := num(h["ip"]))}
-        valid = {n for x in leases if x["state"] == "active" and x["validity"] == "valid" and inside(n := num(x["ip"]))}
+        valid = {n for x in leases if x["status"] == "valid" and inside(n := num(x["ip"]))}
+        abandoned = {n for x in leases if x["status"] == "abandoned" and inside(n := num(x["ip"]))}       # not handed out either
         size = sum(b - a + 1 for a, b in ranges)
-        return {"size": size, "reserved_in_range": len(reserved), "valid_leases": len(valid), "free": size - len(reserved | valid)}, None
+        return {"size": size, "reserved_in_range": len(reserved), "valid_leases": len(valid), "abandoned": len(abandoned),
+                "free": size - len(reserved | valid | abandoned)}, None
 
     @app.get("/api/infra/dhcp")
     def infra_dhcp(request: Request, sess=Depends(require)):
@@ -471,7 +477,7 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                 t_ = ex.run(["dhcpd", "-t", "-4", "-cf", DH.CONF])
                 out["check"] = {"ok": t_.returncode == 0, "output": (t_.stdout + t_.stderr).strip()[-600:]}
         for x in out["leases"] or []:
-            x["validity"] = DH.lease_validity(x, now)
+            x["validity"], x["status"] = DH.lease_validity(x, now), DH.lease_status(x, now)
         for sn in out["subnets"]:
             net = ipaddress.IPv4Network(sn["subnet"])
             sn["iface"] = next((i["name"] for i in ifaces if ipaddress.IPv4Interface(i["cidr"]).network == net), None)
@@ -668,7 +674,7 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
             calls += [st_.display for st_ in r.steps]
             if r.status == "success" and r.steps and r.steps[0].returncode == 0:
                 try:
-                    out["connectors"] = TC.parse_connectors(r.steps[0].stdout)
+                    out["connectors"] = TC.connectors(r.steps[0].stdout)
                 except ValueError as e:
                     out["error"] = {"status": "failed", "message": str(e)}
             else:

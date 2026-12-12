@@ -139,7 +139,8 @@ def _lease_time(raw: str | None) -> tuple[str | None, int | None]:
 
 def parse_leases(text: str) -> list[dict]:
     out = {}
-    for m in re.finditer(r"lease\s+(\S+)\s*\{(.*?)\}", text, re.S):
+    # a quoted value (uid "\001}…") may contain a brace: it does not end the lease
+    for m in re.finditer(r'lease\s+(\S+)\s*\{((?:"(?:\\.|[^"\\])*"|[^"}])*)\}', text):
         b = m.group(2)
         g = lambda rx: (re.search(rx, b) or [None, None])[1]
         starts, starts_ts = _lease_time(g(r"\bstarts\s+([^;]+);"))
@@ -162,6 +163,20 @@ def lease_validity(lease: dict, now_ts: int | None) -> str:
     if now_ts is None or lease.get("ends_ts") is None:
         return "unknown"
     return "valid" if lease["ends_ts"] > now_ts else "expired"
+
+
+def lease_status(lease: dict, now_ts: int | None) -> str:
+    """What the lease database says about the address: "valid" (binding state active and not ended) | "expired" |
+    "abandoned" (dhcpd found the address in use by someone else and does not hand it out) | "free" (returned or never
+    given: free, backup, released, reset) | "unknown". Only "valid" is a lease in use."""
+    state = lease.get("state")
+    if state == "abandoned":
+        return "abandoned"
+    if state in ("free", "backup", "released", "reset"):
+        return "free"
+    if state == "expired":
+        return "expired"
+    return lease_validity(lease, now_ts) if state == "active" else "unknown"
 
 
 def parse_interfaces(text: str) -> list[str]:

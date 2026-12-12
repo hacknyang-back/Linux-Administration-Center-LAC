@@ -233,7 +233,9 @@ def create_app(s: Settings | None = None) -> FastAPI:
     @app.post("/api/actions/{action_id}/preview")
     def preview(action_id: str, body: dict, request: Request, sess=Depends(require)):
         try:
-            return runner_for(request).preview(action_id, body.get("args") or {}, lang_of(request), rollback_seconds=s.rollback_seconds)
+            out = runner_for(request).preview(action_id, body.get("args") or {}, lang_of(request), rollback_seconds=s.rollback_seconds)
+            srv = getattr(request.state, "server", None)      # the machine the dialog names, the manager included
+            return {**out, "server": srv["name"] if srv else os.uname().nodename}
         except V.ValidationError as e:
             raise HTTPException(404, e.message)
 
@@ -292,7 +294,8 @@ def create_app(s: Settings | None = None) -> FastAPI:
         if ex is not st.executor:
             smp.sample()              # remote: sampled on each poll (the page polls every 2 s)
         h = smp.snapshot()
-        return {"latest": h[-1] if h else None, "memory": QS.meminfo(ex), "load": ex.loadavg(), "uptime": QS.uptime(ex)}
+        # now: the manager's clock, so the page judges a sample's age without the browser's own (possibly wrong) clock
+        return {"latest": h[-1] if h else None, "memory": QS.meminfo(ex), "load": ex.loadavg(), "uptime": QS.uptime(ex), "now": time.time()}
 
     # ------------------------------------------------------------------ fleet overview (all servers, read-only)
     @app.get("/api/fleet")
@@ -442,10 +445,24 @@ def create_app(s: Settings | None = None) -> FastAPI:
         svc = pol.get("service")
         if svc in IN.CATALOG:
             title, _pk, units, confs, chk, ports = IN.CATALOG[svc]
-            out["service"] = {"id": svc, "title": title, "units": [u + ".service" for u in units], "check": " ".join(chk) if chk else None,
-                              "check_action": svc if chk else None}
+            us = [u + ".service" for u in units]
+            parses = chk and svc in IN.PARSES_CONFIG
+            out["service"] = {"id": svc, "title": title, "units": us, "check": " ".join(chk) if parses else None,
+                              "check_action": svc if parses else None, "can_reload": _can_reload(ex, us)}
         elif svc == "systemd":
             out["service"] = {"id": "systemd", "title": "systemd unit", "units": [os.path.basename(path)], "check": None, "daemon_reload": True}
+        return out
+
+    def _can_reload(ex, units) -> dict:
+        """systemctl show -p CanReload per unit: True / False, or None when it was not read (never a guess)."""
+        out = {}
+        for u in units:
+            try:
+                r = ex.run(["systemctl", "show", "-p", "CanReload", "--value", "--", u])
+                v = r.stdout.strip() if r.returncode == 0 else ""
+            except (OSError, RuntimeError):
+                v = ""
+            out[u] = True if v == "yes" else False if v == "no" else None
         return out
 
     @app.post("/api/editor/check")
@@ -824,6 +841,15 @@ def create_app(s: Settings | None = None) -> FastAPI:
     infra_api.register(app, require=require, ex_for=ex_for, runner_for=runner_for, lang_of=lang_of, traced=traced)
 
     # ------------------------------------------------------------------ backups
+    def _plain_manifest(m) -> dict:
+        """A .lac.json file is data from disk: only plain values reach the page (an object where a text belongs would be
+        taken as element properties by the page's h())."""
+        if not isinstance(m, dict):
+            raise ValueError("manifest is not an object")
+        flat = lambda v: v if isinstance(v, (bool, int, float)) or v is None else str(v)
+        lists = ("sources", "paths", "excludes")          # the only fields written as lists (backup.create)
+        return {str(k): [str(x) for x in v] if k in lists and isinstance(v, list) else flat(v) for k, v in m.items()}
+
     @app.get("/api/backups")
     def backups(request: Request, dir: str = "", sess=Depends(require)):
         import json as _json
@@ -836,7 +862,7 @@ def create_app(s: Settings | None = None) -> FastAPI:
                 for e in ex.list_dir(d):
                     if e["name"].endswith(".lac.json"):
                         try:
-                            m = _json.loads(ex.read_text(e["path"]))
+                            m = _plain_manifest(_json.loads(ex.read_text(e["path"])))
                             m["manifest_path"] = e["path"]
                             m["archive_path"] = e["path"][: -len(".lac.json")]
                             m["archive_exists"] = ex.exists(m["archive_path"])
@@ -849,8 +875,13 @@ def create_app(s: Settings | None = None) -> FastAPI:
 
     # ------------------------------------------------------------------ audit & guide
     @app.get("/api/audit")
-    def audit_list(limit: int = 200, offset: int = 0, area: str = "", status: str = "", q: str = "", sess=Depends(require)):
-        rows = st.audit.query(min(limit, 1000), offset, area or None, status or None, q or None)
+    def audit_list(limit: int = 200, offset: int = 0, area: str = "", status: str = "", q: str = "", target: str = "", sess=Depends(require)):
+        """target: "local" or a server id — the history of one server (a service console links here with its own).
+        The audit log names a server as it was called when the action ran, so the id is resolved to the present name."""
+        if target and target != "local":
+            srv = st.inventory.get(target)
+            target = srv["name"] if srv else "\0"          # an unknown server has no history; never fall back to everything
+        rows = st.audit.query(min(limit, 1000), offset, area or None, status or None, q or None, target=target or None)
         return {"items": rows, "stats": st.audit.stats()}
 
     @app.get("/api/audit/{audit_id}")

@@ -44,7 +44,8 @@ def parse_zones(conf: str) -> list[dict]:
                 opt = _statements(kids)
                 name = words[1].strip('"').rstrip(".") or "."
                 out.append({"zone": name, "type": opt.get("type", ""), "file": opt["file"].strip('"') if "file" in opt else None,
-                            "view": view, "kind": "reverse" if name.endswith((".in-addr.arpa", ".ip6.arpa")) else "forward",
+                            "view": view, "in_view": opt["in-view"].strip('"') if "in-view" in opt else None,     # in-view: the zone of another view, as it is
+                            "kind": "reverse" if name.endswith((".in-addr.arpa", ".ip6.arpa")) else "forward",
                             **_zone_mode(kids, inherited)})
 
     tree = confblocks.parse(conf)[0]

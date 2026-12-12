@@ -1,6 +1,7 @@
 """Parsers behind the service consoles. The fixtures are hand-written (see the first line of each file); they test how LAC
 reads a format, not that a real server prints it."""
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -123,13 +124,22 @@ def test_mariadb_read_adds_connections_without_query_text():
     assert "PROCESSLIST" in sql[-2] and "INFO" not in sql[-2].upper().replace("INFORMATION_SCHEMA", "")
 
 
-def test_tomcat_connectors_parse():
-    c = TC.parse_connectors(fx("server.xml"))
+def _connectors(xml_text, tmp_path):
+    """Run the read step of tomcat.read (as the helper would, minus root) on an XML text; returns its parsed output."""
+    f = tmp_path / "server.xml"
+    f.write_text(xml_text)
+    step, = R.REGISTRY["tomcat.read"].plan({}, None)
+    out = subprocess.run([sys.executable if a == "python3" else a for a in step.argv[:-1]] + [str(f)], capture_output=True, text=True, check=True).stdout
+    return out, TC.connectors(out)
+
+
+def test_tomcat_connectors_parse(tmp_path):
+    _, c = _connectors(fx("server.xml"), tmp_path)
     assert [x["port"] for x in c] == ["8080", "8443"]                  # the commented-out AJP connector is not one
     assert c[0] == {"port": "8080", "protocol": "HTTP/1.1", "address": None, "redirect_port": "8443", "tls": False}
     assert c[1]["address"] == "127.0.0.1" and c[1]["tls"] is True
     with pytest.raises(ValueError):
-        TC.parse_connectors("<Server><Service></Server>")
+        _connectors("<Server><Service></Server>", tmp_path)[1]
 
 
 def test_tomcat_read_is_readonly_helper_action():
@@ -139,13 +149,27 @@ def test_tomcat_read_is_readonly_helper_action():
     assert step.argv[-1] == "/etc/tomcat9/server.xml"
 
 
-def test_tomcat_read_never_returns_passwords(tmp_path):
-    f = tmp_path / "server.xml"
-    f.write_text(fx("server.xml"))
-    step, = R.REGISTRY["tomcat.read"].plan({}, None)
-    out = subprocess.run([*step.argv[:-1], str(f)], capture_output=True, text=True, check=True).stdout
-    assert "s3cret" not in out and out.count('"***"') == 3
-    assert [x["port"] for x in TC.parse_connectors(out)] == ["8080", "8443"]
+SECRETS_XML = """<?xml version="1.0"?>
+<!-- password=commented-secret -->
+<Server port="8005" shutdown="SHUTDOWN-s3cret">
+  <GlobalNamingResources>
+    <Environment name="dbPassword" value="env-s3cret" type="java.lang.String"/>
+    <Resource name="jdbc/x" url="jdbc:postgresql://u:url-s3cret@db/x?user=u&amp;password=q-s3cret" password='sq-s3cret'/>
+  </GlobalNamingResources>
+  <Service name="Catalina">
+    <Connector port="8443" SSLEnabled="true" keystorePass="ks-s3cret" encryptionKey="ek-s3cret" certificateKeystorePassword="ck-s3cret"/>
+    <Engine name="Catalina" defaultHost="localhost">
+      <Realm className="org.apache.catalina.realm.JDBCRealm" connectionURL="jdbc:mysql://h/a?user=u&amp;password=cu-s3cret"/>
+    </Engine>
+  </Service>
+</Server>"""
+
+
+def test_tomcat_read_returns_connector_fields_only(tmp_path):
+    """Only the fields the console shows leave the privileged side: no attribute that might be a secret, whatever its name."""
+    out, c = _connectors(SECRETS_XML, tmp_path)
+    assert "s3cret" not in out and "SHUTDOWN" not in out
+    assert c == [{"port": "8443", "protocol": "HTTP/1.1", "address": None, "redirect_port": None, "tls": True}]
 
 
 # ------------------------------------------------------------------ whole-branch review findings
@@ -195,3 +219,33 @@ def test_dns_zone_add_refused_when_the_server_uses_views(conf):
     with pytest.raises(V.ValidationError, match="view"):
         R.REGISTRY["dns.zone_add"].params[0].validate("lac-test.lan", _conf_ex(conf))
     assert DN.view_names(conf) and DN.view_names(_zone_conf()) == []
+
+
+def test_lease_with_a_brace_inside_a_quoted_uid_keeps_its_fields():
+    text = ('lease 192.0.2.50 {\n  starts 5 2027/01/15 07:00:00;\n  ends 5 2027/01/15 09:00:00;\n  binding state active;\n'
+            '  hardware ethernet 02:AA:00:00:00:50;\n  uid "\\001}\\002{x";\n  client-hostname "pc-50";\n}\n'
+            'lease 192.0.2.51 {\n  ends never;\n  binding state active;\n  client-hostname "pc-51";\n}\n')
+    ls = {x["ip"]: x for x in DH.parse_leases(text)}
+    assert ls["192.0.2.50"]["hostname"] == "pc-50" and ls["192.0.2.50"]["mac"] == "02:aa:00:00:00:50" and ls["192.0.2.50"]["state"] == "active"
+    assert ls["192.0.2.51"]["hostname"] == "pc-51" and ls["192.0.2.51"]["ends"] == "never"
+
+
+def test_lease_status_is_the_binding_state_and_the_time():
+    st = lambda state, ends_ts, ends="x": DH.lease_status({"state": state, "ends": ends, "ends_ts": ends_ts}, 1000)
+    assert st("active", 2000) == "valid" and st("active", 500) == "expired" and st("active", None, "never") == "valid"
+    assert st("abandoned", 2000) == "abandoned" and st("free", 500) == "free" and st("backup", 2000) == "free"
+    assert st("released", 500) == "free" and st("expired", 500) == "expired"
+    assert st(None, 2000) == "unknown" and st("active", None) == "unknown"
+
+
+def test_smbstatus_byte_range_locks_are_not_open_files():
+    """smbstatus -L prints a second table (Byte range locks) after a blank line: it is not more open files."""
+    from lac.core.actions import samba as S
+    text = ("\nLocked files:\nPid          Uid        DenyMode   Access      R/W        Oplock           SharePath   Name   Time\n"
+            "--------------------------------------------------------------------------------------------------\n"
+            "1234         1000       DENY_NONE  0x120089    RDONLY     LEASE(RWH)       /srv/lac-test   a.txt   Sat Dec 12 10:00:00 2026\n\n"
+            "Byte range locks:\n   Pid        dev:inode       R/W  start     size      SharePath               Name\n"
+            "--------------------------------------------------------------------------------------------------------\n"
+            "   1234       803:131         R    0         1         /srv/lac-test           a.txt\n")
+    rows = S.parse_smbstatus_locks(text)
+    assert len(rows) == 1 and rows[0]["name"] == "a.txt", rows

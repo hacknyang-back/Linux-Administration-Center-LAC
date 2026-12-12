@@ -92,3 +92,15 @@ def test_tailscale_host_allowed_only_when_configured_and_secure_cookie(tmp_data)
     c2 = TestClient(create_app(s), base_url="http://127.0.0.1:8000")
     r = c2.post("/api/login", json={"username": "admin", "password": "Test-Password-1"})
     assert r.status_code == 200 and "secure" not in r.headers["set-cookie"].lower()     # plain http://127.0.0.1 keeps working
+
+
+def test_backup_manifest_fields_are_plain_values(client, tmp_path):
+    """A manifest file in a backup folder is data from disk: an object where a label belongs must not reach the page as props."""
+    import json as _json
+    csrf = login(client)
+    d = tmp_path / "LAC-Backups"
+    d.mkdir()
+    (d / "x.tar.gz.lac.json").write_text(_json.dumps({"label": {"innerHTML": "<img src=x>"}, "created": ["2026"], "size": "12",
+                                                     "paths": ["/etc", {"x": 1}], "verified": "yes"}))
+    b = client.get("/api/backups", params={"dir": str(d)}, headers={"X-CSRF-Token": csrf}).json()["backups"][0]
+    assert isinstance(b["label"], str) and isinstance(b["created"], str) and all(isinstance(p, str) for p in b["paths"])

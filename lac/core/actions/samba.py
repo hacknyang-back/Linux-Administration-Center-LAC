@@ -64,9 +64,20 @@ _LOCK = re.compile(r"^(\d+)\s+(\S+)\s+(DENY_\w+)\s+(0x[0-9a-fA-F]+)\s+(\S+)\s+(\
 
 
 def _table_rows(text: str) -> list[str]:
+    """Rows of the FIRST table: from its dashed line to the next blank line (smbstatus -L prints 'Byte range locks'
+    as a second table after a blank line; those are not more open files)."""
     lines = text.splitlines()
     dash = next((n for n, ln in enumerate(lines) if ln.startswith("---")), None)
-    return [] if dash is None else [ln for ln in lines[dash + 1:] if ln.strip()]
+    if dash is None:
+        return []
+    out = []
+    for ln in lines[dash + 1:]:
+        if not ln.strip():
+            if out:
+                break
+            continue
+        out.append(ln)
+    return out
 
 
 def parse_smbstatus_sessions(text: str) -> list[dict]:
