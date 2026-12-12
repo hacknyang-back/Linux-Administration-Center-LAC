@@ -69,6 +69,22 @@ def dhcp_subnets(conf: str) -> set[str]:
     return {str(ipaddress.ip_network(f"{a}/{m}")) for a, m in re.findall(r"^\s*subnet\s+([\d.]+)\s+netmask\s+([\d.]+)", conf, re.M)}
 
 
+def link_names(ip_o_link: str) -> set[str]:
+    return {m.group(1) for m in re.finditer(r"^\d+:\s+([^:@\s]+)", ip_o_link, re.M)}
+
+
+def ipv4_addrs(ip_o_addr: str) -> set[str]:
+    return set(re.findall(r"\sinet\s+(\S+)", ip_o_addr))
+
+
+def proto_ports(ss_tuln: str) -> set[str]:
+    return {f"{f[0]}/{f[4].rsplit(':', 1)[1]}" for f in (ln.split() for ln in ss_tuln.splitlines()) if len(f) > 4 and ":" in f[4]}
+
+
+def device_names(devs: list[dict]) -> set[str]:
+    return {n for d in devs for n in {d["name"]} | device_names(d.get("children") or [])}
+
+
 REMOTE = None          # SSHExecutor of the node being compared; None = this machine
 
 
@@ -114,7 +130,7 @@ def compare(get) -> list[tuple[str, str, object, object]]:
     row("ssh: 로그인 세션 (who)", None if d["logins"] is None else {(x["user"], x["tty"]) for x in d["logins"]},
         None if who is None else {tuple(ln.split()[:2]) for ln in who.splitlines() if re.search(r"\d{4}-\d\d-\d\d", ln)}, volatile=True)
     listen = sh(["ss", "-Htln"])
-    ports = set(d["ports"]) or None
+    ports = set(d["ports"] or []) or None          # None = not readable without root
     row("ssh: 유효 포트가 실제로 열려 있음 (sshd -T ↔ ss)", None if ports is None or listen is None else True,
         None if ports is None or listen is None else all(re.search(rf"[:\]]{p}\s", listen) for p in ports))
     cfg = get("/api/infra/ssh")
@@ -177,7 +193,7 @@ def compare(get) -> list[tuple[str, str, object, object]]:
 
     # listening TCP ports: everything the topology shows as open must be open, and nothing open may be missing
     d = get("/api/discovery")
-    shown = {p["port"].split("/")[0] for svc in d["services"] for p in svc["ports"] if p["state"] in ("listening", "other") and p["port"].endswith("/tcp")}
+    shown = {p["port"].split("/")[0] for svc in d["services"] for p in svc["ports"] if p["state"] in ("listening", "other", "unknown") and p["port"].endswith("/tcp")}   # unknown = listening, owner unread
     shown |= {o["port"].split("/")[0] for o in d["other_listeners"] if o["port"].endswith("/tcp")}
     ss = sh(["ss", "-Htln"])
     row("토폴로지: 열린 TCP 포트", shown, None if ss is None else listening_ports(ss), volatile=True)
@@ -212,7 +228,35 @@ def compare(get) -> list[tuple[str, str, object, object]]:
         out = sh(["ls", "-1", "/var/lib/tomcat9/webapps"], root=True)
         row("tomcat: 애플리케이션", {w["name"] for w in d["webapps"]},
             None if out is None else {n[:-4] if n.endswith(".war") else n for n in out.split()})
+    pages(get, row)
     return rows
+
+
+def pages(get, row) -> None:
+    """The pages that are not service consoles: each value against the tool an administrator would type."""
+    def direct(argv, parse, root=False):
+        out = sh(argv, root=root)
+        return None if out is None else parse(out)
+
+    words = lambda out: set(out.split())
+    net = get("/api/network")
+    row("네트워크: 인터페이스", {i["name"] for i in net["interfaces"]}, direct(["ip", "-o", "link", "show"], link_names))
+    row("네트워크: IPv4 주소", {a for i in net["interfaces"] for a in i["ipv4"]}, direct(["ip", "-4", "-o", "addr", "show"], ipv4_addrs))
+    row("네트워크: 기본 게이트웨이", {r.get("gateway") for r in net["routes4"] if r.get("dst") == "default"},
+        direct(["ip", "-4", "route", "show", "default"], lambda o: set(re.findall(r"default via (\S+)", o))))
+    row("프로세스: 수신 포트", {f"{p['proto'][:3]}/{p['port']}" for p in get("/api/ports")["listening"]}, direct(["ss", "-Htuln"], proto_ports), volatile=True)
+    row("작업 예약: systemd 타이머 (설치됨)", {x["Id"] for x in get("/api/cron/timers")["items"]},          # includes disabled ones
+        direct(["systemctl", "list-unit-files", "--type=timer", "--no-legend", "--no-pager"], lambda o: {ln.split()[0] for ln in o.splitlines() if ln.split() and not ln.split()[0].endswith("@.timer")}))
+    periodic = get("/api/cron/system")["periodic"]
+    for k in ("daily", "weekly"):
+        row(f"작업 예약: /etc/cron.{k}", set(periodic.get(k) or []), direct(["ls", "-1", f"/etc/cron.{k}"], words))
+    st = get("/api/storage")
+    row("저장소: 블록 장치", device_names(st["devices"]), direct(["lsblk", "-rn", "-o", "NAME"], words))
+    row("저장소: / 의 장치", {m["source"] for m in st["mounts"] if m["target"] == "/"}, direct(["findmnt", "-n", "-o", "SOURCE", "/"], words))
+    row("패키지: 업그레이드 가능", {p["name"] for p in get("/api/packages/upgradable")["items"]},
+        direct(["apt", "list", "--upgradable"], lambda o: {ln.split("/")[0] for ln in o.splitlines() if "/" in ln}))
+    row("파일: /etc/ssh 항목", {e["name"] for e in get("/api/files?path=/etc/ssh")["entries"]},
+        direct(["ls", "-1A", "/etc/ssh"], lambda o: set(o.splitlines())))
 
 
 def main() -> None:

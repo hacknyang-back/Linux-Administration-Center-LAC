@@ -36,7 +36,8 @@ def _show(ex, units: list[str], props: list[str]) -> list[dict]:
 
 def timers(ex) -> list[dict]:
     names = [ln.split()[0] for ln in ex.run(["systemctl", "list-unit-files", "--type=timer", "--no-legend", "--no-pager"]).stdout.splitlines() if ln.strip()]
-    rows = _show(ex, names, PROPS)
+    # a template (name@.timer) is never scheduled itself, and `systemctl show` stops at it: everything after it was lost
+    rows = _show(ex, [n for n in names if not n.endswith("@.timer")], PROPS)
     svc = {r["Id"]: r for r in _show(ex, sorted({r.get("Triggers", "") for r in rows if r.get("Triggers")}), ["Id", "Result", "ActiveState", "ExecMainStatus"])}
     for r in rows:
         r["calendar"] = re.findall(r"OnCalendar=([^;]+?) ;", r.get("TimersCalendar", ""))
