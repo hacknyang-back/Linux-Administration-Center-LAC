@@ -60,12 +60,12 @@ def main():
             break
         time.sleep(2)
     check("chrony is the daemon, timesyncd gone", d["daemon"] == "chrony" and d["units"]["systemd-timesyncd"] != "active", str(d["units"]))
-    check("chrony sources + tracking read", bool(d.get("sources")) and "stratum" in d.get("tracking", {}), f"{len(d.get('sources', []))} sources")
+    check("chrony sources + tracking read", bool(d.get("sources")) and "stratum" in (d.get("tracking") or {}), f"{len(d.get('sources') or [])} sources")
 
     print("\n== C. sources")
     fixture(["sh", "-c", f"echo 'server 192.0.2.123 iburst' > {CLI_SRC} && chronyc reload sources"])
     d = tm()
-    check("hand-written source listed (not LAC's)", any(x["name"] == "192.0.2.123" for x in d["sources"]) and "192.0.2.123" not in d["lac_sources"])
+    check("hand-written source listed (not LAC's)", any(x["name"] == "192.0.2.123" for x in d["sources"] or []) and "192.0.2.123" not in d["lac_sources"])
     do(T, "time.source_add", {"host": "time.cloudflare.com", "kind": "server", "iburst": True}, "success")
     check("LAC source listed as LAC's", "time.cloudflare.com" in tm()["lac_sources"])
     do(T, "time.source_add", {"host": "bad host!", "kind": "server", "iburst": True}, "invalid", label="(bad host)")

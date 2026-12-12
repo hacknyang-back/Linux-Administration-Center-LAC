@@ -77,6 +77,9 @@ def main():
     check("client in the namespace got a lease from the range", ip and 100 <= int(ip.split(".")[-1]) <= 150, f"{ip} {out[-80:]}")
     d = dh()
     check("lease shown with the client's MAC", any(l["ip"] == ip and l["mac"] == mac and l["state"] == "active" for l in d["leases"]), str(d["leases"][-1:]))
+    check("console: the lease is valid by the server's clock", any(l["ip"] == ip and l.get("validity") == "valid" for l in d["leases"]), str(d["leases"][-1:]))
+    ev = c.get("/api/infra/dhcp/events", headers={"X-LAC-Target": str(T)}).json()
+    check("console: the DHCPACK is in the event log", any(x["type"] == "DHCPACK" and x["ip"] == ip for x in ev["items"]), str(ev.get("error") or ev["items"][-2:]))
     sn = next((x for x in d["subnets"] if x["subnet"] == "10.199.0.0/24"), {})
     check("subnet tied to lac-test-dh0, listed in INTERFACESv4, LAC's", sn.get("iface") == IF and IF in d["interfaces"] and sn.get("lac"), str(sn))
 

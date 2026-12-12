@@ -82,6 +82,8 @@ def main():
     do(T, "dns.record_add", rr("web", "CNAME", "www"), "success", label="(CNAME)")
     q = ask(f"web.{Z}")
     check("CNAME resolves through to the A record", any("192.0.2.10" in a for a in q["answer"]) and any("CNAME" in a for a in q["answer"]), str(q["answer"]))
+    cmp = c.get("/api/infra/dns/compare", params={"zone": Z, "name": f"www.{Z}.", "type": "A"}, headers={"X-LAC-Target": str(T)}).json()
+    check("console: zone file and server answer agree (dns/compare)", cmp.get("match") == "same", str(cmp.get("match")))
     do(T, "dns.record_add", rr("@", "MX", "10 mail"), "success", label="(MX)")
     do(T, "dns.record_add", rr("@", "TXT", "lac test record"), "success", label="(TXT)")
     do(T, "dns.record_add", rr("bad", "A", "not-an-ip"), "invalid", label="(bad A)")

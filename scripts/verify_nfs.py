@@ -67,6 +67,8 @@ def main():
     mine = [e for e in d["configured"] if e["path"] == EXP]
     act = [e for e in d["active"] if e["path"] == EXP]
     check("listed as LAC's and exported rw", mine and mine[0]["lac"] and act and "rw" in act[0]["options"], str(act))
+    both = [r for r in d.get("compare") or [] if r["path"] == EXP]
+    check("console: the export is configured and really exported", both and all(r["state"] == "both" for r in both), str(both))
 
     print("\n== D. client mount, root_squash")
     do(T, "nfs.mount", {"server": "127.0.0.1", "export": EXP, "mountpoint": MNT, "version": "4", "readonly": False}, "success")
