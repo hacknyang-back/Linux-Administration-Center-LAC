@@ -2,28 +2,59 @@
 
 ## v1.1.0 (branch `feature/lac-v1.1-experience`, 2026-12-12) — NOT a release yet
 
-Environment: the same Ubuntu 22.04.5 VM that runs the installed v1.0.1 (port 8000, untouched). v1.1 ran as a **separate dev
+Environment: the same Ubuntu 22.04.5 VM that runs the installed v1.0.1 (port 8000; files and data untouched — on 2026-12-12 the
+owner made the VM a dedicated v1.1 dev node: the v1.0.1 user service was stopped gracefully, the v1.1 root helper installed). v1.1 ran as a **separate dev
 instance**: own checkout `~/linux-administration-center`, port 8041, own data dir / SQLite / config / admin account, no copy of
 the installed database or SSH credentials. Test files only under `~/lac-dev-play` and pytest temp dirs. The v1.0.1 security
 PASS is **not** carried over to v1.1 (the Security & Trust page shows "code changed after the assessment").
 
 | What | Command / method | Result |
 |---|---|---|
-| Unit/integration tests | `.venv/bin/python -m pytest -q` | **226 passed** (v1.0.1: 157) — editor 56, discovery 13 |
-| i18n | `python3 scripts/check_i18n.py` | 1227 keys used, 0 missing |
+| Unit/integration tests | `.venv/bin/python -m pytest -q` | **228 passed** (v1.0.1: 157) — editor 57, discovery 14 |
+| i18n | `python3 scripts/check_i18n.py` | 1229 keys used, 0 missing |
 | Editor in the browser (local, LAC account) | Playwright scripts: double-click preview → Edit → type → Ctrl+S → diff sheet → save | success; file content, mode 0640 and owner kept; backup 0600 in `<data>/state/editor-backups`; audit without content |
 | Editor conflict | file changed on disk between open and save | `conflict`, nothing written; compare / take disk / rebase offered |
 | Unsaved-changes guard | navigate away with edits | confirmation dialog, route restored on cancel |
 | Protected / read-only | `.env`, `/etc/shadow` → protected (not read); `/etc/hosts` → read-only (name_resolution); symlink → "open the real file" | as specified |
-| System file via helper (`/etc/ssh/sshd_config`) | opened read-only + helper badge | **BLOCKED**: the installed helper (`fa40396c`, v1.0.1) differs from v1.1 core, so the save is refused with `permission_required` (designed behaviour). Reinstalling the helper would change the production v1.0.1 install → needs the owner's approval. The helper path itself is covered by tests in helper dev mode (allow-list, /etc/shadow refusal, root-owned parent requirement). |
+| System file via helper | see "Real services and root helper on the dev VM" below | PASS with the v1.1 helper (`b58f3477`) installed by the owner: unit file, Apache vhost, Nginx site, MariaDB cnf, `sshd_config` (browser) |
 | Remote editor | pytest over a throwaway non-root sshd on **127.0.0.1** + Ansible 2.17 | read, save with backup on the target, conflict, temp-file cleanup, read-only/protected paths — PASS. **A separate remote server was NOT verified** in v1.1. |
 | Live topology vs CLI (local) | `systemctl is-active / show -p MainPID`, `dpkg-query`, `ss -ltnH` vs `/api/discovery?refresh=1` | identical: ssh active MainPID 18408 → `owner_unknown` (no root ss); timesyncd MainPID 607 → `running_client`; apache2 `un` → not installed; LISTEN 22, 53, 631, 8000, 8041 (manager, excluded from "other"), 36765 |
-| Topology scenarios (Apache run/stop, Nginx :80 conflict, MariaDB aliases, rc config-only, foreign mysqld) | `tests/test_discovery.py` (fake executor answering the real commands) | PASS. **Real packages: BLOCKED** — apache2/nginx/mariadb-server are not installed on this VM; installing needs sudo (owner's approval). |
+| Topology scenarios (Apache run/stop, Nginx :80 conflict, MariaDB aliases, rc config-only, foreign mysqld) | `tests/test_discovery.py` (fake executor answering the real commands) + **real packages on the dev VM** (below) | PASS |
 | Remote discovery | pytest over the 127.0.0.1 sshd | only the remote node, every command over ssh, manager not placed on it; unreachable target = error |
 | UX before/after | `scripts/ux_shots.py` 1366×768, 1440×900 (100/110 %), 1920×1080, 390×844; light/dark; ko/en | Before 48 shots, After 96 shots: 0 JS errors, 0 page-level horizontal overflow; screenshots reviewed by eye (docs/V1.1_UX_REVIEW.md) |
 | SAST/SCA/secrets | `scripts/security/run_sast.sh` (Bandit 1.9.4, Semgrep 1.189.0, pip-audit 2.10.1, Gitleaks 8.30.1) | Bandit High 3 / Medium 57 / Low 113 — all High and the new-code Medium items reviewed: no new defect (B108 = `/tmp` strings in the policy list; B102/exec = the constant reader source shared with the remote reader). Semgrep 6 + LAC rules 7: new-code items are the same exec and a chmod that tightens to 0700. Gitleaks: 1 known false positive in vendored xterm.js. pip-audit: LAC venv 0; Ansible venv: ansible-core 2.17.14 CVE-2026-11332 (`ansible-galaxy role install` only — LAC never calls ansible-galaxy; no fixed 2.17 release) |
 | Security review finding | test `test_malformed_paths_never_reach_the_filesystem` | a 5000-char path raised OSError (HTTP 500) → fixed (`os_error`), commit 30cab66 |
 | Juice-1 design | official MCP `https://api.tryjuice.ai/mcp` registered, official skill installed | **BLOCKED**: OAuth not completed (needs the owner in a browser); no Juice call made |
+
+### Real services and root helper on the dev VM (2026-12-12)
+
+The owner ran `sudo bash scripts/setup-privileged.sh` from the v1.1 checkout. Helper ping `b58f34771b8daafd` = app
+`core_version` → `current: True`. Everything below went through the dev instance's HTTP API / browser, i.e. the same Action
+registry → root helper path as the UI. Packages were installed with LAC's own `package.install` action. Port 80 was tested
+sequentially (one web server at a time); SSH (22) and LAC (8041) stayed reachable throughout.
+
+| Scenario | LAC | CLI comparison | Result |
+|---|---|---|---|
+| Version mismatch | a `lac/core` change during the run → app `2437b412…` ≠ helper `b58f3477…` | — | privileged action answered `permission_required` with the reinstall command; nothing ran as root ✅ |
+| Unit file `/etc/systemd/system/lac-test-sleep.service` | open = `helper`, `system_edit`; save → `service.daemon_reload` | `systemctl show -p Description` | saved via helper, `root:root 644` kept, new inode (rename), backup in `/var/backups/lac-editor` (root 0700); stale version → `conflict`, nothing written; audit row has size + sha only. Restored: sha256 = original |
+| `apache2` install | `package.install` (helper → apt) 14.7 s | `systemctl is-active` active, `ss` `*:80`, `curl` 200 | topology `apache running`, 80/tcp owned, PID 46309 = `MainPID` ✅ |
+| Apache vhost `sites-available/000-default.conf` | save → `infra.check apache` (`apache2ctl configtest`) → `service.reload apache2` | `curl /lac-v11-check` 404 → 307 | ✅. Broken directive: saved, check **failed** (`AH00526 … Invalid command`), not reloaded → Apache kept serving 200. Restored through the editor: sha256 = original |
+| Apache stopped | `service.stop` | inactive, no :80 | topology `stopped`, ports closed ✅ |
+| `nginx` install (Apache stopped) | `package.install` | nginx active, `0.0.0.0:80` `[::]:80`, `Server: nginx` | topology `nginx running` 80 owned; Apache `stopped` ✅ |
+| **Port 80 conflict** | `service.start apache2` while Nginx holds 80 | apache2 `failed`; journal `AH00072 … Address already in use` | Apache `port_conflict` (80/tcp held by nginx), Nginx `running` ✅ |
+| Nginx site `sites-available/default` | save → `nginx -t` → reload; symlink `sites-enabled/default` → refused, real path offered | `curl /lac-v11-check` 204 | ✅; broken directive → `nginx -t` failed, not reloaded, still serving; restored = original. Note: `nginx -s reload` returns before new workers serve — one request right after the reload still got the old answer; LAC's reload check only claims `systemctl is-active`, which is correct |
+| `mariadb-server` install | `package.install` 12.2 s | `127.0.0.1:3306`, MainPID 48391 | topology `mariadb running`, 3306 owned, loopback ✅ |
+| MariaDB cnf `mariadb.conf.d/50-server.cnf` | save `port = 3307` → `service.restart` → `/api/infra/mariadb` variables | `ss` `127.0.0.1:3307` | port 3307 ✅. **Bug found:** discovery showed `running_noport` and 3307 as an "other listener" → fixed (88ec4dc, own-process socket = service port, marked non-default). Restored = original, port 3306 |
+| `sshd_config` (browser) | Infra services → SSH → Edit; retype guard "sshd_config"; save; next-steps card → `sshd -t` | `dpkg -V openssh-server` clean after restore | comment-only line, never reloaded; save button disabled until retyped; `sshd -t` success; restored byte-identical; SSH access never interrupted ✅. **Bug found:** the save preview named `<LAC data>/state/editor-backups` although helper saves back up to `/var/backups/lac-editor` → fixed (88ec4dc) |
+| Protected / not allowed, with the helper live | open + action preview (no write attempted) for sudoers, shadow, `/etc/lac/helper.json`, the helper binary, `debian.cnf`, host key, fstab, hostname, `sites-enabled/default`, `/etc/nginx/../shadow` | — | all refused: `protected` / `read_only` / `symlink` at open, `deny` guard in the preview (`..` normalised to `/etc/shadow`) ✅ |
+| Shared port noise | Nginx and Apache both flagged "443 also wanted by …" with nothing on 443 | — | **fixed** (88ec4dc): only ports something listens on |
+| Role view (WEB → DB) live | two servers registered on a throwaway sshd (own host key / authorized_keys, 127.0.0.1, random port), roles WEB and DB; "Test links" | — | configured links had no state before the test; Client→WEB:80 `HTTP 200`, WEB→DB:3306 run **on the WEB server over SSH**: MariaDB greeting `10.6.23`; Apache stopped → Client→WEB `Connection refused` ✅. Servers and sshd removed afterwards |
+| Live view of a registered server | target = that server | every command `ssh -p … ` | `remote: true`; `sudo -n ss` refused there → owners unknown, shown as `owner_unknown` (not guessed) ✅ |
+
+Final VM state: apache2 active + enabled (80), nginx installed, **stopped + disabled** (no boot race on 80), mariadb active
+(127.0.0.1:3306), ssh unchanged, all edited files byte-identical to before. Evidence (real host name, kept outside the
+repository): `~/lac-v1.1-evidence/scenarios/`. The three fixes change `lac/core`, so the helper must be reinstalled once more
+before the privileged regression (`scripts/verify_privileged.py`) runs on the final code.
 
 ## v1.0.x and earlier
 

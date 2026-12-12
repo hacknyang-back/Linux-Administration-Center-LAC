@@ -24,15 +24,17 @@ DB 스키마 변경 없음. **`lac/core` 변경 → root 헬퍼 재설치 필요
 
 ### 수정
 - 편집기 읽기에서 매우 긴 경로(ENAMETOOLONG) 등 OS 오류가 500 이 되던 문제 → `os_error` 로 보고 (v1.1 보안 검토에서 발견).
+- 실제 시나리오에서 발견: 설정에서 바꾼 포트(MariaDB 3307)를 "다른 LISTEN" 으로 보이던 문제 → 유닛 자신의 프로세스 소켓은 서비스 포트("기본 포트 아님"); 아무도 듣지 않는 443 에도 "포트 공유" 경고 → 제거; 헬퍼 저장 미리보기의 백업 경로 표시 오류 → `/var/backups/lac-editor`.
 
 ### 검증 — [VERIFICATION.md](VERIFICATION.md) "v1.1" 절
 | 항목 | 결과 |
 |---|---|
-| pytest | 226 passed (v1.0.1: 157) |
+| pytest | 228 passed (v1.0.1: 157) |
 | i18n | 누락 0 |
+| 실제 서비스 (개발 VM, v1.1 헬퍼) | Apache 설치·실행·중지, Nginx 80 충돌(순차), MariaDB, 설정 포트 변경 — 토폴로지 = CLI. 헬퍼 경유 저장: 유닛 파일, Apache·Nginx·MariaDB 설정, `sshd_config`(브라우저) — 검사 실패는 reload 안 함, 모두 원본으로 복원. 역할 기반 연결 테스트 HTTP 200 / MariaDB 인사 |
 | 브라우저 | 96장 — 0 JS 오류, 0 페이지 가로 넘침 (light/dark, ko/en, 1366·1440·1920 @100/110%, 390) + Before/After 비교 |
 | SAST·SCA·비밀정보 | Bandit/Semgrep/Gitleaks/pip-audit 재실행 — 신규 코드의 실제 결함 0, ansible-core CVE-2026-11332(ansible-galaxy 전용, LAC 미사용) 기록 |
-| **BLOCKED / NOT VERIFIED** | root 헬퍼 경유 시스템 파일 저장(헬퍼 재설치 승인 대기), Apache/Nginx/MariaDB 실제 설치 시나리오(sudo 승인 대기), 별도 원격 서버, Juice-1 디자인(OAuth 대기) |
+| **BLOCKED / NOT VERIFIED** | 최종 코드 기준 root 권한 회귀(`verify_privileged.py`, 헬퍼 재설치 후), 별도 원격 서버, Juice-1 디자인(OAuth 대기) |
 
 ## [1.0.1] — 2026-12-11 — 배포·설치 패키징
 

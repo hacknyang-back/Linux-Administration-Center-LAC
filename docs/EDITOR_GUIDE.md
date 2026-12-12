@@ -56,6 +56,10 @@ CodeMirror 6 을 `lac/static/vendor/codemirror/cm6.js` 로 로컬 번들(CDN 없
 
 * **활성 구성 검사** (`infra.check`: `nginx -t`, `apache2ctl configtest`, `sshd -t`, `named-checkconf -z`, `testparm -s`, `dhcpd -t` …) — 범위 표시: *저장 후 서버의 실제 활성 구성 전체*.
 * **적용** — `service.reload <unit>` 또는 유닛 파일이면 `systemctl daemon-reload` (`service.daemon_reload`). 각각 별도 액션(미리보기·감사).
+  reload 결과의 검증은 "유닛이 active" 까지입니다. `nginx -s reload` 처럼 신호만 보내고 끝나는 서비스는 직후 한두 요청이 이전
+  설정으로 처리될 수 있으니 실제 요청(`curl`)으로 확인하세요(개발 VM 에서 관찰).
+* 저장하면 먼저 **결과 시트**(실행된 내부 API, 헬퍼 경유 여부, 백업 경로, 검증)가 뜨고, 닫으면 편집기에 위 카드가 남습니다.
+* `sshd_config` 같은 접속 관련 파일은 저장 전에 파일 이름을 **다시 입력**해야 저장 버튼이 켜집니다.
 * **내용 검사(저장 전)** — JSON(`json.loads`), YAML(`yaml.safe_load_all`), systemd 유닛(`systemd-analyze verify`, 로컬만) 을 편집기 텍스트의 임시 사본으로 검사. 범위 표시: *편집기의 텍스트, 저장 전*.
 
 ## 6. 원격 서버

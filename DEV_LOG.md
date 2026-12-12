@@ -10,7 +10,16 @@
 - 토폴로지: 인프라 카탈로그 체인을 재사용한 `discovery` 쿼리. 포트 스캐너 없음. LISTEN 은 연결 성공이 아님 → 실시간 보기에는 초록 연결선 없음.
 - 브랜드: 공식 참조 카드(740×472)에서 마스코트 176×142 px 를 잘라 냄. 이전 초록 고양이는 공식과 달라 삭제.
 - 보안 검토에서 긴 경로 OSError(500) 발견·수정. ansible-core CVE-2026-11332 는 ansible-galaxy 전용이라 도달 불가로 기록.
-- BLOCKED: 헬퍼 재설치(운영 설치본 영향), apache2/nginx/mariadb 설치(sudo), Juice OAuth.
+- BLOCKED(1차): 헬퍼 재설치(운영 설치본 영향), apache2/nginx/mariadb 설치(sudo), Juice OAuth.
+- 사용자 결정: 이 VM 을 v1.1 전용 개발 노드로. v1.0.1 사용자 서비스 정상 중지(파일·데이터 보존), 사용자가 v1.1 헬퍼 설치(`b58f3477`).
+  `!` 셸은 터미널이 없어 sudo 암호를 못 받음 → 사용자가 별도 터미널에서 실행.
+- 실제 시나리오: 패키지는 LAC 자신의 `package.install` 로 설치(제품 경로 검증 겸). 80 포트는 순차(웹 서버 하나씩).
+  Apache·Nginx·MariaDB·sshd 설정 저장은 모두 헬퍼 경유로 하고 원본으로 복원(`dpkg -V`, sha256 확인).
+- 발견·수정 3건: 설정에서 바꾼 포트(3307)가 "다른 LISTEN" 으로 보임 / 아무도 안 듣는 443 에 공유 경고 / 헬퍼 저장 미리보기의 백업 경로.
+- 결정: 시나리오 도중 `lac/core` 를 고치면 헬퍼가 즉시 불일치(설계대로 `permission_required` 확인) → 수정은 패치로 보관하고
+  설치된 헬퍼와 같은 코어로 시나리오를 끝낸 뒤 한 번에 반영, 재설치 요청은 한 번만.
+- 금지 경로 확인은 실제 쓰기 요청 대신 미리보기(가드)로만 — 보호 파일에 쓰기를 시도하는 시험은 하지 않음.
+- 최종 VM 상태: apache2 실행·자동 시작, nginx 설치·중지·자동 시작 끔(부팅 시 80 경합 방지), mariadb 127.0.0.1 실행.
 
 ## 2026-12-04
 - Saved the spec to `docs/REQUIREMENTS.md`; checked the environment: Ubuntu 22.04.5, Python 3.10, `sudo -n`
