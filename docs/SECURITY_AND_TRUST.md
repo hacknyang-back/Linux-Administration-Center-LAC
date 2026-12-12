@@ -12,7 +12,7 @@
 | 항목 | 내용 |
 |---|---|
 | 제품 | HackNyang Linux Administration Center (LAC) **v1.1.0** |
-| 검증 대상 | Git 커밋 `9c2cb79173ad86b8d621f3ebbb82267d30e1812c30629d9dfd1610186d7f6909` |
+| 검증 대상 | Git 커밋 `a24e24547f33a04a730b9dc0071fefa9c9a0b0ef2aca4f6aa0d060f894f3d1b5` |
 | 검사 일시 | 2026-12-13 |
 | 수행 주체 | 프로젝트 소유자와 개발 평가자(Claude Code). **독립된 외부 기관의 평가가 아닙니다.** |
 | 검증 환경 | Ubuntu 22.04 관리 서버(VMware 가상 머신), 합성 데이터를 쓰는 격리 테스트 인스턴스 |
@@ -85,9 +85,9 @@ PASS 는 "정의된 검사 범위에서 기준을 충족했고 증거가 있다"
 
 ## 7. 릴리스 SHA-256
 
-- 해시 기준 커밋: `9c2cb79173ad86b8d621f3ebbb82267d30e1812c30629d9dfd1610186d7f6909` (프로그램 파일 298개, `docs/` 와 최상위 `*.md` 제외)
-- 파일 해시 목록: [`docs/security-evidence/SHA256SUMS`](security-evidence/SHA256SUMS) — 목록 파일 자체의 SHA-256 `5f4d260cddc7a413438bee56ea9f8ffab8b2df8e144351afa9d6effb1fc77438`
-- 프로그램 폴더(`lac/`) 지문: `336925f1364a6eeb59a1caa39e589383965007bfa79ccf9c5a8bfd8c1f01b9cb`
+- 해시 기준 커밋: `a24e24547f33a04a730b9dc0071fefa9c9a0b0ef2aca4f6aa0d060f894f3d1b5` (프로그램 파일 298개, `docs/` 와 최상위 `*.md` 제외)
+- 파일 해시 목록: [`docs/security-evidence/SHA256SUMS`](security-evidence/SHA256SUMS) — 목록 파일 자체의 SHA-256 `15a12a2b71104b4cf54fc9dbc94bf1dd02c58a1822172c69e501ad2dcf74307a`
+- 프로그램 폴더(`lac/`) 지문: `1963698962459a428680e3c525e03ac12484062d882b94ed5c1d7a4ca548aa53`
 - 릴리스 배포 파일(`lac-1.1.0.tar.gz`)의 SHA-256 은 GitHub Release 의 `SHA256SUMS` 로 제공합니다. 내려받은 파일의 동일성을 확인할 뿐, 배포자 서명은 아닙니다.
 
 직접 확인하려면 저장소 루트에서 `sha256sum -c docs/security-evidence/SHA256SUMS` 를 실행하세요. LAC 화면은 실행 중인

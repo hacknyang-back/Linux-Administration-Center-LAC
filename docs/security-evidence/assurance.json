@@ -7,8 +7,8 @@
   "프로젝트 소유자 + 개발 평가자 Claude Code — 독립된 제3자 평가 아님"
  ],
  "environment": [
-  "Ubuntu 22.04 manager (VMware), throwaway LAC instances with synthetic data. v1.1.0 was assessed on commit 9c2cb79 on 2026-12-13. Areas 01, 02, 03, 08, 09 and 10 were run on this code. DAST, malware scan and traffic capture (04-06) were not run, and the root side of the runtime trace (07) was not repeated: they are shown as such, not carried over from earlier builds.",
-  "Ubuntu 22.04 관리 서버(VMware), 합성 데이터의 임시 LAC 인스턴스. v1.1.0 은 2026-12-13 에 커밋 9c2cb79 로 평가. 영역 01·02·03·08·09·10 은 이 코드에서 실행. DAST·악성코드 검사·네트워크 캡처(04–06)는 실행하지 않았고 런타임 추적(07)의 root 쪽은 반복하지 않았으며, 이전 빌드의 결과를 옮기지 않고 그대로 표시."
+  "Ubuntu 22.04 manager (VMware), throwaway LAC instances with synthetic data. v1.1.0 was assessed on commit a24e245 on 2026-12-13. Areas 01, 02, 03, 08, 09 and 10 were run on this code. DAST, malware scan and traffic capture (04-06) were not run, and the root side of the runtime trace (07) was not repeated: they are shown as such, not carried over from earlier builds.",
+  "Ubuntu 22.04 관리 서버(VMware), 합성 데이터의 임시 LAC 인스턴스. v1.1.0 은 2026-12-13 에 커밋 a24e245 로 평가. 영역 01·02·03·08·09·10 은 이 코드에서 실행. DAST·악성코드 검사·네트워크 캡처(04–06)는 실행하지 않았고 런타임 추적(07)의 root 쪽은 반복하지 않았으며, 이전 빌드의 결과를 옮기지 않고 그대로 표시."
  ],
  "disclaimer": [
   "These results describe what was tested, with which tools, on the build below. They are not a certification and do not guarantee the absence of vulnerabilities.",
@@ -204,7 +204,7 @@
     "테스트 인스턴스: ZIP-AES·7z-AES 압축·해제, GPG 암·복호화(잘못된 암호 포함), chmod, 백업, 헬퍼를 통한 사용자 생성. root 측: 설치된 헬퍼가 테스트 계정 생성·삭제(소유자가 sudo 로 실행)."
    ],
    "result": [
-    "v1.1.0, 2026-12-13, non-root part only: strace of a throwaway instance (ZIP-AES and 7z-AES archive, extract, GPG with a wrong passphrase, chmod, backup). Secret markers never appeared in argv, environment, file names or stored files; no temporary files left. LAC starts no shell; one `/bin/sh -c gzip` is GNU tar starting its own compressor. Root is requested only as `sudo -n /usr/local/libexec/lac/lac-helper`. The root side was NOT traced (tracing through sudo needs the owner), so this area is not counted as passed.",
+    "v1.1.0, 2026-12-13, non-root part only: strace of a throwaway instance (ZIP-AES and 7z-AES archive, extract, GPG with a wrong passphrase, chmod, backup). Secret markers never appeared in argv, environment, file names or stored files; no temporary files left. LAC starts no shell; the one `/bin/sh -c gzip` in the trace is GNU tar starting its own compressor. Root is requested only as `sudo -n /usr/local/libexec/lac/lac-helper`. The root side was NOT traced (tracing through sudo needs the owner), so this area is not counted as passed.",
     "v1.1.0, 2026-12-13, 일반 권한 부분만: 임시 인스턴스를 strace (ZIP-AES·7z-AES 압축, 해제, 틀린 암호를 포함한 GPG, chmod, 백업). 비밀 표식은 argv·환경변수·파일 이름·저장 파일 어디에도 없었고 임시 파일이 남지 않음. LAC 는 셸을 만들지 않음; `/bin/sh -c gzip` 1건은 GNU tar 가 압축기를 띄우는 동작. root 는 `sudo -n /usr/local/libexec/lac/lac-helper` 로만 요청. root 쪽은 추적하지 않았으므로(소유자의 sudo 필요) 통과로 세지 않음."
    ],
    "limits": [
@@ -235,8 +235,8 @@
     "평가 커밋의 Git 추적 프로그램 파일 전체(docs/·최상위 *.md 제외) + 실행 중인 서버가 자신과 비교하는 lac/ 지문."
    ],
    "result": [
-    "SHA256SUMS written for commit 9c2cb79 (298 files) and verified; this page shows whether the running build still matches.",
-    "커밋 9c2cb79 (298개 파일)의 SHA256SUMS 를 만들고 재확인. 이 화면에 실행 중인 빌드의 일치 여부가 표시됨."
+    "SHA256SUMS written for commit a24e245 (298 files) and verified; this page shows whether the running build still matches.",
+    "커밋 a24e245 (298개 파일)의 SHA256SUMS 를 만들고 재확인. 이 화면에 실행 중인 빌드의 일치 여부가 표시됨."
    ],
    "limits": [
     "A hash proves sameness, not safety or origin.",
@@ -582,17 +582,17 @@
   }
  ],
  "regression": {
-  "pytest": "v1.1.0: 461 passed; v1.0.1: 157 passed",
+  "pytest": "v1.1.0: 469 passed; v1.0.1: 157 passed",
   "privileged": "92/92 (users, ACL, services, storage, LUKS; helper 7e1bb686e07974ae); remote node 930 checks at e1e76f0",
   "ui": "v1.1.0: every page, tab, drawer and form, 346 views (local and one remote node, five viewports), 0 issues; console browser regression 491/491"
  },
  "helper_version": "7e1bb686e07974ae",
  "integrity": {
-  "commit": "9c2cb79173ad86b8d621f3ebbb82267d30e1812c30629d9dfd1610186d7f6909",
+  "commit": "a24e24547f33a04a730b9dc0071fefa9c9a0b0ef2aca4f6aa0d060f894f3d1b5",
   "files": 298,
-  "sums_sha256": "5f4d260cddc7a413438bee56ea9f8ffab8b2df8e144351afa9d6effb1fc77438",
-  "lac_fingerprint": "336925f1364a6eeb59a1caa39e589383965007bfa79ccf9c5a8bfd8c1f01b9cb"
+  "sums_sha256": "15a12a2b71104b4cf54fc9dbc94bf1dd02c58a1822172c69e501ad2dcf74307a",
+  "lac_fingerprint": "1963698962459a428680e3c525e03ac12484062d882b94ed5c1d7a4ca548aa53"
  },
- "assessed_commit": "9c2cb79173ad86b8d621f3ebbb82267d30e1812c30629d9dfd1610186d7f6909",
+ "assessed_commit": "a24e24547f33a04a730b9dc0071fefa9c9a0b0ef2aca4f6aa0d060f894f3d1b5",
  "release": "v1.1.0"
 }

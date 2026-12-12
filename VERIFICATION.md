@@ -1124,11 +1124,11 @@ On the development machine with the same code: `pytest` 454 passed, i18n 1564 ke
 `e2e_fleet.py` 34/34, `verify_unprivileged.py` 22/22, `compare_consoles.py` 0 differ (10 root-only items unverified: the installed
 helper is outdated). Static analysis: the same findings as on `eda82f9` (Bandit 188, Semgrep 6 + 6, fuzzing 0 crashes).
 
-## v1.1.0 release (2026-12-13, commit `9c2cb79`)
+## v1.1.0 release (2026-12-13, commit `a24e245`)
 
 | Check | Command | Result |
 |---|---|---|
-| pytest | `.venv/bin/python -m pytest -q tests` | 461 passed |
+| pytest | `.venv/bin/python -m pytest -q tests` | 469 passed |
 | i18n / design package | `scripts/check_i18n.py`, `scripts/build_design_package.py --check` | 1611 keys, 0 missing / in sync |
 | Console browser regression | `scripts/e2e_consoles.py` | 491/491 |
 | Screen audit | `scripts/ui_audit.py --interact --server=<test node>` | 346 views (local + one remote node, 5 viewports), 0 issues |
