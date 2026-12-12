@@ -7,12 +7,12 @@ import { h, clear, icon, pageHead, card, loading, sourceLine } from '../ui.js';
 import { runAction } from '../actions.js';
 import { svcState, svcBadge, svcChain, svcConfigs, svcButtons, loadedUnits } from '../svc/summary.js';
 import { CONSOLES } from '../svc/catalog.js';
+import { httpBox } from '../svc/common.js';
 
 addStrings({
   'inf.desc': ['Network services on the selected server, read live: package (dpkg-query) → systemd unit (systemctl show) → processes → listening ports (ss -p as root). A port counts as the service\'s only when one of the unit\'s processes owns the socket.',
     '선택한 서버의 네트워크 서비스를 실시간으로 읽습니다: 패키지(dpkg-query) → systemd 유닛(systemctl show) → 프로세스 → LISTEN 포트(root 로 ss -p). 유닛의 프로세스가 소켓을 가진 경우에만 그 서비스의 포트로 봅니다.'],
-   'inf.nfs_remove': ['Remove', '삭제'], 'inf.nfs_manual': ['edit by hand', '직접 편집한 항목'], 
-  'inf.dns_ask': ['Query', '질의'], 
+   'inf.nfs_remove': ['Remove', '삭제'],  
   'inf.time': ['Time synchronisation', '시간 동기화'], 'inf.time_desc': ['Read live: timedatectl show, and for chrony chronyc -N sources / tracking (state * = selected, reach = last 8 polls), for systemd-timesyncd timedatectl timesync-status. Upstream sources → this server → clients it serves (chrony allow, 123/udp).',
     '실시간 조회: timedatectl show, chrony 는 chronyc -N sources / tracking (상태 * = 선택됨, reach = 최근 8번 폴링), systemd-timesyncd 는 timedatectl timesync-status. 상위 소스 → 이 서버 → 이 서버가 시간을 주는 클라이언트(chrony allow, 123/udp).'],
   'inf.time_synced': ['synchronised', '동기화됨'], 'inf.time_not_synced': ['not synchronised', '동기화 안 됨'], 'inf.time_none': ['no NTP service', 'NTP 서비스 없음'],
@@ -20,10 +20,6 @@ addStrings({
   'inf.time_client_only': ['client only (timesyncd cannot serve time)', '클라이언트 전용 (timesyncd 는 시간 제공 불가)'], 'inf.time_src_add': ['Add NTP source', 'NTP 소스 추가'],
   'inf.time_host': ['NTP server (host or IP)', 'NTP 서버 (호스트 또는 IP)'], 'inf.time_allow_add': ['Serve a network', '네트워크에 시간 제공'], 'inf.time_net': ['Network (e.g. 192.168.111.0/24)', '네트워크 (예: 192.168.111.0/24)'],
   'inf.time_install_chrony': ['Install chrony (replaces timesyncd)', 'chrony 설치 (timesyncd 대체)'],
-  'inf.ngx': ['Nginx sites', 'Nginx 사이트'], 'inf.ngx_desc': ['Server blocks from nginx -T (root): the whole configuration nginx really loads, with the file each one comes from. LAC sites are sites-available/lac-NAME + a link in sites-enabled; nginx -t checks the whole configuration before the reload and a failed change is undone.',
-    'nginx -T(root)의 server 블록 — nginx 가 실제로 읽는 전체 설정과 각 블록의 파일입니다. LAC 사이트는 sites-available/lac-이름 + sites-enabled 링크이며, reload 전에 nginx -t 로 전체 설정을 검사하고 실패한 변경은 되돌립니다.'],
-  'inf.ngx_add': ['Add site', '사이트 추가'], 'inf.ngx_name': ['Site name (file lac-NAME)', '사이트 이름 (파일 lac-이름)'], 'inf.ngx_mode': ['Type', '종류'], 'inf.ngx_client': ['Client → port', '클라이언트 → 포트'],
-  'inf.http': ['HTTP request from the selected server (curl)', '선택한 서버에서 HTTP 요청 (curl)'], 'inf.http_fail': ['no HTTP answer', 'HTTP 응답 없음'],
   'inf.mdb': ['MariaDB', 'MariaDB'], 'inf.mdb_desc': ['As root over the unix socket: version, bind address/port, connections, databases, accounts and — when wsrep is on — the Galera cluster state (Primary, size, local state).',
     'root 로 unix 소켓 접속: 버전, bind 주소/포트, 연결 수, 데이터베이스, 계정, 그리고 wsrep 가 켜져 있으면 Galera 클러스터 상태(Primary, 노드 수, 로컬 상태).'],
   'inf.mdb_conns': ['connections', '연결'], 'inf.mdb_nodes': ['nodes', '노드'], 'inf.mdb_dbs': ['Databases', '데이터베이스'], 'inf.mdb_users': ['Accounts', '계정'],
@@ -41,11 +37,6 @@ addStrings({
   'inf.tc_war': ['.war file on the selected server', '선택한 서버의 .war 파일'], 'inf.tc_app': ['Context name', '컨텍스트 이름'],
   'inf.tc_war_help': ['Absolute path of a .war already on that server (copy it with SFTP or the file manager first).', '그 서버에 이미 있는 .war 의 절대 경로 (SFTP 나 파일 관리로 먼저 복사).'],
   'inf.tc_app_help': ['NAME → served at /NAME/; ROOT → served at /.', 'NAME → /NAME/ 으로 제공, ROOT → / 로 제공.'],
-  'inf.ap': ['Apache sites', 'Apache 사이트'], 'inf.ap_add': ['Add Apache site', 'Apache 사이트 추가'],
-  'inf.ap_desc': ['Virtual hosts from apache2ctl -S (root): what Apache really loaded, with the file and line each comes from. LAC sites are sites-available/lac-NAME.conf enabled with a2ensite; apache2ctl configtest checks the whole configuration before the reload and a failed change is undone. A port other than 80 gets its own Listen line.',
-    'apache2ctl -S(root)로 읽은 가상 호스트: Apache 가 실제로 읽은 설정과 그 파일·줄. LAC 사이트는 sites-available/lac-이름.conf 를 a2ensite 로 활성화하며, reload 전에 apache2ctl configtest 로 전체 설정을 검사하고 실패하면 되돌립니다. 80 이 아닌 포트는 Listen 줄을 따로 추가합니다.'],
-  'inf.ngx_tls_off': ['off (HTTP)', '사용 안 함 (HTTP)'], 'inf.ngx_tls_self': ['self-signed certificate', '자체 서명 인증서'],
-  'inf.ngx_tls_help': ['Self-signed: openssl makes /etc/ssl/lac/nginx-NAME.crt/.key (CN = first server_name, 365 days); browsers warn because no CA signed it. Use port 443 or another free port.', '자체 서명: openssl 로 /etc/ssl/lac/nginx-이름.crt/.key 를 만듭니다 (CN = 첫 server_name, 365일). CA 서명이 없어 브라우저가 경고합니다. 443 또는 비어 있는 다른 포트를 쓰세요.'],
   'inf.ssh_set': ['Change sshd setting', 'sshd 설정 변경'], 'inf.ssh_key': ['Setting', '설정 항목'], 'inf.ssh_value': ['Value', '값'],
   'inf.ssh_change': ['Change', '변경'], 'inf.ssh_reset': ['Reset', '되돌리기'],
   'inf.ssh_value_help': ['Allowed: {v}. Written to /etc/ssh/sshd_config.d/10-lac.conf; the table shows what sshd -T reports afterwards.', '허용 값: {v}. /etc/ssh/sshd_config.d/10-lac.conf 에 기록되며, 표에는 그 뒤 sshd -T 결과가 표시됩니다.'],
@@ -86,8 +77,6 @@ export async function render(root, ctx) {
         units.length ? h('a.btn.sm', { href: `#/logs?unit=${units[0].unit}.service` }, icon('logs', 'sm'), t('inf.logs')) : null,
         s.id === 'ssh' && installed ? h('button.btn.sm', { onclick: () => ssh('') }, icon('key', 'sm'), t('inf.ssh')) : null,
         s.id === 'time' ? h('button.btn.sm', { onclick: time }, icon('clock', 'sm'), t('inf.time')) : null,
-        s.id === 'nginx' && installed ? h('button.btn.sm', { onclick: nginx }, icon('server', 'sm'), t('inf.ngx')) : null,
-        s.id === 'apache' && installed ? h('button.btn.sm', { onclick: apache }, icon('server', 'sm'), t('inf.ap')) : null,
         s.id === 'mariadb' && installed ? h('button.btn.sm', { onclick: mariadb }, icon('database', 'sm'), t('inf.mdb')) : null,
         s.id === 'tomcat' && installed ? h('button.btn.sm', { onclick: tomcat }, icon('server', 'sm'), t('inf.tc')) : null)),
       { iconName: 'server', actions: [h('span.badge', { class: cls }, t(key))], cls: `svc-${s.id}` });
@@ -127,79 +116,6 @@ export async function render(root, ctx) {
         d.chrony_installed ? h('button.btn.sm', { onclick: () => runAction({ action: 'time.allow_add', title: t('inf.time_allow_add'), iconName: 'plus', values: { network: '' },
           fields: [{ name: 'network', label: t('inf.time_net'), required: true }] }).then(time) }, icon('plus', 'sm'), t('inf.time_allow_add')) : h('button.btn.sm', { onclick: () => runAction({ action: 'package.install', title: 'chrony', iconName: 'package', fixed: { packages: ['chrony'] } }).then(time) }, icon('package', 'sm'), t('inf.time_install_chrony'))),
       sourceLine(d._source)), { iconName: 'clock' }));
-    sshBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
-  function httpBox(url = 'http://127.0.0.1/', host = '') {
-    const u = h('input.input', { value: url, style: { width: '260px' } }), hh = h('input.input', { value: host, placeholder: 'Host header', style: { width: '160px' } });
-    const out = h('div');
-    const go = async () => { clear(out, loading()); const r = await api.get('/api/infra/http', { url: u.value.trim(), host: hh.value.trim() });
-      clear(out, h('div.row', { style: { gap: '8px', flexWrap: 'wrap', alignItems: 'center' } },
-        h('span.badge', { class: !r.ok ? 'err' : r.code < 400 ? 'ok' : 'warn' }, r.ok ? `HTTP ${r.code}` : t('inf.http_fail')),
-        r.ok ? h('span.mono.small', `${r.seconds}s · ${r.connected} · ${r.server || ''}`) : h('span.mono.small', r.error), sourceLine(r._source))); };
-    return h('div.stack', { style: { gap: '6px' } }, h('div.vol-h', t('inf.http')),
-      h('div.row', { style: { gap: '8px', flexWrap: 'wrap', alignItems: 'center' } }, h('span.mono.small', 'curl'), u, hh, h('button.btn.sm.primary', { onclick: go }, t('inf.dns_ask'))), out);
-  }
-
-  async function nginx() {
-    clear(sshBox, loading());
-    const d = await api.get('/api/infra/nginx');
-    const site = (e = {}) => runAction({ action: 'web.site_set', title: t('inf.ngx_add'), iconName: 'server',
-      values: { name: e.name || 'test', port: e.port || 8081, server_names: e.server_names || ['_'], mode: e.mode || 'proxy', root: e.root || '', upstream: e.upstream || 'http://127.0.0.1:8080', tls: 'off' },
-      fields: [{ name: 'name', label: t('inf.ngx_name'), required: true }, { name: 'port', label: 'listen', type: 'number' }, { name: 'server_names', label: 'server_name', type: 'list' },
-        { name: 'mode', label: t('inf.ngx_mode'), type: 'select', options: [{ value: 'proxy', label: 'reverse proxy (proxy_pass)' }, { value: 'static', label: 'static (root)' }] },
-        { name: 'tls', label: 'HTTPS', type: 'select', options: [{ value: 'off', label: t('inf.ngx_tls_off') }, { value: 'self-signed', label: t('inf.ngx_tls_self') }], help: t('inf.ngx_tls_help') },
-        { name: 'upstream', label: 'proxy_pass', full: true }, { name: 'root', label: 'root', full: true }] }).then(nginx);
-    const lacName = f => (f.match(/\/lac-([a-z0-9-]+)$/) || [])[1];
-    const row = sv => { const nm = lacName(sv.file);
-      return h('div.vol-raid', h('div.row', { style: { gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, icon('server'),
-          h('b.mono', sv.server_name.join(' ') || '_'), sv.listen.map(l => h('span.badge', l)), h('span.mono.tiny.muted', sv.file), nm ? h('span.badge.info', 'LAC') : h('span.tiny.muted', t('inf.nfs_manual')),
-          h('div', { style: { flex: 1 } }), nm ? h('button.btn.sm.danger', { onclick: () => runAction({ action: 'web.site_remove', title: `${t('inf.nfs_remove')}: lac-${nm}`, iconName: 'x', fixed: { name: nm } }).then(nginx) }, t('inf.nfs_remove')) : null),
-        h('div.infra-chain', { style: { marginTop: '8px' } },
-          h('div.infra-step', h('div.tiny.muted', t('inf.ngx_client')), h('div.mono.small', `:${(sv.listen[0] || '80').replace(/^.*:/, '').split(' ')[0]}`)),
-          h('div.infra-arrow', '→'),
-          h('div.infra-step', h('div.tiny.muted', 'nginx'), h('div.mono.small', sv.server_name.join(' ') || '_')),
-          h('div.infra-arrow', '→'),
-          h('div.infra-step', h('div.tiny.muted', sv.proxy_pass.length ? 'proxy_pass (WAS)' : 'root'), sv.proxy_pass.length ? sv.proxy_pass.map(p => h('div.mono.small', p)) : h('div.mono.small', sv.root || '—')))); };
-    clear(sshBox, card(t('inf.ngx'), h('div.stack', { style: { gap: '10px' } },
-      h('p.small.muted', t('inf.ngx_desc')),
-      d.error ? h('div.guard.deny', icon('alert'), h('div', `${d.error.status}: ${d.error.message || ''}`)) : null,
-      d.check ? h('div.row', { style: { gap: '8px' } }, h('span.badge', { class: d.check.ok ? 'ok' : 'err' }, d.check.ok ? 'nginx -t OK' : 'nginx -t ✗'), d.check.ok ? null : h('pre.mono.small', d.check.output)) : null,
-      d.servers.length ? d.servers.map(row) : h('div.muted.small', '—'),
-      h('div.tiny.muted', `sites-available: ${d.available.join(', ') || '—'} · sites-enabled: ${d.enabled.join(', ') || '—'}`),
-      httpBox(), sourceLine(d._source)),
-      { iconName: 'server', actions: [h('button.btn.sm.primary', { onclick: () => site() }, icon('plus', 'sm'), t('inf.ngx_add'))] }));
-    sshBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
-  async function apache() {
-    clear(sshBox, loading());
-    const d = await api.get('/api/infra/apache');
-    const site = () => runAction({ action: 'apache.site_set', title: t('inf.ap_add'), iconName: 'server',
-      values: { name: 'test', port: 8083, server_names: ['_'], mode: 'proxy', root: '', upstream: 'http://127.0.0.1:8080' },
-      fields: [{ name: 'name', label: t('inf.ngx_name'), required: true }, { name: 'port', label: 'Listen / <VirtualHost *:port>', type: 'number' },
-        { name: 'server_names', label: 'ServerName / ServerAlias', type: 'list' },
-        { name: 'mode', label: t('inf.ngx_mode'), type: 'select', options: [{ value: 'proxy', label: 'reverse proxy (ProxyPass)' }, { value: 'static', label: 'static (DocumentRoot)' }] },
-        { name: 'upstream', label: 'ProxyPass', full: true }, { name: 'root', label: 'DocumentRoot', full: true }] }).then(apache);
-    const lacName = f => (f.match(/\/lac-([a-z0-9-]+)\.conf$/) || [])[1];
-    const row = v => { const nm = v.lac && lacName(v.file);
-      return h('div.vol-raid', h('div.row', { style: { gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, icon('server'),
-          h('b.mono', [v.name, ...v.aliases].join(' ')), h('span.badge', v.addr), h('span.mono.tiny.muted', `${v.file}:${v.line}`), nm ? h('span.badge.info', 'LAC') : h('span.tiny.muted', t('inf.nfs_manual')),
-          h('div', { style: { flex: 1 } }), nm ? h('button.btn.sm.danger', { onclick: () => runAction({ action: 'apache.site_remove', title: `${t('inf.nfs_remove')}: lac-${nm}`, iconName: 'x', fixed: { name: nm } }).then(apache) }, t('inf.nfs_remove')) : null),
-        h('div.infra-chain', { style: { marginTop: '8px' } },
-          h('div.infra-step', h('div.tiny.muted', t('inf.ngx_client')), h('div.mono.small', `:${v.addr.split(':').pop()}`)),
-          h('div.infra-arrow', '→'),
-          h('div.infra-step', h('div.tiny.muted', 'apache2'), h('div.mono.small', v.name)),
-          h('div.infra-arrow', '→'),
-          h('div.infra-step', h('div.tiny.muted', v.proxy.length ? 'ProxyPass (WAS)' : 'DocumentRoot'), v.proxy.length ? v.proxy.map(p => h('div.mono.small', p)) : h('div.mono.small', v.root || '—')))); };
-    clear(sshBox, card(t('inf.ap'), h('div.stack', { style: { gap: '10px' } },
-      h('p.small.muted', t('inf.ap_desc')),
-      d.error ? h('div.guard.deny', icon('alert'), h('div', `${d.error.status}: ${d.error.message || ''}`)) : null,
-      d.check ? h('div.row', { style: { gap: '8px' } }, h('span.badge', { class: d.check.ok ? 'ok' : 'err' }, d.check.ok ? 'apache2ctl -S OK' : 'apache2ctl -S ✗'), d.check.ok ? null : h('pre.mono.small', d.check.output)) : null,
-      d.vhosts.length ? d.vhosts.map(row) : h('div.muted.small', '—'),
-      h('div.tiny.muted', `sites-available: ${d.available.join(', ') || '—'} · sites-enabled: ${d.enabled.join(', ') || '—'}`),
-      httpBox(), sourceLine(d._source)),
-      { iconName: 'server', actions: d.installed ? [h('button.btn.sm.primary', { onclick: site }, icon('plus', 'sm'), t('inf.ap_add'))] : null }));
     sshBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
@@ -252,7 +168,7 @@ export async function render(root, ctx) {
         h('td', w.war ? h('span.badge', h('span.mono', `${w.name}.war`)) : null, ' ', w.unpacked ? h('span.badge.ok', t('inf.tc_unpacked')) : h('span.badge.warn', t('inf.tc_pending'))),
         h('td', { style: { textAlign: 'right' } }, w.war ? h('button.btn.ghost.sm', { onclick: () => run('tomcat.undeploy', `${t('inf.tc_undeploy')}: ${path(w.name)}`, { fixed: { app: w.name } }) }, t('inf.tc_undeploy')) : null)))))
         : h('span.muted.small', '—'),
-      httpBox('http://127.0.0.1:8080/'), sourceLine(d._source)), { iconName: 'server', actions: d.installed ? [
+      httpBox({ get: (u, p) => api.get(u, p) }, 'http://127.0.0.1:8080/'), sourceLine(d._source)), { iconName: 'server', actions: d.installed ? [
         h('button.btn.sm.primary', { onclick: () => run('tomcat.deploy', t('inf.tc_deploy'), { fields: [{ name: 'war', label: t('inf.tc_war'), required: true, full: true, help: t('inf.tc_war_help') },
           { name: 'app', label: t('inf.tc_app'), required: true, help: t('inf.tc_app_help') }] }) }, icon('plus', 'sm'), t('inf.tc_deploy'))] : null }));
     sshBox.scrollIntoView({ behavior: 'smooth', block: 'start' });

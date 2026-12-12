@@ -4,6 +4,9 @@ import { h, clear, icon, card, loading, sourceLine, dataTable } from '../ui.js';
 import { prov } from './prov.js';
 
 addStrings({
+  'inf.nfs_path': ['Directory', '디렉터리'],
+  'inf.nfs_manual': ['edit by hand', '직접 편집한 항목'],
+  'inf.nfs_remove': ['Remove', '삭제'],
   'svc.unknown': ['unknown', '알 수 없음'], 'svc.url': ['URL', 'URL'],
   'inf.http': ['Request', '요청'], 'inf.http_fail': ['No HTTP answer', 'HTTP 응답 없음'],
 });

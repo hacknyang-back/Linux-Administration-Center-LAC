@@ -443,3 +443,48 @@ def test_samba_permission_required_hides_every_runtime_list(client, monkeypatch)
     d = client.get("/api/infra/samba").json()
     assert d["error"]["status"] == "permission_required"
     assert (d["users"], d["connections"], d["sessions"], d["locks"]) == (None, None, None, None)
+
+
+OPENSSL = "notAfter=Jan 25 08:00:00 2027 GMT\nsubject=CN = lab.test\n"
+NGINX_T = ("# configuration file /etc/nginx/nginx.conf:\nhttp {\n  include /etc/nginx/sites-enabled/*;\n}\n"
+           "# configuration file /etc/nginx/sites-enabled/lab:\nserver {\n  listen 443 ssl;\n  server_name lab.test;\n"
+           "  ssl_certificate /etc/ssl/lab.crt;\n  access_log /var/log/nginx/lab.access.log;\n  location / { proxy_pass http://127.0.0.1:8080; }\n}\n"
+           "server {\n  listen 80;\n  include snippets/more.conf;\n}\n")
+
+
+def test_nginx_sites_tls_logs_and_partial_blocks(client, monkeypatch):
+    now = 1800000000                                        # 2027-01-15 08:00 UTC
+    _server(monkeypatch, cmds={"openssl": (0, OPENSSL), "date": (0, f"{now}\n")}, which=("nginx",))
+    _read_answers(monkeypatch, {"web.nginx_dump": [(0, NGINX_T)]})
+    a, b = client.get("/api/infra/nginx").json()["servers"]
+    assert a["tls"] == {"cert": "/etc/ssl/lab.crt", "not_after": "Jan 25 08:00:00 2027 GMT", "days_left": 10, "subject": "CN = lab.test"}
+    assert a["logs"] == {"access": "/var/log/nginx/lab.access.log", "error": "/var/log/nginx/error.log", "default": ["error"]}
+    assert a["includes"] == [] and a["proxy_pass"] == ["http://127.0.0.1:8080"]
+    assert b["tls"] is None and b["includes"] == ["snippets/more.conf"]          # part of this block is in another file
+
+
+def test_unreadable_certificate_is_an_error_not_no_tls(client, monkeypatch):
+    _server(monkeypatch, cmds={"openssl": (1, ""), "date": (0, "1800000000\n")}, which=("nginx",))
+    _read_answers(monkeypatch, {"web.nginx_dump": [(0, NGINX_T)]})
+    tls = client.get("/api/infra/nginx").json()["servers"][0]["tls"]
+    assert tls["cert"] == "/etc/ssl/lab.crt" and tls["error"] and "days_left" not in tls
+
+
+@pytest.mark.parametrize("name,which,action", [("nginx", "nginx", "web.nginx_dump"), ("apache", "apache2ctl", "apache.vhosts")])
+def test_web_sites_unknown_when_the_dump_fails(client, monkeypatch, name, which, action):
+    _server(monkeypatch, which=(which,))
+    _read_answers(monkeypatch, {action: [(1, "")]})
+    d = client.get(f"/api/infra/{name}").json()
+    assert d["servers" if name == "nginx" else "vhosts"] is None and d["check"]["ok"] is False
+
+
+def test_apache_vhost_reads_its_own_block(client, monkeypatch):
+    conf = ("<VirtualHost *:80>\n  ServerName a.test\n  DocumentRoot /srv/a\n  CustomLog ${APACHE_LOG_DIR}/a.log combined\n</VirtualHost>\n"
+            "<VirtualHost *:443>\n  ServerName b.test\n  SSLEngine on\n  SSLCertificateFile /etc/ssl/b.crt\n  ProxyPass / http://127.0.0.1:9000/\n</VirtualHost>\n")
+    dump = ("*:80                   a.test (/etc/apache2/sites-enabled/two.conf:1)\n"
+            "*:443                  b.test (/etc/apache2/sites-enabled/two.conf:6)\n")
+    _server(monkeypatch, files={"/etc/apache2/sites-enabled/two.conf": conf}, cmds={"openssl": (0, OPENSSL), "date": (0, "1800000000\n")}, which=("apache2ctl",))
+    _read_answers(monkeypatch, {"apache.vhosts": [(0, dump)]})
+    a, b = client.get("/api/infra/apache").json()["vhosts"]
+    assert a["root"] == "/srv/a" and a["proxy"] == [] and a["tls"] is None and a["logs"]["access"] == "/var/log/apache2/a.log"
+    assert b["root"] is None and b["proxy"] == ["http://127.0.0.1:9000/"] and b["tls"]["days_left"] == 10

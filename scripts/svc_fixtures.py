@@ -221,10 +221,48 @@ def samba_checks(open_page, settle, check, out, text):
     pg.close()
 
 
+def web(kind, state="running", ok=True):
+    tls = {"cert": "/etc/ssl/certs/lab.crt", "not_after": "Jan 25 08:00:00 2027 GMT", "days_left": 10, "subject": "CN = lab.test"}
+    logs = {"access": f"/var/log/{kind}/lab.access.log", "error": f"/var/log/{kind}/error.log", "default": ["error"]}
+    key, name = ("servers", "lab") if kind == "nginx" else ("vhosts", "lab.conf")
+    file = f"/etc/{kind}/sites-enabled/{name}"
+    base = {"file": file, "tls": tls, "logs": logs, "includes": []}
+    if kind == "nginx":
+        sites = [{**base, "listen": ["443 ssl"], "server_name": ["lab.test"], "root": None, "proxy_pass": ["http://127.0.0.1:8080", "http://backend_pool"]},
+                 {**base, "listen": ["80"], "server_name": ["plain.test"], "root": "/srv/www", "proxy_pass": [], "tls": None, "includes": ["snippets/more.conf"]}]
+    else:
+        sites = [{**base, "addr": "*:443", "name": "lab.test", "aliases": ["www.lab.test"], "line": 1, "root": None, "proxy": ["http://127.0.0.1:8080/"], "lac": False},
+                 {**base, "addr": "*:80", "name": "plain.test", "aliases": [], "line": 9, "root": "/srv/www", "proxy": [], "lac": False, "tls": None, "includes": ["conf.d/x.conf"]}]
+    body = {"installed": True, "available": [name], "enabled": [name], key: sites if ok else None,
+            "check": {"ok": ok, "output": "" if ok else "nginx: [emerg] unexpected end of file"}, "_source": SRC}
+    return [_svc(kind, state, "nginx" if kind == "nginx" else "apache2", "nginx" if kind == "nginx" else "apache2", "80/tcp"),
+            (re.compile(rf"/api/infra/{kind}$"), body),
+            (re.compile(r"/api/infra/http"), {"ok": True, "code": 502, "seconds": 0.01, "connected": "127.0.0.1:8080", "server": "lab", "error": "", "_source": SRC})]
+
+
+def web_checks(open_page, settle, check, out, text):
+    for kind in ("nginx", "apache"):
+        pg = open_page(f"#/svc/{kind}/probe", web(kind))
+        before = text(pg)
+        check(f"fixture {kind}: a proxy target is not shown as working before a request", "확인 안 함" in before and "HTTP 502" not in before, before[:400])
+        pg.locator(".main button", has_text="서버에서 요청").first.click()
+        settle(pg)
+        check(f"fixture {kind}: the request result is shown apart from the configuration", "HTTP 502" in text(pg) and "실제 요청" in text(pg), text(pg)[:400])
+        pg.screenshot(path=out / f"fixture-{kind}-probe.png", full_page=True)
+        pg.close()
+        pg = open_page(f"#/svc/{kind}/sites", web(kind))
+        check(f"fixture {kind}: certificate days and partial block are shown", "10일 남음" in text(pg) and "일부" in text(pg), text(pg)[:400])
+        pg.close()
+        pg = open_page(f"#/svc/{kind}/sites", web(kind, ok=False))
+        check(f"fixture {kind}: a failed config test is not an empty site list", "알 수 없음" in text(pg) and "사이트가 없습니다" not in text(pg), text(pg)[:400])
+        pg.close()
+
+
 # (label, path, routes) of every console page the layout sweep visits
 def extra_pages():
     return [("nfs-exports", "#/svc/nfs/exports", nfs()), ("nfs-conns", "#/svc/nfs/conns", nfs()),
-            ("samba-shares", "#/svc/samba/shares", samba()), ("samba-sessions", "#/svc/samba/sessions", samba())]
+            ("samba-shares", "#/svc/samba/shares", samba()), ("samba-sessions", "#/svc/samba/sessions", samba()),
+            ("nginx-sites", "#/svc/nginx/sites", web("nginx")), ("apache-probe", "#/svc/apache/probe", web("apache"))]
 
 
 def nfs_checks(open_page, settle, check, out, text):
@@ -240,4 +278,4 @@ def nfs_checks(open_page, settle, check, out, text):
     pg.close()
 
 
-CHECKS = [nfs_checks, samba_checks]
+CHECKS = [nfs_checks, samba_checks, web_checks]

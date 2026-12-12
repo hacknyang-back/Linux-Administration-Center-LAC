@@ -6,6 +6,7 @@ import { listCard, mono, badge, row, warn, deny, wrap } from './common.js';
 import { prov } from './prov.js';
 
 addStrings({
+  'nfs.mountpoint': ['Mount point', '마운트 지점'],
   'nfs.compare': ['Configuration ↔ exported now', '설정 ↔ 지금 공유 중'], 'nfs.state': ['State', '상태'], 'nfs.client': ['Client', '클라이언트'],
   'nfs.both': ['configured and exported', '설정됨 · 공유 중'], 'nfs.config_only': ['configured, not exported', '설정만 있음 (공유 안 됨)'],
   'nfs.active_only': ['exported, not in the files', '파일에 없이 공유 중'], 'nfs.unknown': ['cannot compare', '비교할 수 없음'],
@@ -31,7 +32,6 @@ addStrings({
 });
 
 addStrings({
-  'inf.nfs_path': ['Directory', '디렉터리'],
 });
 
 export const meta = { id: 'nfs', title: ['NFS', 'NFS'], audit: 'nfs.', client: true,
@@ -54,7 +54,7 @@ const addExport = ws => ws.action({ action: 'nfs.export_add', title: t('inf.nfs_
 
 const mountShare = ws => ws.action({ action: 'nfs.mount', title: t('inf.nfs_mount'), iconName: 'link',
   values: { server: '', export: '/srv/lac-test-nfs', mountpoint: '/mnt/lac-test-nfs', version: '4', readonly: false },
-  fields: [{ name: 'server', label: t('inf.nfs_srv'), required: true }, { name: 'export', label: t('inf.nfs_path'), required: true }, { name: 'mountpoint', label: t('sto.mountpoint'), required: true },
+  fields: [{ name: 'server', label: t('inf.nfs_srv'), required: true }, { name: 'export', label: t('inf.nfs_path'), required: true }, { name: 'mountpoint', label: t('nfs.mountpoint'), required: true },
     { name: 'version', label: 'NFS', type: 'select', options: ['4', '3'].map(x => ({ value: x, label: 'v' + x })) }, { name: 'readonly', label: 'ro', type: 'checkbox' }] });
 
 export const tabs = [
@@ -86,7 +86,7 @@ export const tabs = [
   { id: 'conns', label: ['Connections and mounts', '연결과 마운트'], icon: 'network', render(el, data, ws) {
     el.append(card(t('nfs.sessions'), data.peers.length ? h('div', data.peers.map(p => h('div.mono.small', p))) : h('div.muted.small', t('nfs.no_sessions')), { actions: [prov('runtime')] }),
       listCard(t('inf.nfs_mounts'), [
-        { key: 'target', label: t('sto.mountpoint'), render: r => h('b.mono', { style: wrap }, r.target) },
+        { key: 'target', label: t('nfs.mountpoint'), render: r => h('b.mono', { style: wrap }, r.target) },
         { key: 'source', label: t('inf.nfs_srv'), render: r => mono(r.source) },
         { key: 'fstype', label: 'NFS', render: r => h('span.badge', r.fstype) },
         { key: 'ops', label: '', render: r => h('button.btn.sm', { onclick: () => ws.action({ action: 'storage.umount', title: `umount ${r.target}`, iconName: 'eject', fixed: { mountpoint: r.target } }) }, 'umount') }],

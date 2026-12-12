@@ -7,6 +7,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import re
+from datetime import datetime, timezone
 
 from fastapi import Depends, HTTPException, Request
 
@@ -409,47 +410,104 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                 "lines": EVENT_LINES, "truncated": len(j["entries"]) >= EVENT_LINES,     # journalctl -n keeps the newest
                 "oldest_ts": j["entries"][-1]["ts"] if j["entries"] else None}
 
+    def _tls(ex, cert: str | None, base: str, now: int | None) -> dict | None:
+        """The public certificate a site points to (openssl x509, no private key): end date and subject, or why not."""
+        if not cert:
+            return None
+        cert = cert.strip().strip('"\'')
+        if "$" in cert:
+            return {"cert": cert, "error": "the path uses a variable"}
+        if not cert.startswith("/"):
+            cert = f"{base}/{cert}"
+        r = ex.run(["openssl", "x509", "-noout", "-enddate", "-subject", "-in", cert])
+        end = re.search(r"^notAfter=(.+)$", r.stdout, re.M)
+        if r.returncode or not end:
+            return {"cert": cert, "error": (r.stderr or f"openssl: exit {r.returncode}").strip()[-200:]}
+        subject = re.search(r"^subject=(.*)$", r.stdout, re.M)
+        try:
+            t_ = datetime.strptime(end.group(1).strip(), "%b %d %H:%M:%S %Y GMT").replace(tzinfo=timezone.utc).timestamp()
+        except ValueError:
+            t_ = None
+        return {"cert": cert, "not_after": end.group(1).strip(), "subject": subject.group(1).strip() if subject else None,
+                "days_left": None if t_ is None or now is None else int((t_ - now) // 86400)}
+
+    def _now(ex) -> int | None:
+        out = ex.run(["date", "+%s"]).stdout.strip()
+        return int(out) if out.isdigit() else None
+
+    def _site_logs(access: str | None, error: str | None, base: str) -> dict:
+        """Log files of one site as configured; the distribution default when the site does not say (marked so)."""
+        fix = lambda v: v.strip().strip('"').replace("${APACHE_LOG_DIR}", base)
+        return {"access": fix(access) if access else f"{base}/access.log", "error": fix(error) if error else f"{base}/error.log",
+                "default": [k for k, v in (("access", access), ("error", error)) if not v]}
+
     @app.get("/api/infra/nginx")
     def infra_nginx(request: Request, sess=Depends(require)):
-        """Nginx: server blocks from nginx -T (root; every loaded file), sites-available / sites-enabled, LAC sites."""
+        """Nginx: server blocks from nginx -T (root; every loaded file), sites-available / sites-enabled, LAC sites,
+        per block the certificate, the log files and the files it includes (their content is not in the block)."""
         from ..core.actions import web as WB
         ex, lang = ex_for(request), lang_of(request)
         with trace() as calls:
             avail = sorted(_listdir(ex, WB.AVAIL))
             enabled = sorted(_listdir(ex, WB.ENABLED))
-        out = {"installed": ex.which("nginx") is not None, "available": avail, "enabled": enabled, "servers": [], "check": None}
+        out = {"installed": ex.which("nginx") is not None, "available": avail, "enabled": enabled, "servers": None, "check": None}
         if out["installed"]:
             r = runner_for(request).read("web.nginx_dump", {}, lang)
             calls += [st_.display for st_ in r.steps]
             if r.steps:
                 dump = r.steps[0]
-                out["servers"] = WB.parse_servers(dump.stdout)
                 out["check"] = {"ok": dump.returncode == 0, "output": dump.stderr.strip()[-600:]}
-            if r.status not in ("success",) and not r.steps:
+                servers = WB.parse_servers(dump.stdout)
+                if dump.returncode == 0 or servers:
+                    bodies = [b_ for text in WB.split_files(dump.stdout).values() for b_ in WB._blocks(text, "server")]
+                    with trace() as more:
+                        now = _now(ex)
+                        for sv, body in zip(servers, bodies):
+                            find = lambda k: [m.strip() for m in re.findall(rf"(?:^|;|\{{|\}}|\s){k}\s+([^;{{}}]+);", body)]
+                            sv["includes"] = find("include")
+                            sv["tls"] = _tls(ex, (find("ssl_certificate") or [None])[0], "/etc/nginx", now)
+                            sv["logs"] = _site_logs(*[(find(k) or [""])[0].split(" ")[0] or None for k in ("access_log", "error_log")], "/var/log/nginx")
+                    calls += more
+                    out["servers"] = servers
+            elif r.status != "success":
                 out["error"] = {"status": r.status, "message": r.message}
         out["_source"] = calls
         return out
 
     @app.get("/api/infra/apache")
     def infra_apache(request: Request, sess=Depends(require)):
-        """Apache: virtual hosts Apache really loaded (apache2ctl -S, root), per file DocumentRoot / ProxyPass / Listen, LAC sites."""
+        """Apache: virtual hosts Apache really loaded (apache2ctl -S, root); per <VirtualHost> block its DocumentRoot,
+        ProxyPass, certificate and log files; LAC sites."""
         from ..core.actions import apache as AP
         ex, lang = ex_for(request), lang_of(request)
         with trace() as calls:
             avail = sorted(_listdir(ex, AP.AVAIL))
             enabled = sorted(_listdir(ex, AP.ENABLED))
-        out = {"installed": ex.which("apache2ctl") is not None, "available": avail, "enabled": enabled, "vhosts": [], "check": None}
+        out = {"installed": ex.which("apache2ctl") is not None, "available": avail, "enabled": enabled, "vhosts": None, "check": None}
         if out["installed"]:
             r = runner_for(request).read("apache.vhosts", {}, lang)
             calls += [st_.display for st_ in r.steps]
             if r.steps:
                 st_ = r.steps[0]
                 out["check"] = {"ok": st_.returncode == 0, "output": st_.stderr.strip()[-600:]}
-                with trace() as more:
-                    for v in AP.parse_vhosts(st_.stdout):
-                        text = _read(ex, v["file"]) or ""
-                        out["vhosts"].append({**v, **AP.site_info(text), "lac": AP.is_lac(text)})
-                calls += more
+                vhosts = AP.parse_vhosts(st_.stdout)
+                if st_.returncode == 0 or vhosts:
+                    out["vhosts"] = []
+                    with trace() as more:
+                        now = _now(ex)
+                        for v in vhosts:
+                            text = _read(ex, v["file"])
+                            rest = "\n".join(text.splitlines()[v["line"] - 1:])
+                            block = re.split(r"(?im)^\s*</VirtualHost>", rest)[0]     # this host only, not its neighbours
+                            bare = re.sub(r"(?m)^\s*#.*$", "", block)
+                            find = lambda k: (re.findall(rf"(?im)^\s*{k}\s+(\S+)", bare) or [None])[0]
+                            on = (find("SSLEngine") or "").lower() == "on"
+                            out["vhosts"].append({
+                                **v, **AP.site_info(block), "lac": AP.is_lac(text),
+                                "includes": re.findall(r"(?im)^\s*Include(?:Optional)?\s+(\S+)", bare),
+                                "tls": _tls(ex, find("SSLCertificateFile"), "/etc/apache2", now) if on else None,
+                                "logs": _site_logs(find("CustomLog"), find("ErrorLog"), "/var/log/apache2")})
+                    calls += more
             elif r.status != "success":
                 out["error"] = {"status": r.status, "message": r.message}
         out["_source"] = calls

@@ -1,4 +1,5 @@
 """The service consoles replace inline panels of the Infrastructure and sysconf pages; no operation may get lost on the way."""
+import re
 from pathlib import Path
 
 JS = Path(__file__).resolve().parent.parent / "lac/static/js"
@@ -16,3 +17,26 @@ def test_consoles_keep_actions():
     src = "".join(p.read_text() for d in ("svc", "pages") for p in sorted((JS / d).glob("*.js")))
     missing = [a for a in ACTIONS if f"'{a}'" not in src]
     assert not missing, missing
+
+
+STATIC_IMPORT = re.compile(r"^import[^\n]*?from\s+'(\.[^']+)'|^import\s+'(\.[^']+)'", re.M)
+
+
+def _closure(path: Path, seen: set) -> set:
+    if path not in seen:
+        seen.add(path)
+        for a, b in STATIC_IMPORT.findall(path.read_text()):
+            _closure((path.parent / (a or b)).resolve(), seen)
+    return seen
+
+
+def test_console_strings_are_loaded_with_the_console():
+    """A console module is imported on demand: a key it uses must come from itself, what it imports, or the app shell."""
+    shell = _closure(JS / "app.js", set())
+    bad = []
+    for mod in sorted((JS / "svc").glob("*.js")):
+        files = _closure(mod.resolve(), set()) | shell | _closure((JS / "pages/svc.js").resolve(), set())   # svc.js loads them
+        defined = set(re.findall(r"'([a-z0-9_]+(?:\.[a-z0-9_]+)+)':\s*\[", "".join(p.read_text() for p in files)))
+        used = set(re.findall(r"\bt\('([a-z0-9_]+(?:\.[a-z0-9_]+)+)'", mod.read_text()))
+        bad += [f"{mod.name}: {k}" for k in sorted(used - defined)]
+    assert not bad, bad

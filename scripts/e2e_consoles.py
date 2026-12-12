@@ -167,6 +167,9 @@ def run(out: Path, tmp: Path, sshd_port: int):
         check("switching the server drops the old server's screen", "lac-test-up" not in pg.inner_text(".tgt-chip"))
         pg.close()
 
+        keys = set()
+        for f in (Path(__file__).resolve().parent.parent / "lac/static/js").rglob("*.js"):
+            keys |= set(re.findall(r"'((?:inf|svc|prov|nav|sto|dns|dhcp|nfs|smb|web|tc|sshc|tm|db|sc|srv)\.[a-z0-9_.]+)':\s*\[", f.read_text()))
         # ------------------------------------------------------------- layouts, languages, themes (fixtures)
         pages = [("dns-zones", "#/svc/dns/zones", X.dns()), ("dns-records", "#/svc/dns/records?zone=lab.test", X.dns()),
                  ("dhcp-pools", "#/svc/dhcp/pools", X.dhcp()), ("dhcp-leases", "#/svc/dhcp/leases", X.dhcp())] + X.extra_pages()
@@ -174,6 +177,8 @@ def run(out: Path, tmp: Path, sshd_port: int):
             for label, path, routes in pages:
                 pg = open_page(path, routes, lang=lang, theme=theme, size=(w, h))
                 m = pg.evaluate(F.OVERFLOW)
+                raw = [k for k in keys if re.search(rf"(?<![\w.]){re.escape(k)}(?![\w.])", pg.inner_text(".main"))]
+                check(f"fixture {label} {name}: no untranslated keys", not raw, raw[:5])
                 check(f"fixture {label} {name}: no overflow, no tiny text",
                       m["doc"] <= 0 and m["main"] <= 0 and m["table"] <= 0 and not m["over"] and not m["small"], m)
                 pg.screenshot(path=out / f"fixture-{label}-{name}.png", full_page=True)
