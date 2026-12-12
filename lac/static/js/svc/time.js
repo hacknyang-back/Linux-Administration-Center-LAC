@@ -6,6 +6,7 @@ import { listCard, mono, badge, row, warn } from './common.js';
 import { prov } from './prov.js';
 
 addStrings({
+  'tm.sync_now': ['Synchronise now', '지금 동기화'],
   'tm.daemon': ['Time daemon running', '실행 중인 시간 데몬'], 'tm.none': ['no time daemon is running', '실행 중인 시간 데몬 없음'], 'tm.synced': ['Clock synchronized (timedatectl)', '시계 동기화됨 (timedatectl)'],
   'tm.yes': ['yes', '예'], 'tm.no': ['no', '아니요'], 'tm.unknown_show': ['timedatectl did not answer.', 'timedatectl 이 응답하지 않았습니다.'],
   'tm.sources': ['Sources (chronyc sources)', '소스 (chronyc sources)'], 'tm.no_sources': ['chrony lists no source.', 'chrony 에 소스가 없습니다.'],
@@ -47,6 +48,8 @@ export const tabs = [
     { actions: [prov('runtime')] }));
     if (!known) el.append(warn(t('tm.unknown_show')));
     el.append(row(
+      // only a running client can be asked to sync; which one decides the commands (chronyc / restart timesyncd)
+      data.daemon && ws.running() ? h('button.btn.sm.primary', { onclick: () => act(ws, 'time.sync_now', t('tm.sync_now')) }, icon('refresh', 'sm'), t('tm.sync_now')) : null,
       data.show.CanNTP === 'yes' ? h('button.btn.sm', { onclick: () => act(ws, 'time.set_ntp', `timedatectl set-ntp ${data.show.NTP === 'yes' ? 'false' : 'true'}`, { fixed: { enabled: data.show.NTP !== 'yes' } }) }, `set-ntp ${data.show.NTP === 'yes' ? 'false' : 'true'}`) : null,
       data.chrony_installed ? null : h('button.btn.sm', { onclick: () => act(ws, 'package.install', 'chrony', { fixed: { packages: ['chrony'] } }) }, icon('package', 'sm'), t('inf.time_install_chrony'))),
     h('p.small.muted', t('inf.time_desc')));

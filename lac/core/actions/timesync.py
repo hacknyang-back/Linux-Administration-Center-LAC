@@ -13,7 +13,7 @@ import re
 
 from .. import managed
 from .. import validators as V
-from ..registry import Action, Check, Param, Step, T, register
+from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import same_argv
 
 SOURCES = "/etc/chrony/sources.d/lac.sources"
@@ -172,4 +172,43 @@ register(Action(
     plan=_ntp_plan, remote=same_argv(_ntp_plan),
     verify=lambda a, ctx: [Check(T(f"timedatectl show: NTP={'yes' if a['enabled'] else 'no'}", f"timedatectl show: NTP={'yes' if a['enabled'] else 'no'}"),
                                  ["timedatectl", "show", "-p", "NTP", "--value"], lambda r: r.stdout.strip() == ("yes" if a["enabled"] else "no"), retries=3)],
+))
+
+
+def _client(ctx) -> str:
+    """The NTP client that runs now: chrony or systemd-timesyncd (never start one just to sync)."""
+    for unit in ("chrony", "systemd-timesyncd"):
+        if ctx.executor.run(["systemctl", "is-active", "--quiet", unit]).returncode == 0:
+            return unit
+    raise V.ValidationError("service", "no NTP client is running (chrony or systemd-timesyncd): start one first (Time sync → "
+                                       "automatic sync on, or systemctl start chrony)")
+
+
+def _sync_plan(a, ctx):
+    if _client(ctx) == "chrony":
+        # burst: 4 quick samples from every source; waitsync: up to 6 × 2 s until chronyd reports synchronised;
+        # makestep: correct the remaining offset at once instead of slewing slowly
+        return [Step(["chronyc", "burst", "4/4"]), Step(["chronyc", "waitsync", "6", "0", "0", "2"]), Step(["chronyc", "makestep"])]
+    return [Step(["systemctl", "restart", "systemd-timesyncd"])]   # a restarted timesyncd asks its server right away
+
+
+def _sync_guards(a, ctx):
+    if _client(ctx) == "chrony":
+        return [Guard("warn", T("chronyc makestep may make the clock jump (forwards or backwards) by the current offset; "
+                                "programs that measure time (logs, TLS, cron) see that jump.",
+                                "chronyc makestep 은 현재 오차만큼 시계를 한 번에 jump(앞 또는 뒤로) 시킬 수 있습니다; 시간을 재는 "
+                                "프로그램(로그, TLS, cron)은 그 변화를 봅니다."))]
+    return []
+
+
+register(Action(
+    id="time.sync_now", area="services", title=T("Synchronise the clock now", "지금 시간 동기화"), risk="low",
+    privileged=True, helper=True, commands=["chronyc", "systemctl", "timedatectl"],
+    summary=T("chrony: chronyc burst + waitsync + makestep. systemd-timesyncd: restart it, which starts a new NTP exchange. "
+              "Afterwards timedatectl must report NTPSynchronized=yes.",
+              "chrony: chronyc burst + waitsync + makestep. systemd-timesyncd: 재시작하면 새 NTP 교환을 시작합니다. "
+              "이후 timedatectl 이 NTPSynchronized=yes 를 보고해야 합니다."),
+    params=[], guards=_sync_guards, plan=_sync_plan, remote=same_argv(_sync_plan),
+    verify=lambda a, ctx: [Check(T("timedatectl show: NTPSynchronized=yes", "timedatectl show: NTPSynchronized=yes"),
+                                 ["timedatectl", "show", "-p", "NTPSynchronized", "--value"], lambda r: r.stdout.strip() == "yes", retries=5)],
 ))

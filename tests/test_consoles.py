@@ -9,7 +9,7 @@ ACTIONS = """apache.site_remove apache.site_set db.mariadb_db_create db.mariadb_
 db.mariadb_user_drop db.mariadb_user_set dhcp.host_remove dhcp.host_set dhcp.subnet_remove dhcp.subnet_set dns.record_add
 dns.record_remove dns.zone_add dns.zone_remove infra.check nfs.export_add nfs.export_remove nfs.mount package.install
 samba.share_add samba.share_remove samba.user_add samba.user_remove ssh.setting_reset ssh.setting_set ssh.sftp_jail_remove
-ssh.sftp_jail_set storage.umount sysctl.set sysctl.unpersist time.allow_add time.allow_remove time.set_ntp time.source_add
+ssh.sftp_jail_set storage.umount sysctl.set sysctl.unpersist time.allow_add time.allow_remove time.set_ntp time.source_add time.sync_now
 time.source_remove timezone.set tomcat.deploy tomcat.undeploy web.site_remove web.site_set""".split()
 
 

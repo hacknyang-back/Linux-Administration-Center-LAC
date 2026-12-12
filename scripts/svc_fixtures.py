@@ -798,4 +798,18 @@ def dns_flag_checks(open_page, settle, check, out, text):
     pg.close()
 
 
-CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks, editor_apply_checks, entry_checks, dns_flag_checks]
+def time_sync_checks(open_page, settle, check, out, text):
+    """§14 'run sync now': the button previews the real command for the running client (preview only, never run) (B7)."""
+    pg = open_page("#/svc/time/overview", timesync(daemon="systemd-timesyncd"))
+    btn = pg.locator(".main button", has_text="지금 동기화")
+    check("time: 'synchronise now' is offered for a running client", btn.count() == 1)
+    if btn.count():
+        btn.click()
+        pg.wait_for_timeout(1500)
+        pv = pg.locator(".modal .cli-panel").inner_text()
+        check("time: the preview shows the command for this machine's client (timesyncd: restart)", "systemctl restart systemd-timesyncd" in pv, pv[:300])
+        pg.keyboard.press("Escape")
+    pg.close()
+
+
+CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks, editor_apply_checks, entry_checks, dns_flag_checks, time_sync_checks]
