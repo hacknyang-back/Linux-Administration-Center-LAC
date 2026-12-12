@@ -298,13 +298,68 @@ def app_checks(open_page, settle, check, out, text):
     pg.close()
 
 
+def ssh(known=True):
+    body = {"files": ["/etc/ssh/sshd_config", "/etc/ssh/sshd_config.d/50-lab.conf"], "match": [{"criteria": "Group sftpusers", "settings": {"ChrootDirectory": "/srv/sftp/%u"}}],
+            "lac": {}, "file_values": {"passwordauthentication": "yes", "port": "22"}, "file_error": None,
+            "effective": {"port": ["22"], "listenaddress": ["0.0.0.0:22", "[::]:22"], "passwordauthentication": "no", "x11forwarding": "yes",
+                          "subsystem": "sftp internal-sftp"} if known else {},
+            "chroot": {}, "sftp": known, "lac_settings": {}, "setting_choices": {"PasswordAuthentication": ["yes", "no"]}, "_source": SRC}
+    if not known:
+        body["error"] = {"status": "permission_required", "message": "sshd -T needs root"}
+    return [_svc("ssh", "running", "openssh-server", "ssh", "22/tcp"), (re.compile(r"/api/infra/ssh(\?.*)?$"), body),
+            (re.compile(r"/api/infra/ssh/sessions"), {"logins": [{"user": "guru", "tty": "pts/0", "since": "2026-12-12 10:00", "from": "192.0.2.5"}],
+                                                      "tcp": [{"local": "192.0.2.1:22", "peer": "192.0.2.5:51000"}] if known else None, "ports": ["22"], "_source": SRC}),
+            (re.compile(r"/api/logs/logins"), {"last": {"rows": [], "since": None}, "failed": {"rows": [], "since": None},
+                                               "failed_status": {"status": "permission_required", "message": "lastb needs root"}, "_source": SRC})]
+
+
+def timesync(daemon="chrony", answers=True):
+    body = {"show": {"NTPSynchronized": "yes", "NTP": "yes", "Timezone": "Asia/Seoul", "CanNTP": "yes"}, "daemon": daemon, "units": {}, "chrony_installed": daemon == "chrony",
+            "port123": False, "_source": SRC}
+    if daemon == "chrony":
+        body.update(sources=[{"mode": "^", "state": "*", "state_text": "synced", "name": "ntp.lab.test", "stratum": 2, "poll": 6, "reach": 255, "last_rx": "10", "offset": 0.000123, "error": 0.001}] if answers else None,
+                    tracking={"ref_name": "ntp.lab.test", "stratum": 3, "system_offset": 0.000045} if answers else None, allow=["192.0.2.0/24"], lac_sources=[], lac_allow=[])
+    else:
+        body["timesync"] = {"Server": "192.0.2.123 (ntp.lab.test)", "Offset": "+1.234ms", "Delay": "12.3ms", "Poll interval": "34min 8s", "Stratum": "2"}
+    clock = {"timezone": "Asia/Seoul", "now": "Fri 2026-12-12 10:00:00 KST", "utc": "Fri 2026-12-12 01:00:00 UTC", "local_rtc": "no", "ntp": "yes", "synced": "yes",
+             "zones": ["Asia/Seoul", "UTC"], "_source": SRC}
+    return [_svc("time", "running", "chrony" if daemon == "chrony" else "systemd-timesyncd", daemon, "123/udp"),
+            (re.compile(r"/api/infra/time$"), body), (re.compile(r"/api/sysconf/time$"), clock)]
+
+
+def access_checks(open_page, settle, check, out, text):
+    pg = open_page("#/svc/ssh/settings", ssh())
+    check("fixture ssh: a value that differs from the file is marked", "다름" in text(pg) and "passwordauthentication" in text(pg), text(pg)[:400])
+    pg.screenshot(path=out / "fixture-ssh-settings.png", full_page=True)
+    pg.close()
+    pg = open_page("#/svc/ssh/settings", ssh(known=False))
+    check("fixture ssh: unreadable effective settings are unknown", "권한이 필요" in text(pg) and "알 수 없음" in text(pg), text(pg)[:400])
+    pg.close()
+    pg = open_page("#/svc/ssh/logins", ssh(known=False))
+    check("fixture ssh: unknown connections are not 'none'", "연결이 없습니다" not in text(pg) and "알 수 없음" in text(pg) and "권한이 필요" in text(pg), text(pg)[:500])
+    pg.close()
+    pg = open_page("#/svc/time/sources", timesync("chrony"))
+    check("fixture time: chrony offsets in seconds", "오프셋 (초)" in text(pg) and "0.000123" in text(pg), text(pg)[:400])
+    pg.close()
+    pg = open_page("#/svc/time/sources", timesync("systemd-timesyncd"))
+    check("fixture time: timesyncd values kept with their units", "+1.234ms" in text(pg) and "34min 8s" in text(pg), text(pg)[:400])
+    pg.close()
+    pg = open_page("#/svc/time/sources", timesync("chrony", answers=False))
+    check("fixture time: unanswered chronyc is not 'no source'", "알 수 없" in text(pg) and "소스가 없습니다" not in text(pg), text(pg)[:400])
+    pg.close()
+    pg = open_page("#/svc/time/clock", timesync())
+    check("fixture time: time zone of the server is here", "Asia/Seoul" in text(pg) and pg.locator(".main button", has_text="시간대 변경").count() == 1)
+    pg.close()
+
+
 # (label, path, routes) of every console page the layout sweep visits
 def extra_pages():
     return [("nfs-exports", "#/svc/nfs/exports", nfs()), ("nfs-conns", "#/svc/nfs/conns", nfs()),
             ("samba-shares", "#/svc/samba/shares", samba()), ("samba-sessions", "#/svc/samba/sessions", samba()),
             ("nginx-sites", "#/svc/nginx/sites", web("nginx")), ("apache-probe", "#/svc/apache/probe", web("apache")),
             ("tomcat-apps", "#/svc/tomcat/apps", tomcat()), ("mariadb-accounts", "#/svc/mariadb/accounts", mariadb()),
-            ("mariadb-connections", "#/svc/mariadb/connections", mariadb())]
+            ("mariadb-connections", "#/svc/mariadb/connections", mariadb()), ("ssh-settings", "#/svc/ssh/settings", ssh()),
+            ("ssh-logins", "#/svc/ssh/logins", ssh()), ("time-sources", "#/svc/time/sources", timesync()), ("time-clock", "#/svc/time/clock", timesync())]
 
 
 def nfs_checks(open_page, settle, check, out, text):
@@ -320,4 +375,4 @@ def nfs_checks(open_page, settle, check, out, text):
     pg.close()
 
 
-CHECKS = [nfs_checks, samba_checks, web_checks, app_checks]
+CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks]

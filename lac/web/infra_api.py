@@ -35,6 +35,30 @@ READ_MAX = 32_000_000     # one configuration or lease file, read whole or not a
 EVENT_LINES = 1000        # journal lines read for the DHCP message list
 
 
+def sshd_file_values(main: str, dropins: dict[str, str]) -> dict[str, str]:
+    """Global settings as written in the files, in the order sshd reads them: the first value wins, an Include of
+    sshd_config.d counts where it stands, and everything from a Match line to the end of its file is not global."""
+    out: dict[str, str] = {}
+
+    def take(text: str) -> None:
+        for ln in text.splitlines():
+            w = ln.split("#")[0].split(None, 1)
+            if not w:
+                continue
+            key = w[0].lower()
+            if key == "match":
+                return
+            if key == "include":
+                if "sshd_config.d" in (w[1] if len(w) > 1 else ""):
+                    for name in sorted(dropins):
+                        take(dropins[name])
+            elif len(w) > 1:
+                out.setdefault(key, w[1].strip())
+
+    take(main)
+    return out
+
+
 def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
     @app.get("/api/infra")
     def infra_status(request: Request, sess=Depends(require), only: str = ""):
@@ -58,9 +82,12 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         ex, lang = ex_for(request), lang_of(request)
         with trace() as calls:
             files = ["/etc/ssh/sshd_config"] + sorted(f"/etc/ssh/sshd_config.d/{n}" for n in _listdir(ex, "/etc/ssh/sshd_config.d") if n.endswith(".conf"))
-            text = "\n".join(_read(ex, f) for f in files)
+            texts = {f: _file(ex, f) for f in files}
+            text = "\n".join(v[0] or "" for v in texts.values())
         from ..core import managed as MG
-        out = {"files": files, "match": IN.parse_match(text),
+        unread = next((why for _, why in texts.values() if why and why != "missing"), None)
+        out = {"files": files, "match": IN.parse_match(text), "file_error": unread,
+               "file_values": None if unread else sshd_file_values(texts[files[0]][0] or "", {f: texts[f][0] or "" for f in files[1:]}),
                "lac": {k[len("sftp-"):]: IN.parse_match(v)[0]["settings"] for k, v in MG.blocks(_read(ex, "/etc/ssh/sshd_config")).items()
                        if k.startswith("sftp-") and IN.parse_match(v)}}
         r = runner_for(request).read("ssh.effective", {"user": user}, lang)
@@ -106,6 +133,30 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
             out.append({"path": path, "client": client, "state": state, "config": c["config"] if c else None, "active": a,
                         "differs": bool(c and a and c["config"] != a), "file": c["file"] if c else None, "lac": bool(c and c["lac"])})
         return out
+
+    @app.get("/api/infra/ssh/sessions")
+    def infra_ssh_sessions(request: Request, sess=Depends(require)):
+        """Who is logged in (who) and the TCP connections to the ports sshd really uses (sshd -T, then ss)."""
+        from ..core.actions import infra as IN
+        ex, lang = ex_for(request), lang_of(request)
+        with trace() as calls:
+            w = ex.run(["who"])
+        logins = None if w.returncode else [
+            {"user": m.group(1), "tty": m.group(2), "since": m.group(3), "from": m.group(4)}
+            for m in (re.match(r"^(\S+)\s+(\S+)\s+(\d{4}-\d\d-\d\d \d\d:\d\d)(?:\s+\((.*)\))?", ln) for ln in w.stdout.splitlines()) if m]
+        r = runner_for(request).read("ssh.effective", {"user": ""}, lang)
+        calls += [st_.display for st_ in r.steps]
+        ports = IN.parse_sshd_T(r.steps[0].stdout).get("port", []) if r.status == "success" and r.steps else []
+        ports = [p for p in ports if p.isdigit()]
+        tcp = None
+        if ports:                                   # without the port from sshd -T nothing is guessed
+            expr = "( " + " or ".join(f"sport = :{p}" for p in ports) + " )"
+            with trace() as more:
+                c = ex.run(["ss", "-Htn", "state", "established", expr])
+            calls += more
+            if c.returncode == 0:
+                tcp = [{"local": x[2], "peer": x[3]} for x in (ln.split() for ln in c.stdout.splitlines()) if len(x) >= 4]
+        return {"logins": logins, "tcp": tcp, "ports": ports, "_source": calls}
 
     @app.get("/api/infra/nfs")
     def infra_nfs(request: Request, sess=Depends(require)):
@@ -296,8 +347,9 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
             if daemon == "systemd-timesyncd":
                 out["timesync"] = TS.parse_kv(ex.run(["timedatectl", "timesync-status"]).stdout)
             if daemon == "chrony":
-                out["sources"] = TS.parse_sources(ex.run(["chronyc", "-N", "-c", "sources"]).stdout)
-                out["tracking"] = TS.parse_tracking(ex.run(["chronyc", "-c", "tracking"]).stdout)
+                src, trk = ex.run(["chronyc", "-N", "-c", "sources"]), ex.run(["chronyc", "-c", "tracking"])
+                out["sources"] = None if src.returncode else TS.parse_sources(src.stdout)       # None: chronyc did not answer
+                out["tracking"] = None if trk.returncode else TS.parse_tracking(trk.stdout)
                 files = ["/etc/chrony/chrony.conf"] + [f"/etc/chrony/conf.d/{n}" for n in sorted(_listdir(ex, "/etc/chrony/conf.d")) if n.endswith(".conf")]
                 out["allow"] = [ln.split(None, 1)[1].strip() if " " in ln.strip() else "all" for f in files for ln in _read(ex, f).splitlines() if ln.strip().startswith("allow")]
                 out["lac_sources"] = [k[4:] for k in MG.blocks(_read(ex, TS.SOURCES))]

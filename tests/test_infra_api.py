@@ -12,7 +12,7 @@ from lac.core.runner import Runner
 
 from test_remote import sshd  # noqa: F401 — fixture: a throwaway non-root sshd on 127.0.0.1
 
-ROUTES = ["/api/infra", "/api/infra/ssh", "/api/infra/nfs", "/api/infra/samba", "/api/infra/dns", "/api/infra/dns/query",
+ROUTES = ["/api/infra", "/api/infra/ssh", "/api/infra/ssh/sessions", "/api/infra/nfs", "/api/infra/samba", "/api/infra/dns", "/api/infra/dns/query",
           "/api/infra/dns/compare", "/api/infra/time", "/api/infra/dhcp", "/api/infra/dhcp/events", "/api/infra/nginx", "/api/infra/apache", "/api/infra/mariadb",
           "/api/infra/tomcat", "/api/infra/http"]
 
@@ -522,3 +522,45 @@ def test_tomcat_unreadable_webapps_is_unknown(client, monkeypatch):
         return real(self, path)
     monkeypatch.setattr(LocalExecutor, "list_dir", list_dir)
     assert client.get("/api/infra/tomcat").json()["webapps"] is None
+
+
+SSHD_MAIN = ("Include /etc/ssh/sshd_config.d/*.conf\n#Port 22\nPort 22\nPasswordAuthentication yes\nX11Forwarding yes\n"
+             "Match Group sftp\n    X11Forwarding no\n    PermitTTY no\n")
+
+
+def test_sshd_file_values_follow_sshd_order():
+    """sshd takes the first value it reads; an Include counts where it stands; Match blocks are not global."""
+    from lac.web.infra_api import sshd_file_values
+    got = sshd_file_values(SSHD_MAIN, {"/etc/ssh/sshd_config.d/10-a.conf": "passwordauthentication no\nMatch User x\n  Banner /x\n"})
+    assert got["passwordauthentication"] == "no" and got["x11forwarding"] == "yes" and got["port"] == "22"
+    assert "permittty" not in got and "banner" not in got
+
+
+def test_ssh_sessions_parse(client, monkeypatch):
+    who = "guru     pts/0        2026-12-12 10:00 (192.0.2.5)\nlac      tty7         2026-12-12 09:00\n"
+    ss = "0      0         192.0.2.1:22      192.0.2.5:51000\n"
+    seen = []
+
+    def on_ss(argv):
+        seen.append(argv)
+        return 0, ss
+    _server(monkeypatch, cmds={"who": (0, who), "ss": on_ss})
+    _read_answers(monkeypatch, {"ssh.effective": [(0, "port 22\nport 2222\n")]})
+    d = client.get("/api/infra/ssh/sessions").json()
+    assert d["logins"] == [{"user": "guru", "tty": "pts/0", "since": "2026-12-12 10:00", "from": "192.0.2.5"},
+                           {"user": "lac", "tty": "tty7", "since": "2026-12-12 09:00", "from": None}]
+    assert d["tcp"] == [{"local": "192.0.2.1:22", "peer": "192.0.2.5:51000"}] and d["ports"] == ["22", "2222"]
+    assert seen[0][-1] == "( sport = :22 or sport = :2222 )"
+
+
+def test_ssh_sessions_unknown_port_is_not_no_session(client, monkeypatch):
+    _server(monkeypatch, cmds={"who": (1, "")})
+    d = client.get("/api/infra/ssh/sessions").json()               # the helper is missing: sshd -T cannot be read
+    assert d["tcp"] is None and d["logins"] is None and d["ports"] == []
+
+
+def test_time_failed_chronyc_is_unknown(client, monkeypatch):
+    _server(monkeypatch, cmds={"timedatectl": (0, "NTPSynchronized=no\n"), "chronyc": (1, ""),
+                               "systemctl": (0, "active\n")}, which=("chronyc",))
+    d = client.get("/api/infra/time").json()
+    assert d["daemon"] == "chrony" and d["sources"] is None and d["tracking"] is None
