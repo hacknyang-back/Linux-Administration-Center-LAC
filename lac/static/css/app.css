@@ -1086,3 +1086,8 @@ summary.lv-sec { cursor: pointer; }
   .fleet-card-table table.t tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fleet-card-table table.t td:nth-child(8), .fleet-card-table table.t td:nth-child(9) { grid-column: 1 / -1; }
 }
+
+/* Service consoles: where a group of data comes from. Dashed = read from configuration or a record, solid = observed now. */
+.badge.prov { background: transparent; border: 1px solid var(--border-strong); color: var(--text-2); font-weight: 600; white-space: nowrap; }
+.badge.prov-config, .badge.prov-loaded, .badge.prov-history { border-style: dashed; }
+.badge.prov-runtime, .badge.prov-probe { border-color: var(--ok); }

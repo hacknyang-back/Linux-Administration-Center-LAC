@@ -5,18 +5,12 @@ import { api, getTarget } from '../api.js';
 import { t, addStrings } from '../i18n.js';
 import { h, clear, icon, pageHead, card, loading, sourceLine } from '../ui.js';
 import { runAction } from '../actions.js';
-import { openEditorModal } from '../editor.js';
+import { svcState, svcBadge, svcChain, svcConfigs, svcButtons, loadedUnits } from '../svc/summary.js';
+import { CONSOLES } from '../svc/catalog.js';
 
 addStrings({
   'inf.desc': ['Network services on the selected server, read live: package (dpkg-query) → systemd unit (systemctl show) → processes → listening ports (ss -p as root). A port counts as the service\'s only when one of the unit\'s processes owns the socket.',
     '선택한 서버의 네트워크 서비스를 실시간으로 읽습니다: 패키지(dpkg-query) → systemd 유닛(systemctl show) → 프로세스 → LISTEN 포트(root 로 ss -p). 유닛의 프로세스가 소켓을 가진 경우에만 그 서비스의 포트로 봅니다.'],
-  'inf.cfg_open': ['Open', '열기'], 'inf.cfg_edit': ['Edit', '편집'], 'inf.cfg_open_t': ['Read {p} in the editor (read-only until you choose Edit)', '{p} 를 편집기에서 읽기 (편집을 누르기 전까지 읽기 전용)'],
-  'inf.not_installed': ['Not installed', '미설치'], 'inf.running': ['Running', '실행 중'], 'inf.stopped': ['Stopped', '중지됨'], 'inf.failed': ['Failed', '실패'],
-  'inf.pkg': ['Package', '패키지'], 'inf.unit': ['Unit', '유닛'], 'inf.ports': ['Ports', '포트'], 'inf.config': ['Config', '설정 파일'],
-  'inf.p.listening': ['listening', 'LISTEN'], 'inf.p.closed': ['not listening', 'LISTEN 안 함'], 'inf.p.other': ['used by {p}', '{p} 가 사용 중'], 'inf.p.unknown': ['in use (owner unknown)', '사용 중 (소유자 모름)'],
-  'inf.p.extra': ['not the default port', '기본 포트 아님'],
-  'inf.check': ['Config check', '설정 검사'], 'inf.install': ['Install', '설치'], 'inf.logs': ['Logs', '로그'], 'inf.start': ['Start', '시작'], 'inf.stop': ['Stop', '중지'], 'inf.restart': ['Restart', '재시작'],
-  'inf.owners_unknown': ['Socket owners could not be read as root (helper / sudo -n); ports are shown as "in use" only.', 'root 로 소켓 소유자를 읽지 못했습니다(헬퍼 / sudo -n). 포트는 "사용 중"으로만 표시합니다.'],
   'inf.nfs': ['NFS exports & mounts', 'NFS 공유와 마운트'], 'inf.nfs_desc': ['Configured exports come from /etc/exports and /etc/exports.d/*.exports (LAC writes only its own blocks in lac.exports); "exported" means exportfs -v (root) lists it right now. Connected clients = established TCP sessions on port 2049.',
     '설정된 공유는 /etc/exports 와 /etc/exports.d/*.exports 에서 읽습니다(LAC 는 lac.exports 의 자기 블록만 씀). "공유 중" 은 exportfs -v(root)에 지금 나타난다는 뜻입니다. 연결된 클라이언트 = 2049 포트의 TCP 연결.'],
   'inf.nfs_add': ['Add export', '공유 추가'], 'inf.nfs_remove': ['Remove', '삭제'], 'inf.nfs_manual': ['edit by hand', '직접 편집한 항목'], 'inf.nfs_path': ['Directory', '디렉터리'],
@@ -87,7 +81,6 @@ addStrings({
   'inf.files': ['Files read', '읽은 파일'], 'inf.show': ['Show', '보기'],
 });
 
-const UNIT_ST = u => u.ActiveState === 'active' ? ['ok', 'inf.running'] : u.ActiveState === 'failed' ? ['err', 'inf.failed'] : ['warn', 'inf.stopped'];
 
 export async function render(root, ctx) {
   const body = h('div', loading());
@@ -106,42 +99,27 @@ export async function render(root, ctx) {
   }
 
   function svcCard(s) {
-    const pkgs = Object.entries(s.packages), installed = pkgs.filter(([, v]) => v);
-    const units = s.units.filter(u => u.LoadState === 'loaded');
-    const main = units.find(u => u.ActiveState === 'active') || units[0];
-    const st = !installed.length ? ['', 'inf.not_installed'] : main ? UNIT_ST(main) : ['warn', 'inf.stopped'];
-    const svcBtn = (verb, u) => h('button.btn.sm', { onclick: () => runAction({ action: `service.${verb}`, title: `systemctl ${verb} ${u}`, iconName: 'server', fixed: { unit: u } }).then(load) }, t('inf.' + verb));
-    const portBadge = p => h('span.badge', { class: p.state === 'listening' ? 'ok' : p.state === 'closed' ? '' : 'warn', title: p.addrs.join(', '), style: { height: 'auto', minHeight: '22px', flexWrap: 'wrap', whiteSpace: 'normal', padding: '3px 8px', rowGap: '2px' } },
-      h('b.mono', { style: { whiteSpace: 'nowrap' } }, p.port), ' ', p.state === 'other' ? t('inf.p.other', { p: p.others.join(', ') || '?' }) : t('inf.p.' + p.state),
-      p.extra ? h('span.tiny', ' · ' + t('inf.p.extra')) : null);
+    const installed = svcState(s) !== 'not_installed';
+    const [cls, key] = svcBadge(s);
+    const units = loadedUnits(s);
+    const run = opts => runAction(opts).then(load);
     return card(h('span', s.title), h('div.stack', { style: { gap: '8px' } },
-      h('div.infra-chain',
-        h('div.infra-step', h('div.tiny.muted', t('inf.pkg')), pkgs.map(([p, v]) => h('div', h('div.mono.small', { class: v ? '' : 'muted' }, p, v ? null : ' —'), v ? h('div.mono.tiny.muted', v) : null))),
-        h('div.infra-arrow', '→'),
-        h('div.infra-step', h('div.tiny.muted', t('inf.unit')), s.units.map(u => h('div.small', h('span.mono', u.unit + '.service'), ' ',
-          u.LoadState === 'loaded' ? h('span.badge', { class: UNIT_ST(u)[0] }, `${u.ActiveState}/${u.SubState}`) : h('span.muted', '—'),
-          u.UnitFileState ? h('span.muted.tiny', ` ${u.UnitFileState}`) : null, u.MainPID && u.MainPID !== '0' ? h('span.mono.tiny', ` PID ${u.MainPID}`) : null))),
-        h('div.infra-arrow', '→'),
-        h('div.infra-step', h('div.tiny.muted', t('inf.ports')), h('div.row', { style: { gap: '4px', flexWrap: 'wrap' } }, s.ports.map(portBadge)))),
-      h('div.small.infra-cfg', h('span.muted', t('inf.config') + ': '), s.configs.map(c => h('span.cfg-path', h('span.mono', c),
-        installed.length ? [h('button.btn.sm.ghost', { title: t('inf.cfg_open_t', { p: c }), onclick: () => openEditorModal(c, { target: getTarget() }) }, icon('eye', 'sm'), t('inf.cfg_open')),
-          h('button.btn.sm.ghost', { title: t('inf.cfg_edit') + ': ' + c, onclick: () => openEditorModal(c, { target: getTarget(), edit: true }) }, icon('edit', 'sm'), t('inf.cfg_edit'))] : null))),
+      svcChain(s), svcConfigs(s, getTarget()),
       h('div.row', { style: { gap: '6px', flexWrap: 'wrap' } },
-        !installed.length ? h('button.btn.sm.primary', { onclick: () => runAction({ action: 'package.install', title: `${t('inf.install')}: ${pkgs[0][0]}`, iconName: 'package', fixed: { packages: [pkgs[0][0]] } }).then(load) }, icon('package', 'sm'), `${t('inf.install')} ${pkgs[0][0]}`) : null,
-        installed.length && s.check ? h('button.btn.sm', { onclick: () => runAction({ action: 'infra.check', title: s.check, iconName: 'check', fixed: { service: s.id }, submitLabel: t('inf.check') }) }, icon('check', 'sm'), t('inf.check'), h('span.mono.tiny.muted', ` ${s.check}`)) : null,
-        ...units.flatMap(u => u.ActiveState === 'active' ? [svcBtn('restart', u.unit), svcBtn('stop', u.unit)] : [svcBtn('start', u.unit)]),
+        CONSOLES.includes(s.id) ? h('a.btn.sm.primary', { href: `#/svc/${s.id}` }, icon('arrowright', 'sm'), t('svc.console')) : null,
+        svcButtons(s, run),
         units.length ? h('a.btn.sm', { href: `#/logs?unit=${units[0].unit}.service` }, icon('logs', 'sm'), t('inf.logs')) : null,
-        s.id === 'ssh' && installed.length ? h('button.btn.sm', { onclick: () => ssh('') }, icon('key', 'sm'), t('inf.ssh')) : null,
+        s.id === 'ssh' && installed ? h('button.btn.sm', { onclick: () => ssh('') }, icon('key', 'sm'), t('inf.ssh')) : null,
         s.id === 'nfs' ? h('button.btn.sm', { onclick: nfs }, icon('folder', 'sm'), t('inf.nfs')) : null,
-        s.id === 'samba' && installed.length ? h('button.btn.sm', { onclick: samba }, icon('folder', 'sm'), t('inf.smb')) : null,
-        s.id === 'dns' && installed.length ? h('button.btn.sm', { onclick: dns }, icon('network', 'sm'), t('inf.dns')) : null,
+        s.id === 'samba' && installed ? h('button.btn.sm', { onclick: samba }, icon('folder', 'sm'), t('inf.smb')) : null,
+        s.id === 'dns' && installed ? h('button.btn.sm', { onclick: dns }, icon('network', 'sm'), t('inf.dns')) : null,
         s.id === 'time' ? h('button.btn.sm', { onclick: time }, icon('clock', 'sm'), t('inf.time')) : null,
-        s.id === 'dhcp' && installed.length ? h('button.btn.sm', { onclick: dhcp }, icon('network', 'sm'), t('inf.dhcp')) : null,
-        s.id === 'nginx' && installed.length ? h('button.btn.sm', { onclick: nginx }, icon('server', 'sm'), t('inf.ngx')) : null,
-        s.id === 'apache' && installed.length ? h('button.btn.sm', { onclick: apache }, icon('server', 'sm'), t('inf.ap')) : null,
-        s.id === 'mariadb' && installed.length ? h('button.btn.sm', { onclick: mariadb }, icon('database', 'sm'), t('inf.mdb')) : null,
-        s.id === 'tomcat' && installed.length ? h('button.btn.sm', { onclick: tomcat }, icon('server', 'sm'), t('inf.tc')) : null)),
-      { iconName: 'server', actions: [h('span.badge', { class: st[0] }, t(st[1]))], cls: `svc-${s.id}` });
+        s.id === 'dhcp' && installed ? h('button.btn.sm', { onclick: dhcp }, icon('network', 'sm'), t('inf.dhcp')) : null,
+        s.id === 'nginx' && installed ? h('button.btn.sm', { onclick: nginx }, icon('server', 'sm'), t('inf.ngx')) : null,
+        s.id === 'apache' && installed ? h('button.btn.sm', { onclick: apache }, icon('server', 'sm'), t('inf.ap')) : null,
+        s.id === 'mariadb' && installed ? h('button.btn.sm', { onclick: mariadb }, icon('database', 'sm'), t('inf.mdb')) : null,
+        s.id === 'tomcat' && installed ? h('button.btn.sm', { onclick: tomcat }, icon('server', 'sm'), t('inf.tc')) : null)),
+      { iconName: 'server', actions: [h('span.badge', { class: cls }, t(key))], cls: `svc-${s.id}` });
   }
 
   async function nfs() {
