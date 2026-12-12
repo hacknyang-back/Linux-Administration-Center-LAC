@@ -76,7 +76,8 @@ LAC 안의 **웹 터미널** 은 선택한 서버의 실제 셸입니다(로컬�
 | 방화벽 | **방화벽** | UFW 규칙 → iptables(nft 백엔드) → nf_tables 관계 |
 | 프로세스·서비스·로그 | **프로세스와 포트**, **서비스**, **로그** | 포트 ↔ 프로세스 ↔ 유닛 연결, 부모 프로세스 사슬, journalctl 필터, 기본 부팅 대상 |
 | 예약 작업 | **작업 스케줄러** | crontab 을 사람이 읽는 설명과 다음 실행 시각으로, systemd 타이머 |
-| DNS·DHCP·NTP·NFS·Samba·SSH/SFTP | **인프라 서비스** | 설정 파일·서비스 상태·포트, DNS 질의 결과, DHCP 실제 임대, 공유와 접근 |
+| DNS·DHCP·NTP·NFS·Samba·SSH/SFTP (v1.2 후보) | **인프라 서비스 → 전문 콘솔** | 설정 파일 값 ↔ 실행 상태 비교, DNS 영역·질의, DHCP 임대, NFS 설정 ↔ `exportfs`, Samba 세션, `sshd -T` 유효 값, 시간 소스와 시간대. [SERVICE_CONSOLES.md](SERVICE_CONSOLES.md) 의 수업 예시 |
+| 커널 파라미터 (v1.2 후보) | **네트워크**(라우팅·고급), **저장소**(스왑), **커널 파라미터 (고급)** | 실행 값과 부팅 시 적용 파일의 차이, `ip_forward`, `vm.swappiness` |
 | 한 서버의 서비스 구성 (v1.1) | **토폴로지 → 실시간** | 패키지 → 유닛 → PID → LISTEN → 설정. Apache 를 멈추면 상태가 바뀌고, Nginx 가 80 을 잡으면 **포트 충돌**. LISTEN 은 외부 접속 성공이 아님을 강조. [TOPOLOGY.md](TOPOLOGY.md) |
 | WEB / WAS / DB | **토폴로지(역할 기반)**, **인프라 서비스** | Nginx/Apache → Tomcat → MariaDB 구조. 선은 **설정상 관계** 와 **실제 통신 확인 결과** 를 구분해 표시하며, 확인하지 않은 구간은 정상으로 표시하지 않음 |
 | 압축·암호화·백업·무결성 | 해당 메뉴 | AES ZIP/7z, GPG, 백업 매니페스트와 SHA-256, 기준선 비교로 변조 탐지 |

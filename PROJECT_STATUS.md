@@ -70,24 +70,39 @@ auto-rollback) + 9/9 (storage, LUKS).
 | O-4 | `tests/test_editor.py::test_remote_read_and_ansible_save_over_real_ssh` 간헐 실패. 조사(2026-12-12): 이 시험은 127.0.0.1 sshd 를 거쳐 실제 사용자 홈의 `~/.cache/lac-editor-backups` 에 백업을 쓰고 "새 파일이 정확히 1개" 를 확인했다. 같은 컴퓨터에서 시험 두 개가 겹치면 서로의 백업을 세거나 지운다(반복 실행과 전체 실행을 동시에 돌려 2건 재현, 개수 2 와 0). 시험이 자기 실행 단계에 적힌 백업만 확인·삭제하도록 고쳤고, 수정 후 반복 30회와 전체 2회를 겹쳐 돌려 모두 통과. 단, 처음 기록한 실패(전체 1회)는 출력을 `passed\|failed` 로 걸러 보아 실패한 줄이 남지 않았다. 이전의 "검증 단계에서 실패" 라는 표현은 근거가 없었다 | 동시 실행 경합 1건 수정. 최초 1회 실패의 원인은 확정하지 못함(다시 나면 검증 항목·실행 단계가 오류 메시지에 남음) |
 | O-3 | 공개 v1.0.1 은 선택 대상이 모든 탭에 공유된다(태그의 `api.js` 코드로 확인, v1.0.1 화면에서 재현하지는 않음) | 알려진 문제. 릴리스는 유지하기로 결정 |
 
-| O-5 | 전문 콘솔 D0 에서 `lac/core` 변경 → 설치된 root 헬퍼가 이전 버전. 재설치 전까지 로컬 root 작업이 모두 `permission_required` | 사용자 재설치 대기 (`sudo bash scripts/setup-privileged.sh`, 이후 `verify_privileged.py`) |
-| O-6 | DNS·DHCP 콘솔과 새 root 조회의 **실제 서비스 검증** 없음 (손으로 작성한 fixture 만). DB-01 은 두 데이터 디렉터리 어디에도 등록돼 있지 않아 원격 검증 불가 | 미검증. DB-01 주소·계정 등록과 호스트 키 지문 확인이 필요 |
+| O-5 | 전문 콘솔에서 `lac/core` 변경 → root 헬퍼를 다시 설치해야 함 | 관리 서버는 해결 (2026-12-12 19:19 설치본이 `lac/core` 와 같은 버전 `c5247071f695a30d`). 다른 컴퓨터에 배포할 때는 재설치 필요. `verify_privileged.py --only infra` 는 관리 서버의 서비스를 바꾸므로 미실행 |
+| O-6 | 콘솔의 **실제 서비스 검증** 부족: BIND·dhcpd·NFS·Samba·Tomcat·chrony·복제·TLS 없음 (손으로 작성한 fixture 만). DB-01 은 등록돼 있지 않아 원격 검증 불가 | 미검증. 테스트 노드(DB-01) 주소·계정 등록과 호스트 키 지문 확인이 필요 |
+| O-7 | `bandit` B314 / semgrep `use-defused-xml`: `tomcat.parse_connectors` 가 `server.xml` 을 `xml.etree` 로 읽음. 파일은 root 소유, 원격 서버의 것도 관리 서버가 해석. expat 2.4.7(엔티티 폭증 방어 포함), 외부 엔티티는 읽지 않음 | 위험 낮음으로 판단, 코드 유지 (의존성 추가 없음). 정식 릴리스 전 보안 재평가에서 다시 확인 |
 
 ## 서비스별 전문 관리 콘솔 (v1.2.0 후보, 2026-12-12, 브랜치 `feature/lac-service-consoles`)
 
 설명·한계: [docs/SERVICE_CONSOLES.md](docs/SERVICE_CONSOLES.md). 미게시(Push·Tag·Release 없음).
 
-| 작업 | 구현 | 검증 |
-|---|---|---|
-| C0 간헐 실패 조사 | ✅ | 동시 실행 경합 1건 수정 (O-4) |
-| C1~C3 `infra_api.py` 분리 · `#/svc` 경로 · 공통 작업 공간·출처 칩 | ✅ | ✅ pytest + 브라우저 |
-| D0 파서·root 조회 확장 | ✅ | 🟡 손으로 작성한 fixture. 갱신한 헬퍼에서는 미실행 |
-| D1 DNS 콘솔 · D2 DHCP 콘솔 | ✅ | 🟡 API·화면은 fixture. 실제 BIND/dhcpd 없음 |
-| 브랜치 전체 리뷰 (새 컨텍스트) | 5건 수정 (임대 파일 잘림, view 영역 추가, 동적·서명 영역, 로그 잘림, `;` 누락) | ✅ pytest 321 passed · `e2e_consoles.py` 62/0 (전체 화면 감사 227개·0건은 수정 전 실행) |
-| 남은 경미한 사항 | 따옴표 속 `}` 가 있는 임대의 호스트명 누락 · abandoned 임대가 "만료 전" 수에 포함 · smbstatus byte-range lock 이 열린 파일로 계산(화면 없음) · 권한 때문에 못 읽은 영역 파일이 "검사 실패" · `file` 없는 primary 의 라벨 · 임대 끝 시각 정렬에서 "만료 없음" 이 앞 · `infra.js` 빈 줄 | ⬜ |
-| D3~D10 (NFS, Samba, 웹·WAS·DB, 시간, SSH, sysctl 배치), E1, F, G1 | ⬜ | — |
+구분: **로컬 실측** = 관리 서버에서 실제 상태를 읽어 확인, **노드 실측** = 테스트 노드에서 확인, **fixture** = 손으로 작성한 데이터로 API·화면 시험,
+**미검증** = 실제 서비스에서 확인하지 않음.
 
-다음 단계: 헬퍼 재설치·확인 → DB-01 등록 후 조회 검증 → D3 이후 (계획 [docs/SERVICE_CONSOLES_PLAN.md](docs/SERVICE_CONSOLES_PLAN.md)).
+| 서비스·작업 | 구현 | 로컬 실측 | 노드 실측 | fixture | 미검증 |
+|---|---|---|---|---|---|
+| 공통 구조 (C0~C3: `infra_api.py`, `#/svc`, 작업 공간, 출처 칩) | ✅ | ✅ 경로·편집기·연결 불가·대상 고정 | ⬜ | ✅ | — |
+| DNS | ✅ | 미설치 표시 | ⬜ | ✅ | BIND 전체 |
+| DHCP | ✅ | 미설치 표시 | ⬜ | ✅ | dhcpd·임대·로그 |
+| NFS | ✅ | 미설치 표시 | ⬜ | ✅ | exportfs·마운트 |
+| Samba | ✅ | 미설치 표시 | ⬜ | ✅ | testparm·smbstatus |
+| Nginx | ✅ | 🟡 패키지·중지 상태 | ⬜ | ✅ | 사이트·TLS·HTTP |
+| Apache | ✅ | 🟡 상태·사이트 이름 일치 | ⬜ | ✅ | TLS·프록시 |
+| Tomcat | ✅ | 미설치 표시 | ⬜ | ✅ | 커넥터·배포 |
+| MariaDB | ✅ | 🟡 상태, 목록은 직접 비교 못 함 | ⬜ | ✅ | 복제·Galera |
+| SSH/SFTP | ✅ | 🟡 세션·포트 | ⬜ | ✅ | Match·chroot·SFTP |
+| 시간 동기화·시간대 | ✅ | 🟡 timesyncd·시간대 일치 | ⬜ | ✅ | chrony |
+| sysctl 배치 (D10) | ✅ | 🟡 화면·API | ⬜ | ✅ | 값 변경(기존 액션, 이번에 실행 안 함) |
+| E1 디자인 정리 (HADS, Juice 호출 없음) | ✅ | ✅ 브라우저 | — | ✅ | — |
+| F1 비교 · F3 브라우저 시험 | ✅ | ✅ 24항목: 같음 22, 다름 0, 미검증 2 | — | — | — |
+| F2 노드 검증 | 단계만 추가 | — | ⬜ 노드 없음 | — | 전체 |
+
+브랜치 리뷰에서 남긴 경미한 사항: 따옴표 속 `}` 가 있는 임대의 호스트명 누락 · abandoned 임대가 "만료 전" 수에 포함 · 권한 때문에 못 읽은 영역 파일이
+"검사 실패" · `file` 없는 primary 의 라벨 · 임대 끝 시각 정렬에서 "만료 없음" 이 앞.
+
+다음 단계: DB-01 등록 후 조회 검증 → 테스트 노드에서 `verify_*.py` 실행 → 정식 릴리스 전 보안 재평가(Trust Center 는 그때까지 "평가 이후 코드 변경" 표시).
 전문 관리 콘솔 1차 분석(2026-12-12, 코드 변경 없음): [docs/SERVICE_CONSOLES_AUDIT.md](docs/SERVICE_CONSOLES_AUDIT.md), 계획 [docs/SERVICE_CONSOLES_PLAN.md](docs/SERVICE_CONSOLES_PLAN.md).
 
 ## Next steps

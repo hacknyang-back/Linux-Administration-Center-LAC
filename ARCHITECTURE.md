@@ -172,4 +172,10 @@ only: the root helper neither imports nor runs it. The selected target is now he
 * UI: `lac/static/js/pages/svc.js` (route `#/svc/<id>/<tab>`), `svc/workspace.js` (summary, tabs, pinned target, request sequence),
   `svc/summary.js` (also used by the overview cards), `svc/prov.js` (data provenance chips), `svc/catalog.js`, one module per console:
   `svc/<id>.js` exports `meta`, `load(api)`, `tabs[]` with `render(el, data, ws)`.
-
+* Shared pieces: `svc/common.js` (`listCard(title, columns, rows)` — `rows === null` renders "unknown", never an empty table; `httpBox`),
+  `js/sysctl-card.js` (a few kernel parameters on the network and storage screens, same actions as `#/sysconf`).
+* Module contract additions: `meta.client` keeps the tabs when the server package is missing (NFS client mounts, timesyncd).
+  Strings a console needs live in its module or in modules it imports — `tests/test_consoles.py` checks this, because a directly
+  opened console does not load the other pages.
+* Core changes happened only in the D0 step and its review fixes (`confblocks.py`, DNS/DHCP parsing, `samba.read`, `db.mariadb_read`,
+  `tomcat.read`); the later consoles add web-layer reads and UI. The installed root helper must match (`setup-privileged.sh`).

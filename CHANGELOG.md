@@ -4,19 +4,24 @@
 작업 기준점 태그(`ui-polish-base`, `sec-base`)만 있었다. 이후 수업 피드백 수정은 `1.0.x`(버그·긴급 수정) 또는
 `1.x.0`(누적 개선) 으로 올린다.
 
-## [미게시] — 1.2.0 후보: 서비스별 전문 관리 콘솔 1단계 (브랜치 `feature/lac-service-consoles`)
+## [미게시] — 1.2.0 후보: 서비스별 전문 관리 콘솔 (브랜치 `feature/lac-service-consoles`)
 
-**`lac/core` 변경 → root 헬퍼 재설치 필요.** 설명·한계·검증 범위: [docs/SERVICE_CONSOLES.md](docs/SERVICE_CONSOLES.md).
-DNS·DHCP 콘솔은 실제 서버에서 검증하지 않았다(fixture 만).
+**`lac/core` 변경 → root 헬퍼 재설치 필요**(이 브랜치를 배포하는 컴퓨터마다 `sudo bash scripts/setup-privileged.sh`). 설명·한계·검증 범위:
+[docs/SERVICE_CONSOLES.md](docs/SERVICE_CONSOLES.md). BIND·dhcpd·NFS·Samba·Tomcat·chrony 가 동작하는 서버에서는 검증하지 않았다(fixture 만).
 
 ### 추가
-- 서비스 콘솔 `#/svc/<id>/<탭>`: 공통 작업 공간(상태·설정 파일·조작·출처 칩), DNS 콘솔(영역·레코드·질의·파일/응답 비교·검사·로그),
-  DHCP 콘솔(주소 풀·임대 유효 기간·예약·DHCP 로그 메시지).
-- `GET /api/infra?only=`, `/api/infra/dns/compare`, `/api/infra/dhcp/events`. 읽기 전용 액션 `tomcat.read`, `samba.read`·`db.mariadb_read` 확장.
-- `#/audit?q=` 검색어 링크. 좁은 화면에서 콘솔 표는 행 단위 카드.
+- 서비스 콘솔 `#/svc/<id>/<탭>` 10종: SSH/SFTP, DNS, DHCP, 시간 동기화, NFS, Samba, Nginx, Apache, Tomcat, MariaDB. 공통 작업 공간
+  (상태·설정 파일·조작·데이터 출처 칩·작업 기록).
+- `GET /api/infra?only=`, `/api/infra/dns/compare`, `/api/infra/dhcp/events`, `/api/infra/ssh/sessions`, `GET /api/sysconf/sysctl?keys=`.
+  읽기 전용 액션 `tomcat.read`, `samba.read`·`db.mariadb_read` 확장.
+- 네트워크(라우팅·고급)와 저장소(스왑)의 커널 파라미터 카드, `#/network?tab=`·`#/storage?tab=` 링크.
+- `#/audit?q=` 검색어 링크. 좁은 화면에서 콘솔 표는 행 단위 블록.
+- HADS 컴포넌트 `.hn-prov`, `.hn-tabs.wrap`, `.hn-table.stack`.
+- `scripts/e2e_consoles.py`, `scripts/compare_consoles.py`.
 
 ### 변경
-- 인프라 개요의 DNS·DHCP 인라인 패널 → 전문 콘솔. `/api/infra*` 처리기를 `lac/web/infra_api.py` 로 이동.
+- 인프라 개요의 인라인 패널 전부 → 전문 콘솔. 개요는 용도별로 묶은 서비스 카드만 남는다. `/api/infra*` 처리기를 `lac/web/infra_api.py` 로 이동.
+- "커널과 시간" → "커널 파라미터 (고급)". 시간대 설정은 시간 동기화 콘솔로 이동(`#/sysconf?tab=time` 은 넘겨 준다).
 - DHCP·BIND 설정을 중괄호 깊이로 해석. 해석하지 못한 구성은 알리고 사용률을 계산하지 않음. view 는 읽기 전용.
 
 ### 수정
@@ -24,6 +29,7 @@ DNS·DHCP 콘솔은 실제 서버에서 검증하지 않았다(fixture 만).
 - (리뷰 후) 2 MB 를 넘는 임대 파일의 끝(최신 상태)이 잘려 옛 상태를 현재처럼 보이던 것, view 를 쓰는 서버에 영역 추가를 허용하던 것,
   동적·서명 영역을 파일 내용만으로 완전한 것처럼 보이던 것(동적 영역의 레코드 편집은 이제 거부), 잘린 로그를 기간 전체처럼 보이던 것,
   `;` 가 빠진 DHCP 문장을 조용히 버리던 것.
+- MariaDB 조회 실패가 "데이터베이스·계정 없음" 으로, Tomcat `webapps` 를 읽지 못한 것이 "배포 없음" 으로, `chronyc` 무응답이 "소스 없음" 으로 보이던 것.
 - 시험 `test_remote_read_and_ansible_save_over_real_ssh` 가 동시 실행에서 서로의 백업을 세던 것.
 
 ## [미게시] — 중앙 통합 대시보드 (브랜치 `feature/lac-v1.1-experience`)
