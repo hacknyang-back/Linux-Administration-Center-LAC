@@ -71,6 +71,7 @@ auto-rollback) + 9/9 (storage, LUKS).
 | O-3 | 공개 v1.0.1 은 선택 대상이 모든 탭에 공유된다(태그의 `api.js` 코드로 확인, v1.0.1 화면에서 재현하지는 않음) | 알려진 문제. 릴리스는 유지하기로 결정 |
 
 다음 단계(지시 후 진행): 실제 원격 노드 연결·검증 → 서비스별 전문 관리 콘솔.
+전문 관리 콘솔 1차 분석(2026-12-12, 코드 변경 없음): [docs/SERVICE_CONSOLES_AUDIT.md](docs/SERVICE_CONSOLES_AUDIT.md), 계획 [docs/SERVICE_CONSOLES_PLAN.md](docs/SERVICE_CONSOLES_PLAN.md).
 
 ## Next steps
 1. User re-runs `sudo bash scripts/setup-privileged.sh` (helper outdated after the firewall fix), then
