@@ -207,3 +207,11 @@ Before/after: docs/screenshots/ui-polish/ (WebP).
   fixed and covered by a test.
 - `#security` (without `/`) in the URL shows a module-load error page — the router expects `#/page`; links in the app are
   correct, so left as is (noted here only).
+
+## 2026-12-13 — 원격 테스트 노드 통합 실측 (`feature/lac-service-consoles`)
+- 처음으로 관리 서버와 다른 컴퓨터에서 `verify_*.py` 를 끝까지 실행했다. 실패의 절반은 스크립트의 가정(로컬 데이터 폴더, 미리 설치된
+  MariaDB, 노드에 이미 있는 값)이었고 나머지는 LAC 결함이었다 — 목록은 [docs/REMOTE_NODE_VERIFICATION.md](docs/REMOTE_NODE_VERIFICATION.md) §3.
+- 교훈: 액션의 "성공 + 사후 확인" 만으로는 **화면의 조회**가 맞는지 알 수 없다. 방화벽 화면은 원격에서 늘 틀렸는데 77/77 이 통과했다.
+  새 화면을 만들면 상태가 있는 서버에서 화면의 값을 명령과 비교하는 항목을 함께 넣는다.
+- 판단: 공유 SSH 연결의 경합(SIGPIPE)은 새 연결로 한 번만 재시도한다. 이 경로의 명령은 모두 읽기이므로 반복해도 안전하다.
+- 판단: 시험 뒤 노드에 남은 빈 nftables 체인은 지우지 않았다. 살아 있는 방화벽을 손으로 고치는 것보다 재부팅에 맡기는 편이 낫다.

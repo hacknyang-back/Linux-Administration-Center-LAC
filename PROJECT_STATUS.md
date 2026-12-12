@@ -83,11 +83,11 @@ auto-rollback) + 9/9 (storage, LUKS).
   `sudo -n` 거절(exit 1)을 `nginx -T`·`apache2ctl -S` 의 "설정 오류" 로 읽던 것, 그때 SFTP 를 "없음" · SSH 포트를 "없음" 으로 답하던 것,
   MariaDB 를 "실패" 로 표시하던 것 → 모두 "권한 필요"·알 수 없음. 그리고 MariaDB 연결 목록에 LAC 자신의 조회가 섞이던 것, 소유자를 모르는
   포트의 충돌을 "없음" 으로 답하던 것.
-* **원격 테스트 노드 `192.168.111.100`:** 도달 가능(22 열림), 호스트 키 3개가 관리자의 `~/.ssh/known_hosts` 와 일치 → 개발 인스턴스
-  (`~/.local/share/lac-dev`)에 `lac-test-fac` 로 등록·신뢰. **연결 테스트는 실패(`auth_failed`)**: 노드의 `guru` 계정에 LAC 공개키가 없다.
-  원격 실측은 **아직 하나도 하지 못했다**. 필요한 것: LAC 공개키 등록(비밀번호 필요), `guru` 의 비밀번호 없는 sudo(원격 변경·root 조회).
-* `lac/core` 가 다시 바뀌어 **관리 서버의 root 헬퍼는 다시 이전 버전**이다.
-* 자동 검증: `pytest` 432 passed, i18n 1564 키 누락 0, 관련 브라우저 확인 32/32.
+* **원격 테스트 노드 실측 (2026-12-13, 완료):** 관리 서버와 다른 Ubuntu 22.04 컴퓨터에서 조회·변경·복구를 확인했다.
+  `verify_*.py` 44개 930 검사 실패 0, 서비스를 올린 상태의 화면 ↔ 명령 47/47, 화면 감사 190개 문제 0. 실측에서 결함 6개를 고쳤다 —
+  가장 큰 것은 **원격 방화벽 화면이 실제 상태와 무관하게 "inactive · 규칙 0"** 이던 것. 영역별 결과와 남은 미검증 항목:
+  [docs/REMOTE_NODE_VERIFICATION.md](docs/REMOTE_NODE_VERIFICATION.md).
+* `lac/core` 가 다시 바뀌어 **관리 서버의 root 헬퍼는 다시 이전 버전**이다 (`sudo bash scripts/setup-privileged.sh`).
 
 ## 요구사항 대조·보완 (2026-12-13, `3bd01ba` 이후)
 

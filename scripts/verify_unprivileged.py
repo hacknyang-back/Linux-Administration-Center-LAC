@@ -10,7 +10,8 @@ from lac.core.runner import Runner
 
 R.load_all()
 tmp = tempfile.mkdtemp(prefix="lac-test-verify-")
-run = Runner(LocalExecutor("/nonexistent"), AuditLog(os.path.join(tmp, "a.db")), getpass.getuser(), os.path.join(tmp, "st"), None)
+own = os.path.join(tmp, "lac-data"); os.makedirs(own)          # LAC protects the folder holding its state: keep the test files outside it
+run = Runner(LocalExecutor("/nonexistent"), AuditLog(os.path.join(own, "a.db")), getpass.getuser(), os.path.join(own, "st"), None)
 B = os.path.join(tmp, "lac-test-data"); os.makedirs(B + "/sub"); [os.makedirs(os.path.join(tmp, d)) for d in ("x1", "x2", "bk", "restore")]; open(B + "/f.txt", "w").write("data\n" * 50); open(B + "/sub/g.txt", "w").write("g")
 results = []
 import subprocess
@@ -29,7 +30,7 @@ def do(aid, args, **kw):
 
 do("file.mkdir", {"path": B + "/lac-test-dir"})
 do("file.touch", {"path": B + "/lac-test-dir/x.txt"})
-do("file.chmod", {"path": B + "/lac-test-dir", "mode": "2750"})
+do("file.chmod", {"path": B + "/lac-test-dir", "mode": "2750"}, confirm=True)          # SetGID asks first
 do("file.rename", {"path": B + "/lac-test-dir/x.txt", "target": B + "/lac-test-dir/y.txt"})
 do("file.delete", {"path": B + "/lac-test-dir/y.txt"}, confirm=True)
 r = do("archive.create", {"sources": [B], "format": "tar.xz", "dest_dir": tmp, "name": "lac-test-a", "level": 6})

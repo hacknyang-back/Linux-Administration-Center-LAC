@@ -7,7 +7,14 @@
 ## [미게시] — 1.2.0 후보: 서비스별 전문 관리 콘솔 (브랜치 `feature/lac-service-consoles`)
 
 **`lac/core` 변경 → root 헬퍼 재설치 필요**(이 브랜치를 배포하는 컴퓨터마다 `sudo bash scripts/setup-privileged.sh`). 설명·한계·검증 범위:
-[docs/SERVICE_CONSOLES.md](docs/SERVICE_CONSOLES.md). BIND·dhcpd·NFS·Samba·Tomcat·chrony 가 동작하는 서버에서는 검증하지 않았다(fixture 만).
+[docs/SERVICE_CONSOLES.md](docs/SERVICE_CONSOLES.md). BIND·dhcpd·NFS·Samba·Tomcat·chrony 를 포함한 실제 서비스는 원격 테스트 노드에서 확인했다(남은 한계는 위 문서).
+
+### 원격 테스트 노드 실측에서 고침 (2026-12-13, [docs/REMOTE_NODE_VERIFICATION.md](docs/REMOTE_NODE_VERIFICATION.md))
+- **원격 서버의 방화벽 화면이 실제 상태와 무관하게 "UFW inactive · 규칙 0 · nftables 표 0" 이던 결함.** 읽지 못한 값은 `?` 로 표시.
+- 긴 설치 뒤 SSH 공유 연결이 만료되며 확인 명령이 죽어 "확인 실패" 가 되던 결함.
+- 다른 프로그램이 쓰는 포트에 Nginx/Apache 사이트를 만들던 것 → 쓰기 전에 거부.
+- 타이머 화면이 첫 템플릿 유닛 뒤의 타이머를 모두 빠뜨리던 결함.
+- 읽지 못한 crontab 을 "작업 없음" 으로, sudo 거절이 아닌 실패를 "sudo 없음" 으로 표시하던 것.
 
 ### 추가
 - 서비스 콘솔 `#/svc/<id>/<탭>` 10종: SSH/SFTP, DNS, DHCP, 시간 동기화, NFS, Samba, Nginx, Apache, Tomcat, MariaDB. 공통 작업 공간

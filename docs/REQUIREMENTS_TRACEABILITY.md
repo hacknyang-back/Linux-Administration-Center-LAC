@@ -40,7 +40,7 @@ Push·Tag·Release 없음. 이 문서도 다른 문서처럼 **검증한 것보�
 | 저장 전 후보 검사(JSON·YAML·systemd) | 충족 | `/api/editor/check` | `test_candidate_checks_json_yaml`, `test_candidate_check_systemd_unit` | — |
 | 저장 전 후보 검사(sshd·smb·named·dhcpd 를 임시 사본으로) | **결정(미구현)** | — | — | 헬퍼에 새 root 실행 경로가 필요해 이번 범위에서 하지 않음. 저장 후 실제 활성 구성 검사 + 적용 차단으로 대신함 |
 | 원격 파일(선택한 노드에서 읽기, Ansible 쓰기, 충돌) | 충족 | `actions/editor.py` `_remote` | `test_remote_read_and_ansible_save_over_real_ssh`, `test_remote_save_rechecks_the_file_right_before_replacing_it` | **127.0.0.1 임시 sshd 만.** 별도 원격 서버 NOT VERIFIED |
-| 원격 장애·타임아웃·거부된 sudo 경로 | **부분** | 연결 불가 = 오류 표시 | 연결 불가 서버 브라우저 확인(e2e_consoles 실제 부분) | 타임아웃·sudo 거부 중 저장은 자동 테스트 없음 |
+| 원격 장애·타임아웃·거부된 sudo 경로 | **부분** | 연결 불가 = 오류 표시, 거부된 sudo = `permission_required`·`?`, 신호로 죽은 ssh = 연결 오류 | 연결 불가 서버 브라우저 확인, `tests/test_remote.py` | 테스트 노드의 sudo 없는 계정으로 조회·변경 확인(2026-12-13). 저장 도중의 연결 끊김은 자동 테스트만 |
 
 ## 2. 파일 탐색기 · 작업 공간 (D§3)
 
@@ -109,19 +109,19 @@ Push·Tag·Release 없음. 이 문서도 다른 문서처럼 **검증한 것보�
 | 요구 | 판정 | 근거 |
 |---|---|---|
 | 기존 v1.0.1 PASS 를 새 코드의 PASS 로 단정하지 않음 | 충족 | Trust Center 는 "평가 후 코드 변경" 표시 유지. 평가 증거(`docs/security-evidence/`)는 **갱신하지 않음** |
-| SAST·SCA·비밀정보 재점검 | 충족(부분 재실행) | 2026-12-13 `scripts/security/run_sast.sh` (커밋 `c00ce6c`, `f08cbb5`, `eda82f9` — 결과 같음): Bandit 의 새 항목은 시험 fixture 의 `0.0.0.0` 문자열 2개뿐, Tomcat XML 관련 항목은 사라짐. Semgrep(LAC 규칙 포함) 새 항목 0. Gitleaks: 기존 `xterm.js` 오탐 1건. pip-audit: ansible-core `PYSEC-2026-3458`(기존). DAST·악성코드·트래픽·strace 는 재실행하지 않음 |
+| SAST·SCA·비밀정보 재점검 | 충족(부분 재실행) | 2026-12-13 `scripts/security/run_sast.sh` (커밋 `c00ce6c`, `f08cbb5`, `eda82f9` — 결과 같음): Bandit 의 새 항목은 시험 fixture 의 `0.0.0.0` 문자열 2개뿐, Tomcat XML 관련 항목은 사라짐. Semgrep(LAC 규칙 포함) 새 항목 0. Gitleaks: 기존 `xterm.js` 오탐 1건. pip-audit: ansible-core `PYSEC-2026-3458`(기존). DAST·악성코드·트래픽·strace 는 재실행하지 않음 원격 실측 뒤 `e1e76f0` 에서 다시 실행 — 항목 단위로 같음. |
 | root helper 변경 시 버전 불일치 차단 + 재설치 요청, 몰래 설치하지 않음 | 충족 | `lac/core` 가 2026-12-13 작업으로 바뀌어 **설치된 헬퍼는 다시 이전 버전** → root 작업은 `permission_required`. 재설치는 사용자가 `sudo bash scripts/setup-privileged.sh` |
-| 원격 노드 없으면 BLOCKED 로 기록 | 충족 | DB-01 등 별도 원격 서버 검증은 **NOT VERIFIED** (127.0.0.1 임시 sshd 만) |
-| 관리망 DNS·DHCP 변경 금지, 위험한 서비스·네트워크 변경 금지 | 충족 | 이번 작업은 읽기만. `verify_privileged.py --only infra`, `time.sync_now` 실행 안 함 |
+| 원격 노드 없으면 BLOCKED 로 기록 | 충족 | 2026-12-13 테스트 노드가 생겨 원격 검증 수행 — [REMOTE_NODE_VERIFICATION.md](REMOTE_NODE_VERIFICATION.md) |
+| 관리망 DNS·DHCP 변경 금지, 위험한 서비스·네트워크 변경 금지 | 충족 | 관리 서버는 읽기만. 테스트 노드의 DHCP 는 veth/네임스페이스·dummy 에서만, `ens32`·DNS·기본 경로는 바꾸지 않음, SSH 를 끊는 단계는 실행하지 않음 |
 
 ## 7. 아직 남은 것 (요약)
 
-> **원격 실측 (2026-12-13):** 테스트 노드는 `192.168.111.100`(과거의 DB-01 은 대상 아님). 등록·호스트 키 확인까지 했고, SSH 공개키 인증 전이라
-> 이 표의 "실제 검증" 열에 원격 노드 실측은 아직 없다. 로컬 ↔ 127.0.0.1 SSH 비교만 했다(PROJECT_STATUS).
+> **원격 실측 (2026-12-13):** 관리 서버와 다른 테스트 노드에서 조회·변경·복구를 확인했다 —
+> [REMOTE_NODE_VERIFICATION.md](REMOTE_NODE_VERIFICATION.md). 위 표의 "실측" 열 중 원격 항목은 그 문서가 최신이다.
 
-1. 실제 BIND·dhcpd·NFS·Samba·Tomcat·chrony 서버, 복제 MariaDB, TLS 사이트에서의 실측 — 테스트 노드가 없어 하지 않음.
-2. 별도 원격 서버(DB-01 등)에서의 편집기 저장·콘솔 조회 — NOT VERIFIED.
-3. 헬퍼 재설치 후: `compare_consoles.py` 재실행, MariaDB 새 SQL 확인, `time.sync_now` 는 테스트 노드에서.
+1. 실제 BIND·dhcpd·NFS·Samba·Tomcat·chrony·MariaDB·TLS 사이트: 테스트 노드에서 확인. 남은 것 — 복제 MariaDB, 여러 노드 구성, 관리망 DHCP(금지).
+2. 별도 원격 서버의 편집기 저장·콘솔 조회: 테스트 노드에서 확인 (`verify_editor.py` 27/27, 비교 47/47).
+3. 헬퍼 재설치 후에 할 것: 관리 서버에서 `compare_consoles.py`·`verify_privileged.py` 재실행(2026-12-13 마지막 `lac/core` 변경 이후).
 4. 결정으로 하지 않은 것: 학생 홈 root 읽기, 저장 전 서비스 문법 검사(임시 사본), Tomcat 앱별 중지, 추가 구문 강조, 토폴로지·서비스 상세 Juice 시안.
 5. 설정에서 유도한 서비스 간 관계(Nginx 프록시 → Tomcat 등)는 토폴로지에 그리지 않음 — 관찰된 연결만 그림.
 6. 보안 평가 전체(DAST 등) 재실행과 평가 증거 갱신 — 정식 릴리스 전에 필요.

@@ -1106,6 +1106,24 @@ Reused, not re-run: security areas 01–10 (55a515a), 78/78 and 176/176 privileg
 - Security re-checks for the changed scope: see docs/SECURITY_ASSURANCE_REPORT.md §"v1.0.1".
 - **Not yet verified:** install on a **clean Ubuntu 22.04 VM**; download/update from a **published GitHub Release** (nothing pushed).
 
+## Remote test node (2026-12-13, `feature/lac-service-consoles`)
+
+A real second computer (Ubuntu 22.04.5 VM), registered with a trusted host key; details and the per-area table:
+[docs/REMOTE_NODE_VERIFICATION.md](docs/REMOTE_NODE_VERIFICATION.md).
+
+| check | result |
+|---|---|
+| `scripts/verify_*.py <node>` (44 scripts, last run of each) | 930 checks, 0 failed; 2 steps skipped and **not verified** (cutting SSH by firewall; "upgrade all") |
+| `scripts/compare_consoles.py <node>`, services up | 47 same, 0 differ |
+| `scripts/ui_audit.py --server=<node>` | 190 views, 0 with issues |
+| remote account without sudo | changes `permission_required`; refused reads show `?` / the reason |
+| web terminal | a typed command ran on the node as the SSH account |
+| node afterwards | test packages, accounts and files removed; compared with the saved baseline |
+
+On the development machine with the same code: `pytest` 454 passed, i18n 1564 keys 0 missing, `e2e_consoles.py` 489/489,
+`e2e_fleet.py` 34/34, `verify_unprivileged.py` 22/22, `compare_consoles.py` 0 differ (10 root-only items unverified: the installed
+helper is outdated). Static analysis: the same findings as on `eda82f9` (Bandit 188, Semgrep 6 + 6, fuzzing 0 crashes).
+
 ## Clean install (pending)
 To be filled in after the clean Ubuntu 22.04 VM is available: OS image and package baseline, each INSTALLATION.md step, first
 admin, service restart, helper install and match, remote node registration and a safe `lac-test-` action, data preservation,

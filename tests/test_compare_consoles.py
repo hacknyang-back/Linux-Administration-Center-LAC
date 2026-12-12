@@ -49,10 +49,10 @@ def test_nginx_listen_lines_compare_what_a_name_of_underscore_cannot():
 
 def test_link_names_addresses_and_listening_ports_from_the_ip_and_ss_tools():
     links = "1: lo: <LOOPBACK,UP> mtu 65536\n2: ens32: <BROADCAST> mtu 1500\n5: veth1@if4: <BROADCAST> mtu 1500\n"
-    addr = "1: lo    inet 127.0.0.1/8 scope host lo\n2: ens32    inet 192.168.111.100/24 brd 192.168.111.255 scope global ens32\n"
+    addr = "1: lo    inet 127.0.0.1/8 scope host lo\n2: ens32    inet 192.0.2.10/24 brd 192.0.2.255 scope global ens32\n"
     ss = "udp   UNCONN 0 0 127.0.0.53%lo:53 0.0.0.0:*\ntcp   LISTEN 0 128 [::]:22 [::]:*\n"
     assert C.link_names(links) == {"lo", "ens32", "veth1"}
-    assert C.ipv4_addrs(addr) == {"127.0.0.1/8", "192.168.111.100/24"}
+    assert C.ipv4_addrs(addr) == {"127.0.0.1/8", "192.0.2.10/24"}
     assert C.proto_ports(ss) == {"udp/53", "tcp/22"}
 
 
