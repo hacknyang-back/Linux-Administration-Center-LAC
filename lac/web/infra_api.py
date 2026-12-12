@@ -664,14 +664,30 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         with trace() as calls:
             installed = ex.exists("/var/lib/tomcat9")
             try:
-                names = {e["name"] for e in ex.list_dir("/var/lib/tomcat9/webapps")} if installed else set()
+                entries = {e["name"]: e for e in ex.list_dir("/var/lib/tomcat9/webapps")} if installed else {}
                 listed = True
             except OSError:
-                names, listed = set(), False
+                entries, listed = {}, False
+            # Tomcat's own logs (catalina = server, localhost = applications, access log); the newest file of each kind.
+            # An unreadable folder (750 tomcat:adm) is unknown, not "no logs".
+            try:
+                logs = sorted(e["name"] for e in ex.list_dir("/var/log/tomcat9")) if installed else []
+                kinds: dict = {}
+                for n in logs:
+                    m = re.fullmatch(r"(catalina|localhost|localhost_access_log)\.(\d{4}-\d\d-\d\d)\.(log|txt)|(catalina\.out)", n)
+                    if m:
+                        kinds[m.group(1) or m.group(4)] = n          # sorted by name = by date: the last one wins
+                log_files = [f"/var/log/tomcat9/{kinds[k]}" for k in sorted(kinds)]
+            except OSError:
+                log_files = None
             active = ex.run(["systemctl", "is-active", "tomcat9"]).stdout.strip() if installed else None
+        names = set(entries)
         apps = sorted({n[:-4] if n.endswith(".war") else n for n in names})
-        out = {"installed": installed, "active": active, "connectors": None,
-               "webapps": [{"name": n, "war": f"{n}.war" in names, "unpacked": n in names} for n in apps] if listed else None}
+        war = lambda n: entries.get(f"{n}.war")
+        out = {"installed": installed, "active": active, "connectors": None, "logs": log_files if installed else [],
+               "webapps": [{"name": n, "war": war(n) is not None, "unpacked": n in names,
+                            "war_path": f"/var/lib/tomcat9/webapps/{n}.war" if war(n) else None, "war_mtime": war(n)["mtime"] if war(n) else None}
+                           for n in apps] if listed else None}
         if installed:
             r = runner_for(request).read("tomcat.read", {}, lang_of(request))
             calls += [st_.display for st_ in r.steps]

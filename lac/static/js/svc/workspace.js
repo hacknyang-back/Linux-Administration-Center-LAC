@@ -14,6 +14,8 @@ import { GROUPS, CONSOLES, serviceName } from './catalog.js';
 import { prov } from './prov.js';
 
 addStrings({
+  'svc.logfiles': ['Log files', '로그 파일'], 'svc.log_unreadable': ['This log file cannot be read with this account.', '이 계정으로는 이 로그 파일을 읽을 수 없습니다.'],
+  'svc.log_empty': ['The file is empty.', '파일이 비어 있습니다.'], 'svc.logfiles_unknown': ['The log folder could not be listed with this account: its files are unknown, not absent.', '이 계정으로 로그 폴더를 볼 수 없습니다: 파일이 없는 것이 아니라 알 수 없습니다.'],
   'svc.not_installed_p': ['{name} is not installed on this server, so there is nothing to show yet. After installing it, the configuration and operation views open here.',
     '이 서버에는 {name} 이(가) 설치되어 있지 않아 아직 보여 줄 내용이 없습니다. 설치하면 설정·운영 화면이 여기에 열립니다.'],
   'svc.down_p': ['The service is not running (stopped or failed). Configuration below is read from its files; runtime state and real answers cannot be checked.',
@@ -85,6 +87,25 @@ export function workspace(root, { mod, ctx }) {
         r.entries.length ? h('pre.code.plain.small', r.entries.map(e => `${fmt.time(e.ts)}  ${e.message}`).join('\n')) : denied ? null : h('div.muted.small', t('svc.no_logs')),
         r.entries.length >= lines ? h('div.guard.warn', icon('info'), h('div', t('svc.logs_cut', { n: lines }))) : null,
         sourceLine([r.command.join(' ')]));
+    },
+    // the service's own log files under /var/log (tail via /api/logs/file); null = the folder could not be listed
+    logFiles(el, files) {
+      if (files === null) return void el.append(h('div.guard.warn', icon('alert'), h('div', t('svc.logfiles_unknown'))));
+      if (!files.length) return;
+      const out = h('div');
+      let asked = 0;                       // a slower answer for another file must not replace the one asked for last
+      const open = async path => {
+        const my = ++asked;
+        clear(out, loading());
+        let r;
+        try { r = await get('/api/logs/file', { path, lines: 200 }); }
+        catch (e) { if (my === asked) clear(out, h('div.guard.deny', icon('alert'), h('div', String(e.detail || e)))); return; }
+        if (my !== asked || gone) return;
+        clear(out, h('div.small.mono.muted', path), r.returncode ? h('div.guard.warn', icon('alert'), h('div', t('svc.log_unreadable'), h('div.small.mono', r.error)))
+          : r.content.trim() ? h('pre.code.plain.small', r.content) : h('div.muted.small', t('svc.log_empty')), sourceLine(r._source));
+      };
+      el.append(card(t('svc.logfiles'), h('div.stack', { style: { gap: '10px' } },
+        h('div.row', { style: { gap: '6px', flexWrap: 'wrap' } }, files.map(f => h('button.btn.sm', { onclick: () => open(f) }, f))), out), { actions: [prov('history')] }));
     },
   };
 

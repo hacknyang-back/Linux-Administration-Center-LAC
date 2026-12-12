@@ -17,8 +17,8 @@ addStrings({
   'web.logs': ['Log files', '로그 파일'], 'web.default': ['distribution default', '배포판 기본값'],
   'web.targets': ['Proxy targets written in the configuration', '설정에 적힌 프록시 대상'], 'web.not_probed': ['not checked', '확인 안 함'],
   'web.probe_target': ['Request from the server', '서버에서 요청'], 'web.no_targets': ['No proxy target.', '프록시 대상이 없습니다.'],
-  'web.root': ['Document root', '문서 루트'], 'web.log_unreadable': ['This log file cannot be read with this account.', '이 계정으로는 이 로그 파일을 읽을 수 없습니다.'],
-  'web.log_empty': ['The file is empty.', '파일이 비어 있습니다.'], 'web.open_file': ['Configuration file of this site', '이 사이트의 설정 파일'],
+  'web.root': ['Document root', '문서 루트'],
+  'web.open_file': ['Configuration file of this site', '이 사이트의 설정 파일'],
 });
 
 const KINDS = {
@@ -144,19 +144,7 @@ export function webConsole(kind) {
       el.append(h('div', prov('history')));
       ws.logs(el, { unit: K.unit });
       const files = [...new Set((sites(data) || []).flatMap(s => [s.logs.access, s.logs.error]))].filter(f => f && f.startsWith('/var/log/'));
-      const out = h('div');
-      let asked = 0;                       // a slower answer for another file must not replace the one asked for last
-      const open = async path => {
-        const my = ++asked;
-        clear(out, loading());
-        let r;
-        try { r = await ws.get('/api/logs/file', { path, lines: 200 }); }
-        catch (e) { if (my === asked) clear(out, deny(String(e.detail || e))); return; }
-        if (my !== asked) return;
-        clear(out, h('div.small.mono.muted', path), r.returncode ? warn(t('web.log_unreadable'), h('div.small.mono', r.error))
-          : r.content.trim() ? h('pre.code.plain.small', r.content) : h('div.muted.small', t('web.log_empty')), sourceLine(r._source));
-      };
-      if (files.length) el.append(card(t('web.logs'), h('div.stack', { style: { gap: '10px' } }, row(...files.map(f => h('button.btn.sm', { onclick: () => open(f) }, f))), out), { actions: [prov('history')] }));
+      ws.logFiles(el, files);
     } },
   ];
   return { meta, tabs, load: api => api.get(`/api/infra/${kind}`) };

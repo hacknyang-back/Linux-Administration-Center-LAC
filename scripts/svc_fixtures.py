@@ -261,7 +261,9 @@ def web_checks(open_page, settle, check, out, text):
 
 
 def tomcat(known=True):
-    body = {"installed": True, "active": "active", "webapps": [{"name": "ROOT", "war": False, "unpacked": True}, {"name": "lac-test-app", "war": True, "unpacked": True}],
+    body = {"installed": True, "active": "active", "webapps": [{"name": "ROOT", "war": False, "unpacked": True}, {"name": "lac-test-app", "war": True, "unpacked": True,
+                                                                                                         "war_path": "/var/lib/tomcat9/webapps/lac-test-app.war", "war_mtime": 1797000000}],
+            "logs": ["/var/log/tomcat9/catalina.2026-12-12.log", "/var/log/tomcat9/localhost.2026-12-12.log"],
             "connectors": [{"port": "8080", "protocol": "HTTP/1.1", "address": None, "redirect_port": "8443", "tls": False}] if known else None, "_source": SRC}
     if not known:
         body["error"] = {"status": "permission_required", "message": "server.xml needs root"}
@@ -830,4 +832,23 @@ def mariadb_rights_checks(open_page, settle, check, out, text):
     pg.close()
 
 
-CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks, editor_apply_checks, entry_checks, dns_flag_checks, time_sync_checks, mariadb_rights_checks]
+def tomcat_ops_checks(open_page, settle, check, out, text):
+    """§11: .war path, redeploy, Tomcat's own log files (B9)."""
+    pg = open_page("#/svc/tomcat/apps", [*tomcat(), (re.compile(r"/api/logs/file"), {"path": "/var/log/tomcat9/catalina.2026-12-12.log",
+                    "content": "SEVERE [main] org.apache.catalina.startup.HostConfig.deployWAR Error deploying web application archive", "error": "", "returncode": 0, "_source": SRC})])
+    row_ = pg.locator(".main tbody tr", has_text="lac-test-app").first
+    check("tomcat: the .war path is shown and the row offers redeploy", "/var/lib/tomcat9/webapps/lac-test-app.war" in row_.inner_text()
+          and row_.locator("button", has_text="재배포").count() == 1, row_.inner_text())
+    pg.close()
+    pg = open_page("#/svc/tomcat/logs", [*tomcat(), (re.compile(r"/api/logs/file"), {"path": "/var/log/tomcat9/catalina.2026-12-12.log",
+                    "content": "SEVERE [main] deployWAR Error deploying", "error": "", "returncode": 0, "_source": SRC})])
+    b = pg.locator(".main button", has_text="catalina.2026-12-12.log")
+    ok = b.count() == 1
+    if ok:
+        b.click()
+        settle(pg)
+    check("tomcat: catalina log file can be opened", ok and "SEVERE" in text(pg), text(pg)[-400:])
+    pg.close()
+
+
+CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks, editor_apply_checks, entry_checks, dns_flag_checks, time_sync_checks, mariadb_rights_checks, tomcat_ops_checks]

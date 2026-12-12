@@ -721,3 +721,24 @@ def test_mariadb_global_privileges_resources_and_sizes(client, monkeypatch):
     assert d["status"]["Max_used_connections"] == "7" and d["status"]["Innodb_buffer_pool_bytes_data"] == "8388608"
     assert d["sizes"] == {"mysql": 2539520, "lac_test": 0}
     assert all(k in WB.MARIADB_SQL[4] for k in ("Max_used_connections", "Slow_queries", "Innodb_buffer_pool_bytes_data"))
+
+
+def test_tomcat_war_paths_and_log_files(client, monkeypatch):
+    """§11: the .war path and time are shown; Tomcat's own log files (catalina, localhost) are listed, the newest of each kind."""
+    _installed(monkeypatch)
+    _read_answers(monkeypatch, {"tomcat.read": [(0, json.dumps({"connectors": []}))]})
+    listing = {"/var/lib/tomcat9/webapps": [{"name": "ROOT", "mtime": 1}, {"name": "lac-test.war", "mtime": 1797000000}, {"name": "lac-test", "mtime": 2}],
+               "/var/log/tomcat9": [{"name": n, "mtime": 0} for n in ("catalina.2026-12-11.log", "catalina.2026-12-12.log", "catalina.out",
+                                                                       "localhost.2026-12-12.log", "localhost_access_log.2026-12-12.txt", "manager.2026-12-12.log")]}
+    def list_dir(self, p):
+        if p not in listing:
+            raise PermissionError(p)
+        return listing[p]
+    monkeypatch.setattr(LocalExecutor, "list_dir", list_dir)
+    d = client.get("/api/infra/tomcat").json()
+    war = next(a for a in d["webapps"] if a["name"] == "lac-test")
+    assert war["war_path"] == "/var/lib/tomcat9/webapps/lac-test.war" and war["war_mtime"] == 1797000000
+    assert d["logs"] == ["/var/log/tomcat9/catalina.2026-12-12.log", "/var/log/tomcat9/catalina.out", "/var/log/tomcat9/localhost.2026-12-12.log",
+                         "/var/log/tomcat9/localhost_access_log.2026-12-12.txt"]
+    del listing["/var/log/tomcat9"]
+    assert client.get("/api/infra/tomcat").json()["logs"] is None          # unreadable folder: unknown, not "no logs"

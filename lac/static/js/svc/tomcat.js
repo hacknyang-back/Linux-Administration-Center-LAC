@@ -1,11 +1,14 @@
 // Tomcat console (tomcat9): connectors from server.xml (password and secret values never leave the privileged side),
 // deployed applications from the webapps directory, and a real HTTP request per application.
 import { t, addStrings } from '../i18n.js';
-import { h, icon, card, kv, clear, loading, sourceLine } from '../ui.js';
+import { h, icon, card, kv, clear, loading, sourceLine, fmt } from '../ui.js';
 import { listCard, mono, badge, row, deny, httpBox } from './common.js';
 import { prov } from './prov.js';
 
 addStrings({
+  'tc.on_disk': ['On disk', '디스크 상태'], 'tc.no_war': ['no .war (folder only)', '.war 없음 (폴더만)'],
+  'tc.redeploy': ['Redeploy', '재배포'], 'tc.redeploy_t': ['Copy a new .war over this one under the same name; Tomcat reloads the application.', '같은 이름으로 새 .war 를 덮어써 복사합니다. Tomcat 이 애플리케이션을 다시 읽습니다.'],
+  'tc.state_p': ['"On disk" is what the webapps folder shows. Whether the application started is answered only by a real request (Check). Stopping one application without undeploying it needs the Tomcat Manager, which LAC does not use.', '"디스크 상태"는 webapps 폴더가 보여 주는 것입니다. 애플리케이션이 실제로 시작됐는지는 실제 요청(확인)으로만 알 수 있습니다. 배포 해제 없이 한 애플리케이션만 중지하려면 LAC 가 쓰지 않는 Tomcat Manager 가 필요합니다.'],
   'tc.connectors': ['Connectors (server.xml)', '커넥터 (server.xml)'], 'tc.no_connectors': ['No connector is declared.', '선언된 커넥터가 없습니다.'],
   'tc.port': ['Port', '포트'], 'tc.protocol': ['Protocol', '프로토콜'], 'tc.address': ['Address', '주소'], 'tc.tls': ['TLS', 'TLS'],
   'tc.all_addresses': ['all', '전체'], 'tc.apps': ['Applications', '애플리케이션'], 'tc.context': ['Context path', '컨텍스트 경로'],
@@ -68,16 +71,21 @@ export const tabs = [
     };
     el.append(listCard(t('tc.apps'), [
       { key: 'name', label: t('tc.context'), sort: true, render: r => h('b.mono', path(r.name)) },
-      { key: 'war', label: '.war', render: r => r.war ? mono(`${r.name}.war`) : '—' },
-      { key: 'unpacked', label: t('inf.tc_unpacked'), render: r => badge(r.unpacked ? 'ok' : 'warn', t(r.unpacked ? 'inf.tc_unpacked' : 'inf.tc_pending')) },
+      { key: 'war', label: '.war', render: r => r.war ? h('div', mono(r.war_path || `${r.name}.war`), r.war_mtime ? h('div.tiny.muted', fmt.time(r.war_mtime)) : null) : h('span.muted', t('tc.no_war')) },
+      // what the files show (a folder unpacked from the .war), not whether the application started: use 'Check' for that
+      { key: 'unpacked', label: t('tc.on_disk'), render: r => badge(r.unpacked ? 'ok' : 'warn', t(r.unpacked ? 'inf.tc_unpacked' : 'inf.tc_pending')) },
       { key: 'ops', label: '', render: r => row(port && ws.running() ? h('button.btn.sm', { onclick: () => probe(`http://127.0.0.1:${port}${path(r.name)}`) }, t('tc.check')) : null,
+        r.war ? h('button.btn.sm', { title: t('tc.redeploy_t'), onclick: () => ws.action({ action: 'tomcat.deploy', title: `${t('tc.redeploy')}: ${path(r.name)}`, iconName: 'server',
+          fixed: { app: r.name }, fields: [{ name: 'war', label: t('inf.tc_war'), required: true, full: true, help: t('inf.tc_war_help') }] }) }, t('tc.redeploy')) : null,
         r.war ? h('button.btn.sm.danger', { onclick: () => ws.action({ action: 'tomcat.undeploy', title: `${t('inf.tc_undeploy')}: ${path(r.name)}`, iconName: 'x', fixed: { app: r.name } }) }, t('inf.tc_undeploy')) : null) }],
     data.webapps, { empty: '—', kind: 'runtime', actions: [h('button.btn.sm.primary', { onclick: () => deploy(ws) }, icon('plus', 'sm'), t('inf.tc_deploy'))] }));
+    el.append(h('p.small.muted', t('tc.state_p')));
     if (!port) el.append(h('p.small.muted', t('tc.no_http')));
     el.append(out, card('HTTP', httpBox(ws, `http://127.0.0.1:${port || 8080}/`)));
   } },
   { id: 'logs', label: ['Logs', '로그'], icon: 'logs', render(el, data, ws) {
     el.append(h('div', prov('history')));
     ws.logs(el, { unit: 'tomcat9.service' });
+    ws.logFiles(el, data.logs ?? null);     // catalina = server start/stop and errors, localhost = application errors
   } },
 ];
