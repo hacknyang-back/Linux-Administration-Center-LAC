@@ -40,6 +40,15 @@ def console_names(sites: list[dict]) -> set[str]:
     return {n for s in sites for n in (s.get("server_name", [s.get("name")])) if n and n != "_"}
 
 
+def nginx_listens(dump: str) -> set[str]:
+    """Every uncommented listen line of `nginx -T` (a server block may start on the same line)."""
+    return {" ".join(m.split()) for m in re.findall(r"(?m)^(?:[^#\n]*[{;])?[ \t]*listen[ \t]+([^;#\n]+);", dump)}
+
+
+def console_listens(servers: list[dict]) -> set[str]:
+    return {" ".join(v.split()) for s in servers for v in s.get("listen", [])}
+
+
 def listening_ports(ss_text: str) -> set[str]:
     return {m.group(1) for m in (re.match(r"^\S+\s+\d+\s+\d+\s+\S+:(\d+)\s", ln) for ln in ss_text.splitlines()) if m}
 
@@ -136,6 +145,8 @@ def compare(get) -> list[tuple[str, str, object, object]]:
         out = sh(argv, root=True)
         direct = None if out is None else names_in(out) - {"_"}
         row(f"{kind}: 사이트 이름", names, direct)
+        if kind == "nginx":
+            row("nginx: server 블록의 listen", None if sites is None else console_listens(sites), None if out is None else nginx_listens(out))
 
     # MariaDB: a direct query needs root, which this script does not have
     d = get("/api/infra/mariadb")

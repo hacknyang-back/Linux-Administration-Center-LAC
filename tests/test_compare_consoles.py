@@ -37,3 +37,11 @@ def test_listening_ports_from_ss_and_names_from_the_config_tools():
     assert C.export_paths("/srv/nfs/a  192.168.0.0/24(sync,rw)\n/srv/nfs/b  *(ro)\n") == {"/srv/nfs/a", "/srv/nfs/b"}
     assert C.zone_names("lab.test IN master\n127.in-addr.arpa IN master\n. IN hint\n") == {"lab.test", "127.in-addr.arpa", "."}
     assert C.dhcp_subnets("# subnet 1.1.1.0 netmask 255.0.0.0 {\nsubnet 10.199.0.0 netmask 255.255.255.0 {\n}\n") == {"10.199.0.0/24"}
+
+
+def test_nginx_listen_lines_compare_what_a_name_of_underscore_cannot():
+    """Every default site is `server_name _`: names alone gave '(none) == (none)' with two sites on the real node."""
+    dump = "server {\n\tlisten 80 default_server;\n\tlisten [::]:80  default_server;\n\tserver_name _;\n}\n#\tlisten 110;\nserver { listen 8083; }\n"
+    want = {"80 default_server", "[::]:80 default_server", "8083"}
+    assert C.nginx_listens(dump) == want
+    assert C.console_listens([{"listen": ["80 default_server", "[::]:80  default_server"]}, {"listen": ["8083"]}]) == want
