@@ -6,7 +6,7 @@ import { listCard, mono, badge, row, warn, deny, wrap } from './common.js';
 import { prov } from './prov.js';
 
 addStrings({
-  'sshc.settings': ['Settings', '설정 값'], 'sshc.key': ['Keyword', '항목'], 'sshc.file': ['In the files', '파일의 값'], 'sshc.effective': ['Effective (sshd -T)', '유효 값 (sshd -T)'],
+  'sshc.user': ['Account', '계정'], 'sshc.settings': ['Settings', '설정 값'], 'sshc.key': ['Keyword', '항목'], 'sshc.file': ['In the files', '파일의 값'], 'sshc.effective': ['Effective (sshd -T)', '유효 값 (sshd -T)'],
   'sshc.default': ['default', '기본값'], 'sshc.differs': ['differs', '다름'], 'sshc.match_note': ['A user is chosen: Match blocks can make the effective value differ from the global one.', '사용자를 지정했습니다. Match 블록 때문에 유효 값이 전역 값과 다를 수 있습니다.'],
   'sshc.file_error': ['A configuration file could not be read, so the file column is unknown.', '설정 파일을 읽지 못해 파일의 값은 알 수 없습니다.'],
   'sshc.listen': ['Listen (effective)', '리스닝 (유효 설정)'], 'sshc.keys': ['Authorized keys', '등록된 공개키'], 'sshc.pick_user': ['Account', '계정'],
@@ -144,11 +144,11 @@ export const tabs = [
     el.append(out);
     Promise.all([ws.get('/api/infra/ssh/sessions'), ws.get('/api/logs/logins', { n: 50 })]).then(([s, l]) => {
       const hist = (title, rows) => listCard(title, [
-        { key: 'user', label: t('inf.ssh_user'), render: r => mono(r.user) }, { key: 'host', label: t('sshc.from'), render: r => mono(r.host) },
+        { key: 'user', label: t('sshc.user'), render: r => mono(r.user) }, { key: 'host', label: t('sshc.from'), render: r => mono(r.host) },
         { key: 'tty', label: 'tty', render: r => mono(r.tty) }, { key: 'start', label: t('sshc.since'), render: r => mono(r.start || r.time || r.when) }],
       rows, { empty: t('sshc.no_history'), kind: 'history', key: 'n' });
       clear(out,
-        listCard(t('sshc.logins_now'), [{ key: 'user', label: t('inf.ssh_user'), render: r => mono(r.user) }, { key: 'tty', label: 'tty', render: r => mono(r.tty) },
+        listCard(t('sshc.logins_now'), [{ key: 'user', label: t('sshc.user'), render: r => mono(r.user) }, { key: 'tty', label: 'tty', render: r => mono(r.tty) },
           { key: 'from', label: t('sshc.from'), render: r => mono(r.from) }, { key: 'since', label: t('sshc.since'), render: r => mono(r.since) }],
         s.logins, { empty: t('sshc.no_login'), kind: 'runtime', key: 'n' }),
         listCard(t('sshc.tcp'), [{ key: 'peer', label: t('sshc.peer'), render: r => mono(r.peer) }, { key: 'local', label: t('sshc.local'), render: r => mono(r.local) }],

@@ -79,7 +79,7 @@ export const tabs = [
       { key: 'active', label: t('nfs.active'), render: r => mono(opts(r.active)) },
       { key: 'ops', label: '', render: r => r.lac ? h('button.btn.sm.danger', { onclick: () => ws.action({ action: 'nfs.export_remove', title: `${t('inf.nfs_remove')}: ${r.path}`, iconName: 'x', fixed: { path: r.path } }) }, t('inf.nfs_remove'))
         : r.file ? h('span.tiny.muted', t('inf.nfs_manual')) : null }],
-    rows, { empty: t('nfs.not_shown'), key: 'n', actions: [prov('config'),
+    rows, { empty: t('nfs.not_shown'), key: 'n', actions: [prov('runtime'),
       h('button.btn.sm.primary', { disabled: !data.installed, onclick: () => addExport(ws) }, icon('plus', 'sm'), t('inf.nfs_add'))] }));
     el.append(sourceLine(['exportfs -v', '/etc/exports']));
   } },

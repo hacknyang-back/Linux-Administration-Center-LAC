@@ -209,3 +209,19 @@
 
 /* ── small screens ───────────────────────────────────────────────────── */
 @media (max-width: 860px) { .hn-shell { grid-template-columns: 1fr; } .hn-side { display: none; } .hn-main { padding: 16px; } }
+
+/* ── data source chip: where a group of values comes from. Dashed = configuration or a record, solid = observed now ── */
+.hn-prov { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border: 1px solid var(--hn-line-strong); border-radius: var(--hn-r-chip);
+  color: var(--hn-text-2); font-size: var(--hn-fs-xs); font-weight: 600; white-space: nowrap; }
+.hn-prov.config, .hn-prov.loaded, .hn-prov.history { border-style: dashed; }
+.hn-prov.runtime, .hn-prov.probe { border-color: var(--hn-ok); }
+
+/* ── narrow screens: many tabs wrap, and a data table becomes one block per row (cells carry data-label) ── */
+.hn-tabs.wrap { flex-wrap: wrap; row-gap: 0; }
+@media (max-width: 860px) {
+  .hn-table.stack thead { display: none; }
+  .hn-table.stack, .hn-table.stack tbody, .hn-table.stack tr, .hn-table.stack td { display: block; width: auto; }
+  .hn-table.stack tr { border-bottom: 1px solid var(--hn-line); padding: 8px 0; }
+  .hn-table.stack td { border: 0; padding: 3px 14px; text-align: left; overflow-wrap: anywhere; white-space: normal; }
+  .hn-table.stack td[data-label]:not(:empty)::before { content: attr(data-label) ": "; color: var(--hn-text-2); font-size: var(--hn-fs-xs); font-weight: 600; margin-right: 4px; }
+}

@@ -144,6 +144,9 @@ LAC 는 안정성을 위해 자신의 클래스명을 유지하고 토큰만 공
 | `.explorer` `.pathbar` `.crumbs` `.places` `.fname` `.perm` `.oct` | `.hn-explorer` `.hn-pathbar` `.hn-crumbs` `.hn-places` `.hn-fname` `.hn-perm` `.hn-oct` |
 | `.tabs` `.ws-pane` | `.hn-tabs` `.hn-panel` |
 | `.svc-row` `.health-item` | `.hn-row` |
+| `.badge.prov.prov-*` (데이터 출처 칩: 점선 = 설정·기록, 실선 = 지금 관찰) | `.hn-prov.config/loaded/history/runtime/probe` |
+| `.tabs.svc-tabs` (좁은 화면에서 줄바꿈) | `.hn-tabs.wrap` |
+| `.card.stack-table` (860px 이하에서 행을 블록으로) | `.hn-table.stack` (셀에 `data-label`) |
 
 ## 7. 새 제품(FAC Aegis 등) 시작 순서
 

@@ -179,6 +179,9 @@ def run(out: Path, tmp: Path, sshd_port: int):
                 m = pg.evaluate(F.OVERFLOW)
                 raw = [k for k in keys if re.search(rf"(?<![\w.]){re.escape(k)}(?![\w.])", pg.inner_text(".main"))]
                 check(f"fixture {label} {name}: no untranslated keys", not raw, raw[:5])
+                dup = pg.evaluate("""() => [...document.querySelectorAll('.main .card-head')].map(h => [...h.querySelectorAll('.prov')].map(x => x.textContent))
+                  .filter(a => new Set(a).size !== a.length)""")
+                check(f"fixture {label} {name}: no card names the same source twice", not dup, dup[:3])
                 check(f"fixture {label} {name}: no overflow, no tiny text",
                       m["doc"] <= 0 and m["main"] <= 0 and m["table"] <= 0 and not m["over"] and not m["small"], m)
                 pg.screenshot(path=out / f"fixture-{label}-{name}.png", full_page=True)
