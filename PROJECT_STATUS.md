@@ -70,9 +70,47 @@ auto-rollback) + 9/9 (storage, LUKS).
 | O-4 | `tests/test_editor.py::test_remote_read_and_ansible_save_over_real_ssh` 간헐 실패. 조사(2026-12-12): 이 시험은 127.0.0.1 sshd 를 거쳐 실제 사용자 홈의 `~/.cache/lac-editor-backups` 에 백업을 쓰고 "새 파일이 정확히 1개" 를 확인했다. 같은 컴퓨터에서 시험 두 개가 겹치면 서로의 백업을 세거나 지운다(반복 실행과 전체 실행을 동시에 돌려 2건 재현, 개수 2 와 0). 시험이 자기 실행 단계에 적힌 백업만 확인·삭제하도록 고쳤고, 수정 후 반복 30회와 전체 2회를 겹쳐 돌려 모두 통과. 단, 처음 기록한 실패(전체 1회)는 출력을 `passed\|failed` 로 걸러 보아 실패한 줄이 남지 않았다. 이전의 "검증 단계에서 실패" 라는 표현은 근거가 없었다 | 동시 실행 경합 1건 수정. 최초 1회 실패의 원인은 확정하지 못함(다시 나면 검증 항목·실행 단계가 오류 메시지에 남음) |
 | O-3 | 공개 v1.0.1 은 선택 대상이 모든 탭에 공유된다(태그의 `api.js` 코드로 확인, v1.0.1 화면에서 재현하지는 않음) | 알려진 문제. 릴리스는 유지하기로 결정 |
 
-| O-5 | 전문 콘솔에서 `lac/core` 변경 → root 헬퍼를 다시 설치해야 함 | 관리 서버는 해결 (2026-12-12 19:19 설치본이 `lac/core` 와 같은 버전 `c5247071f695a30d`). 다른 컴퓨터에 배포할 때는 재설치 필요. `verify_privileged.py --only infra` 는 관리 서버의 서비스를 바꾸므로 미실행 |
+| O-5 | 전문 콘솔·전체 감사에서 `lac/core` 변경 → root 헬퍼를 다시 설치해야 함 | **다시 미해결 (2026-12-12 감사 수정 후)**. 관리 서버의 설치본은 감사 전 버전이라 root 작업과 root 조회(SSH 유효 포트, Apache 사이트 등)가 거부된다 — 화면에 "헬퍼 갱신 필요" 표시, `compare_consoles.py` 미검증 4. 사용자가 `sudo bash scripts/setup-privileged.sh` 를 실행해야 한다(에이전트는 실행하지 않음) |
 | O-6 | 콘솔의 **실제 서비스 검증** 부족: BIND·dhcpd·NFS·Samba·Tomcat·chrony·복제·TLS 없음 (손으로 작성한 fixture 만). DB-01 은 등록돼 있지 않아 원격 검증 불가 | 미검증. 테스트 노드(DB-01) 주소·계정 등록과 호스트 키 지문 확인이 필요 |
-| O-7 | `bandit` B314 / semgrep `use-defused-xml`: `tomcat.parse_connectors` 가 `server.xml` 을 `xml.etree` 로 읽음. 파일은 root 소유, 원격 서버의 것도 관리 서버가 해석. expat 2.4.7(엔티티 폭증 방어 포함), 외부 엔티티는 읽지 않음 | 위험 낮음으로 판단, 코드 유지 (의존성 추가 없음). 정식 릴리스 전 보안 재평가에서 다시 확인 |
+| O-7 | `bandit` B314 / semgrep `use-defused-xml` (`tomcat.parse_connectors`) | 감사 후 구조 변경: `tomcat.read` 가 대상 서버에서 `python3 -I` 스크립트로 `server.xml` 을 해석해 커넥터 필드만 JSON 으로 돌려준다. 정적 지적은 사라졌지만 해석은 여전히 표준 `xml.etree` 로 **대상 서버에서 root 로** 한다(파일은 root 소유). 정식 릴리스 전 보안 재평가에서 다시 확인 |
+
+## 전체 제품 감사·수정 (2026-12-12, `5023ca9` 이후)
+
+범위: GUI 편집기, 파일 탐색기, 통합·서버 대시보드와 서버 전환, 전문 콘솔 10종, 토폴로지, root 헬퍼·SSH·Ansible·인증·감사. 읽기 전용 감사 3건
+(보안 / 여러 서버 / 편집기·탐색기)과 직접 점검의 지적을 하나씩 실패하는 시험으로 재현한 뒤 수정했다. 수정 목록: [CHANGELOG.md](CHANGELOG.md)
+"전체 제품 감사 후 수정". 남긴 경미한 사항과 판단은 이 절 끝.
+
+| 구분 | 결과 |
+|---|---|
+| Critical | 2건 수정 — 원격 작업 인자가 관리 서버의 Ansible 템플릿으로 해석됨(`__ansible_unsafe`), 서버 전환 후에도 이전 서버의 상세 패널이 남아 새 서버에 작업 가능 |
+| 보안 Important | SSH 키 작업의 root 파일 접근(이제 사용자 권한 `runuser`), `tomcat.read` 반환 범위, 링크를 따르는 chmod/chown 의 가드·검증, SetGID 숫자 모드, LAC 자체 데이터 보호, 이동 목적지 가드 |
+| 여러 서버 Important | 대상·머리글 동시 전환, 늦은 응답 버리기, 작업 창 대상 고정·서버 이름 표시, 팔레트·최근 작업·롤백 막대의 서버 구분, 서버 정보 갱신, 대시보드 "실시간" |
+| 편집기·탐색기 Important | 원격 링크 폴더·성능, 읽지 못한 폴더, 폴더 SetGID 해제, 일괄 작업 미리보기, 계정 없는 소유자, 설정 검사 제안 범위·restart, 원격 저장 직전 재확인 |
+| 콘솔 (이전 보고의 미해결) | DHCP abandoned·정렬·따옴표, DNS in-view·읽지 못한 영역, Samba byte-range, Nginx 정렬·상속 TLS, SSH reboot 줄, 로그 화면 `last` 실패, 작업 기록 대상 필터, 1366 요약 카드, 12px 미만 글자 |
+
+검증(2026-12-12, 감사·독립 리뷰 수정 후 최종 트리 `b8ccc41` + 시험 스크립트): `pytest` 397 passed · i18n 1489 키 누락 0 · `node --check` 전체 ·
+`e2e_consoles.py` 433/433 · `e2e_fleet.py` 34/34 · `ui_audit.py --interact`(1366·1440 어둡게·1920·390, 상세 패널·작업 창 포함) 322개 화면 문제 0 ·
+`run_sast.sh`: bandit 188(HIGH 3 은 기존 archive B202), semgrep 6·semgrep-lac 6 — 이전 대비 새 지적은 fixture 문자열 `0.0.0.0` 2건(B104, 시험 데이터)뿐,
+O-7 의 B314·use-defused-xml 은 사라짐, gitleaks 는 기존 xterm 오탐 1건, pip-audit 는 ansible-core `PYSEC-2026-3458`(기존) ·
+`compare_consoles.py` 24항목 같음 20·다름 0·미검증 4 — 미검증 4 중 2건(SSH 유효 포트, Apache 사이트)은 헬퍼가 이전 버전이라 root 조회가 거부된 것(O-5).
+독립 리뷰(새 컨텍스트): Critical 0, Important 2(DNS 개요가 읽지 못한 영역 파일을 "정상" 으로, LAC 데이터 보호가 백업·압축 대상에 빠짐), Minor 9 — 모두 수정.
+간헐: 한 번의 전체 실행에서 시간 콘솔 fixture 2건이 실패했으나 단독 실행과 다음 전체 실행에서 통과. 원인 미확정(대기 시간 문제로 추정, 근거 없음).
+
+실제 Linux 검증 범위: 관리 서버 `dev-linux-01` 에서 읽기만(서비스·패키지·세션·시간·포트). 원격은 같은 컴퓨터의 127.0.0.1 임시 sshd 뿐.
+**하지 않은 것**: root 로 SSH 키 작업 실행(헬퍼 재설치 전에는 거부됨), DB-01 등 다른 노드, BIND·dhcpd·NFS·Samba·Tomcat·chrony 실제 서버, 패키지 설치·
+서비스 변경. Trust Center 평가 증거(`assurance.json`)는 갱신하지 않았다(O-1 그대로).
+
+판단(비용 포함):
+- `/api/infra/ssh?user=` 는 고치지 않음 — `ssh.effective` 가 이름을 검증하고 `getent` 에는 argv 로만 전달된다.
+- 원격 저장의 경합은 완전히 닫을 수 없음 — Ansible copy 에 비교 후 교체가 없어 재확인 뒤 SSH 왕복 하나만큼의 틈이 남는다.
+- 1366×768 배치 시험은 헬퍼 안내 띠 높이를 빼고 잰다 — 띠가 보이면 탭이 약 60px 아래에 있다.
+- O-4 간헐 실패: 이번 전체 실행들에서 재현되지 않음. 원인은 계속 미확정.
+
+남긴 경미한 사항: 토폴로지 문구(모든 주소, `:22` 고정, 캐시된 "방금", 건너뛴 앱 검사의 녹색) · 통합 대시보드에서 읽지 못한 CPU 가 "없음" 으로 표시되지 않음,
+OS 칸 이름 없음 · 관리 서버 전체 화면이 원격 칩 아래 보임 · 감사 기록이 서버 이름으로 저장돼 이름 변경 전 기록은 서버 필터에서 빠짐 · 편집기·탐색기 경미 항목
+(링크가 상위 경로일 때 "실제 파일 열기" 대상, 폴더 열기 요청 순서, "파일에서 보기" 가 저장 안 한 편집을 버림, 알 수 없는 ACL 상태, 원격 백업 정리 없음,
+`/api/editor/check` 의 임시 파일, 대문자·점이 든 계정 이름의 chown 거부, 원격 SSH 계정 자신의 `authorized_keys` 가드 없음, `\r`·짝 없는 서로게이트에서 HTTP 500,
+혼합 줄바꿈의 상태 표시).
 
 ## 서비스별 전문 관리 콘솔 (v1.2.0 후보, 2026-12-12, 브랜치 `feature/lac-service-consoles`)
 
@@ -103,8 +141,8 @@ auto-rollback) + 9/9 (storage, LUKS).
 최종 검증(2026-12-12, 커밋 `b480eda`): `pytest` 357 passed · i18n 1470 키 누락 0 · `e2e_consoles.py` 407/407 · `e2e_fleet.py` 34/34 ·
 `ui_audit.py`(로컬 4개 화면 크기) 322개 화면 문제 0 · `compare_consoles.py` 24항목 같음 22·다름 0·미검증 2 · `run_sast.sh` 는 O-7 과 기존 항목 외 새 지적 없음.
 
-브랜치 리뷰에서 남긴 경미한 사항: 따옴표 속 `}` 가 있는 임대의 호스트명 누락 · abandoned 임대가 "만료 전" 수에 포함 · 권한 때문에 못 읽은 영역 파일이
-"검사 실패" · `file` 없는 primary 의 라벨 · 임대 끝 시각 정렬에서 "만료 없음" 이 앞.
+브랜치 리뷰에서 남긴 경미한 사항(따옴표 속 `}`, abandoned 임대, 권한 때문에 못 읽은 영역 파일, `file` 없는 primary 의 라벨, "만료 없음" 정렬)은
+전체 감사에서 모두 수정했다(위 "전체 제품 감사·수정").
 
 다음 단계: DB-01 등록 후 조회 검증 → 테스트 노드에서 `verify_*.py` 실행 → 정식 릴리스 전 보안 재평가(Trust Center 는 그때까지 "평가 이후 코드 변경" 표시).
 전문 관리 콘솔 1차 분석(2026-12-12, 코드 변경 없음): [docs/SERVICE_CONSOLES_AUDIT.md](docs/SERVICE_CONSOLES_AUDIT.md), 계획 [docs/SERVICE_CONSOLES_PLAN.md](docs/SERVICE_CONSOLES_PLAN.md).

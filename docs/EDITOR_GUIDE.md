@@ -54,8 +54,10 @@ CodeMirror 6 을 `lac/static/vendor/codemirror/cm6.js` 로 로컬 번들(CDN 없
 
 저장은 파일만 바꿉니다. 서비스는 **reload/restart 하지 않습니다.** 저장 후 편집기에 "다음 단계(자동 아님)" 카드:
 
-* **활성 구성 검사** (`infra.check`: `nginx -t`, `apache2ctl configtest`, `sshd -t`, `named-checkconf -z`, `testparm -s`, `dhcpd -t` …) — 범위 표시: *저장 후 서버의 실제 활성 구성 전체*.
+* **활성 구성 검사** (`infra.check`: `nginx -t`, `apache2ctl configtest`, `sshd -t`, `named-checkconf -z`, `testparm -s`, `dhcpd -t`) — 범위 표시: *저장 후 서버의 실제 활성 구성 전체*.
+  설정 파일을 실제로 해석하는 이 6개 서비스에만 제안합니다. NFS(`exportfs -v`), 시간(`timedatectl show`), MariaDB(`mariadb-admin ping`)의 명령은 편집한 파일을 읽지 않으므로 검사로 제안하지 않습니다.
 * **적용** — `service.reload <unit>` 또는 유닛 파일이면 `systemctl daemon-reload` (`service.daemon_reload`). 각각 별도 액션(미리보기·감사).
+  reload 를 지원하지 않는 유닛(`systemctl show -p CanReload` 가 `no`, 예: `systemd-timesyncd`)에는 `service.restart` 를 제안합니다.
   reload 결과의 검증은 "유닛이 active" 까지입니다. `nginx -s reload` 처럼 신호만 보내고 끝나는 서비스는 직후 한두 요청이 이전
   설정으로 처리될 수 있으니 실제 요청(`curl`)으로 확인하세요(개발 VM 에서 관찰).
 * 저장하면 먼저 **결과 시트**(실행된 내부 API, 헬퍼 경유 여부, 백업 경로, 검증)가 뜨고, 닫으면 편집기에 위 카드가 남습니다.
@@ -66,7 +68,8 @@ CodeMirror 6 을 `lac/static/vendor/codemirror/cm6.js` 로 로컬 번들(CDN 없
 
 * 읽기: 선택한 서버에서 SSH 계정 권한으로 `python3 -I -c <고정 읽기 스크립트> <경로> <최대 크기>` (로컬과 같은 코드).
 * 저장: 기존 Ansible 경로 — `file`(백업 디렉터리), `copy remote_src`(백업), `copy`(관리 서버의 0600 임시 파일 → 대상, owner/group/mode 지정). 시스템 파일은 연결 테스트에서 비밀번호 없는 sudo 가 확인된 경우만(`--become`). 실패는 실패로 표시.
-* 한계(문서화된 잔여 위험): 원격 사전 검사와 Ansible copy 사이의 짧은 TOCTOU 창(Ansible copy 자체의 checksum 비교는 있음), 원격 xattr/ACL 은 보존할 수 없어 그런 파일은 읽기 전용.
+* 백업을 만든 뒤, 파일을 바꾸기 직전에 서버의 파일을 **다시 읽어** 연 버전과 다르면 저장하지 않습니다(2026-12-12 감사 후 추가, 127.0.0.1 sshd 로 시험).
+* 한계(문서화된 잔여 위험): 그 재확인과 Ansible copy 사이의 마지막 SSH 왕복 하나만큼의 TOCTOU 창은 남습니다(Ansible copy 에는 비교 후 교체 기능이 없음). 원격 xattr/ACL 은 보존할 수 없어 그런 파일은 읽기 전용.
 * 검증 범위: 자동 테스트는 **같은 컴퓨터의 임시 비root sshd(127.0.0.1)** 를 원격 대상으로 사용합니다. 별도 원격 서버(DB-01 등)에서의 저장은 v1.1 에서 **NOT VERIFIED** — VERIFICATION.md.
 
 ## 7. root 헬퍼
