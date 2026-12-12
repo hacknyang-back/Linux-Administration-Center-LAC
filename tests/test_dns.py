@@ -11,7 +11,7 @@ def test_parsers():
     d = D.parse_dump("zone a.lan/IN: loaded serial 3\na.lan.\t300\tIN SOA\tns.a.lan. h.a.lan. 3 1 1 1 1\nwww.a.lan.\t300\tIN A\t10.0.0.1\nOK\n")
     assert [r["type"] for r in d] == ["SOA", "A"] and d[1]["value"] == "10.0.0.1"
     q = D.parse_dig(";; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 1\n;; flags: qr aa\n")
-    assert q == {"status": "NXDOMAIN", "answer": []}
+    assert q == {"status": "NXDOMAIN", "answer": [], "authority": [], "flags": ["qr", "aa"], "server": None, "authoritative": True, "recursion_available": False}
 
 
 def test_rdata_validation():
@@ -534,3 +534,32 @@ def test_parse_zones_in_view_reference():
     conf = 'view "a" { zone "x.test" { type primary; file "db.x"; }; };\nview "b" { zone "x.test" { in-view "a"; }; };\n'
     a, b = D.parse_zones(conf)
     assert a["in_view"] is None and b["in_view"] == "a" and b["type"] == "" and b["file"] is None
+
+
+def test_parse_dig_reads_flags_and_the_server_that_answered():
+    """aa = the answering server is authoritative for the name (BIND for its own zone); without aa the answer came from a
+    resolver's cache or recursion (systemd-resolved, a forwarder) — the classroom difference between the two."""
+    from lac.core.actions import dns as DN
+    out = (";; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4242\n;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1\n"
+           "www.lab.test.\t\t3600\tIN\tA\t192.0.2.10\n\n;; Query time: 0 msec\n;; SERVER: 127.0.0.1#53(127.0.0.1) (UDP)\n;; WHEN: Sun Dec 13 10:00:00 KST 2026\n")
+    d = DN.parse_dig(out)
+    assert d["status"] == "NOERROR" and d["flags"] == ["qr", "aa", "rd"] and d["authoritative"] is True
+    assert d["server"] == "127.0.0.1#53" and d["answer"] == ["www.lab.test.\t\t3600\tIN\tA\t192.0.2.10"]
+    rec = DN.parse_dig(out.replace("qr aa rd", "qr rd ra"))
+    assert rec["authoritative"] is False and rec["recursion_available"] is True
+    none = DN.parse_dig(";; communications error to 127.0.0.1#53: connection refused\n")
+    assert none["status"] is None and none["authoritative"] is None and none["flags"] is None   # not read, not "no"
+
+
+def test_query_types_include_srv_without_widening_record_add():
+    from lac.core.actions import dns as DN
+    assert "SRV" in DN.QUERY_TYPES and "SRV" not in DN.TYPES
+
+
+def test_parse_dig_keeps_authority_lines_out_of_the_answer():
+    from lac.core.actions import dns as DN
+    out = (";; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 1\n;; flags: qr rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 1, ADDITIONAL: 1\n\n"
+           ";; ANSWER SECTION:\nubuntu.com.\t\t60\tIN\tA\t185.125.190.20\n\n;; AUTHORITY SECTION:\nubuntu.com.\t\t60\tIN\tNS\tns1.canonical.com.\n\n"
+           ";; Query time: 3 msec\n;; SERVER: 127.0.0.53#53(127.0.0.53) (UDP)\n")
+    d = DN.parse_dig(out)
+    assert d["answer"] == ["ubuntu.com.\t\t60\tIN\tA\t185.125.190.20"] and d["authority"] == ["ubuntu.com.\t\t60\tIN\tNS\tns1.canonical.com."]

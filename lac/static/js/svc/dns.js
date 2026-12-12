@@ -6,6 +6,8 @@ import { h, clear, icon, card, loading, sourceLine, dataTable, kv } from '../ui.
 import { prov } from './prov.js';
 
 addStrings({
+  'dns.aa': ['Authoritative answer (aa)', '권한 있는 응답 (aa)'], 'dns.not_aa': ['Not authoritative: recursion / cache', '권한 없는 응답: 재귀 / 캐시'],
+  'dns.flags_unread': ['Flags not read (no answer header)', '플래그를 읽지 못함 (응답 헤더 없음)'], 'dns.authority': ['Authority section (not part of the answer)', 'Authority 섹션 (응답 레코드 아님)'],
   'dns.views': ['This server uses views ({v}). They are read-only here: change records by editing the zone file.',
     '이 서버는 view 구성({v})을 씁니다. view 는 읽기만 지원합니다. 레코드 변경은 영역 파일을 직접 편집하세요.'],
   'dns.view_query': ['The server answers from the view that matches the address of the query, which may not be this one.',
@@ -40,7 +42,12 @@ export const meta = { id: 'dns', title: ['DNS (BIND9)', 'DNS (BIND9)'], audit: '
   desc: ['Zones and records as BIND reads them, compared with what the server answers.', 'BIND 가 읽는 그대로의 영역·레코드를 실제 응답과 비교합니다.'] };
 export const load = api => api.get('/api/infra/dns');
 
-const TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'PTR', 'NS'];
+const TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'PTR', 'NS'];       // records LAC can add
+const QTYPES = [...TYPES, 'SRV', 'SOA'];                               // what can be asked / compared
+// header flags of the answer: aa = the server is authoritative for the name (BIND for its own zone); without it the answer
+// came from recursion or a cache (systemd-resolved, a forwarder). Unread flags are said, not guessed.
+const authBadge = (aa, flags) => aa == null ? h('span.badge.warn', t('dns.flags_unread'))
+  : h('span.badge', { class: aa ? 'ok' : 'info', title: `flags: ${(flags || []).join(' ')}` }, aa ? t('dns.aa') : t('dns.not_aa'), h('span.mono.tiny', ` · ${(flags || []).join(' ')}`));
 const short = (n, z) => n === z + '.' ? '@' : n.endsWith('.' + z + '.') ? n.slice(0, -(z.length + 2)) : n;
 const mine = data => data.zones.filter(z => !(z.system ?? z.type === 'hint'));
 const primary = z => z.type === 'master' || z.type === 'primary';
@@ -86,7 +93,7 @@ async function compare(ws, z, r) {
     z.view ? h('div.guard.warn', icon('info'), h('div', t('dns.view_query'))) : null,
     h('div', h('span.badge', { class: d.match === 'same' ? 'ok' : d.match === 'differs' ? 'err' : 'warn' }, t(`dns.${d.match}`, { status: d.answer.status || '?' }))),
     h('div.row', { style: { gap: '8px', alignItems: 'center' } }, h('b.small', t('dns.in_file')), prov('config')), list(d.file),
-    h('div.row', { style: { gap: '8px', alignItems: 'center' } }, h('b.small', t('dns.answered', { server: d.answer.server })), prov('probe')), list(d.answer.values),
+    h('div.row', { style: { gap: '8px', alignItems: 'center' } }, h('b.small', t('dns.answered', { server: d.answer.answered_by || d.answer.server })), authBadge(d.answer.authoritative, d.answer.flags), prov('probe')), list(d.answer.values),
     d.dynamic || d.signed ? h('p.small.muted', t('dns.file_view')) : d.match === 'differs' ? h('p.small.muted', t('dns.differs_hint')) : null,
     sourceLine(d._source)));
 }
@@ -151,7 +158,7 @@ export const tabs = [
       { key: 'type', label: t('dns.type'), sort: true, render: r => h('span.badge', r.type) },
       { key: 'value', label: t('dns.value'), render: r => h('span.mono.small', { style: { overflowWrap: 'anywhere' } }, r.value) },
       { key: 'ops', label: '', render: r => h('div.row', { style: { gap: '4px', flexWrap: 'wrap' } },
-        [...TYPES, 'SOA'].includes(r.type) && ws.running() ? h('button.btn.sm.ghost', { title: t('dns.compare_t'), onclick: () => compare(ws, z, r) }, t('dns.compare')) : null,
+        QTYPES.includes(r.type) && ws.running() ? h('button.btn.sm.ghost', { title: t('dns.compare_t'), onclick: () => compare(ws, z, r) }, t('dns.compare')) : null,
         editable(z) && lac.has(`${r.label} ${r.type}`) ? h('button.btn.sm.ghost', { onclick: () => removeRecord(ws, z, r) }, t('dns.rr_remove')) : null) }] });
     table.setRows(z.records.map((r, i) => ({ ...r, label: short(r.name, z.zone), key: i })));
     el.append(h('div.row', { style: { gap: '8px', flexWrap: 'wrap', alignItems: 'center' } }, h('span.small.muted', t('dns.pick_zone')), select,
@@ -161,7 +168,7 @@ export const tabs = [
   } },
   { id: 'query', label: ['Query', '질의'], icon: 'search', render(el, data, ws) {
     const name = h('input.input', { value: ws.params.name || '', placeholder: 'www.example.lan', 'aria-label': t('dns.name'), style: { width: '240px', maxWidth: '100%' } });
-    const type = h('select.input', { 'aria-label': t('dns.type') }, [...TYPES, 'SOA'].map(x => h('option', { value: x }, x)));
+    const type = h('select.input', { 'aria-label': t('dns.type') }, QTYPES.map(x => h('option', { value: x }, x)));
     const server = h('input.input', { value: '127.0.0.1', 'aria-label': t('dns.server'), style: { width: '160px', maxWidth: '100%' } });
     const out = h('div');
     const ask = async () => {
@@ -170,8 +177,9 @@ export const tabs = [
         const r = await ws.get('/api/infra/dns/query', { name: name.value.trim(), type: type.value, server: server.value.trim() });
         clear(out, h('div.stack', { style: { gap: '8px' } }, h('div.row', { style: { gap: '8px', flexWrap: 'wrap', alignItems: 'center' } },
           h('span.badge', { class: r.status === 'NOERROR' && r.answer.length ? 'ok' : r.status === 'NOERROR' ? 'warn' : 'err' }, r.status || `exit ${r.returncode}`),
-          h('span.small.muted', t('dns.answers', { n: r.answer.length, server: server.value.trim() })), prov('probe')),
-        r.answer.length ? h('pre.code.plain.small', r.answer.join('\n')) : null, sourceLine(r._source)));
+          h('span.small.muted', t('dns.answers', { n: r.answer.length, server: r.server || server.value.trim() })), authBadge(r.authoritative, r.flags), prov('probe')),
+        r.answer.length ? h('pre.code.plain.small', r.answer.join('\n')) : null,
+        r.authority?.length ? [h('div.tiny.muted', t('dns.authority')), h('pre.code.plain.small', r.authority.join('\n'))] : null, sourceLine(r._source)));
       } catch (e) {
         clear(out, h('div.guard.deny', icon('alert'), h('div', String(e.detail || e))));
       }

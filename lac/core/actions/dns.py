@@ -24,7 +24,8 @@ ZONE_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z
 LABEL_RE = re.compile(r"^(@|\*|[A-Za-z0-9_]([A-Za-z0-9_-]{0,62})(\.[A-Za-z0-9_]([A-Za-z0-9_-]{0,62}))*)$")
 HOST_RE = re.compile(r"^([A-Za-z0-9_]([A-Za-z0-9_-]{0,62})\.)*[A-Za-z0-9_]([A-Za-z0-9_-]{0,62})\.?$")
 SOA_SERIAL = r"(\bSOA\s+\S+\s+\S+\s*\(?\s*)"
-TYPES = ["A", "AAAA", "CNAME", "MX", "TXT", "PTR", "NS"]
+TYPES = ["A", "AAAA", "CNAME", "MX", "TXT", "PTR", "NS"]          # records LAC can add (values validated per type)
+QUERY_TYPES = TYPES + ["SRV", "SOA"]                              # what may be asked and compared
 BUILTIN = {"/etc/bind/db.local", "/etc/bind/db.127", "/etc/bind/db.0", "/etc/bind/db.255", "/etc/bind/db.empty"}
 
 
@@ -105,9 +106,22 @@ def parse_dump(text: str) -> list[dict]:
 
 
 def parse_dig(text: str) -> dict:
+    """dig output: status, header flags (aa = authoritative answer, ra = recursion available), the server that answered
+    (;; SERVER:), the answer lines. A missing header means nothing was read: flags/authoritative stay None, never False."""
     st = re.search(r"status: (\w+)", text)
-    ans = [ln for ln in text.splitlines() if ln and not ln.startswith(";")]
-    return {"status": st.group(1) if st else None, "answer": ans}
+    fl = re.search(r"^;; flags: ([a-z ]*)(?:;|$)", text, re.M)
+    sv = re.search(r"^;; SERVER: (\S+?)(?:\(|\s|$)", text, re.M)
+    flags = fl.group(1).split() if fl else None
+    sec, secs = None, {}
+    for ln in text.splitlines():
+        m = re.match(r";; (\w+) SECTION:", ln)
+        if m:
+            sec = m.group(1).lower()
+        elif ln and not ln.startswith(";"):
+            secs.setdefault(sec, []).append(ln)       # records before any section header (short output) count as answer
+    ans = secs.get("answer", []) + secs.get(None, [])
+    return {"status": st.group(1) if st else None, "answer": ans, "authority": secs.get("authority", []), "flags": flags, "server": sv.group(1) if sv else None,
+            "authoritative": None if flags is None else "aa" in flags, "recursion_available": None if flags is None else "ra" in flags}
 
 
 def primary(t: str) -> bool:

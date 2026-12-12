@@ -287,7 +287,7 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
     def _dig(ex, name: str, type_: str, server: str):
         """dig @SERVER NAME TYPE on the selected server (argv only; name and server are checked by the callers)."""
         what = ["-x", name] if re.fullmatch(r"[0-9.:a-fA-F]+", name) and type_ == "PTR" else [name, type_]
-        return ex.run(["dig", f"@{server}", *what, "+nocmd", "+noquestion", "+nostats", "+noadditional", "+time=2", "+tries=1"])
+        return ex.run(["dig", f"@{server}", *what, "+nocmd", "+noquestion", "+noadditional", "+time=2", "+tries=1"])
 
     def _dns_server(server: str) -> str:
         from ..core.actions import dns as DN
@@ -337,7 +337,7 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
     def infra_dns_query(request: Request, name: str, type: str = "A", server: str = "127.0.0.1", sess=Depends(require)):
         """Real DNS query from the selected server: dig @SERVER NAME TYPE (no recursion flag change)."""
         from ..core.actions import dns as DN
-        if type not in DN.TYPES + ["SOA", "ANY"] or not DN.HOST_RE.fullmatch(name.strip(".") + ".") and not re.fullmatch(r"[0-9.:a-fA-F]+", name):
+        if type not in DN.QUERY_TYPES + ["ANY"] or not DN.HOST_RE.fullmatch(name.strip(".") + ".") and not re.fullmatch(r"[0-9.:a-fA-F]+", name):
             raise HTTPException(400, "invalid name or type")
         _dns_server(server)
         with trace() as calls:
@@ -349,7 +349,7 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                           sess=Depends(require)):
         """One record set of a primary zone as the zone file has it, next to what the server answers now."""
         from ..core.actions import dns as DN
-        if type not in DN.TYPES + ["SOA"] or not re.fullmatch(r"(?!-)(?:[A-Za-z0-9_*-]+\.)+", name):
+        if type not in DN.QUERY_TYPES or not re.fullmatch(r"(?!-)(?:[A-Za-z0-9_*-]+\.)+", name):
             raise HTTPException(400, "invalid name or type")
         _dns_server(server)
         ex = ex_for(request)
@@ -372,7 +372,8 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                  "same" if {norm(v) for v in in_file} == {norm(v) for v in values} else "differs")
         return {"zone": zone, "view": z["view"], "name": name, "type": type, "file": in_file, "match": match,
                 "dynamic": z["dynamic"], "signed": z["signed"],
-                "answer": {"status": answer["status"], "values": values, "server": server}, "_source": calls}
+                "answer": {"status": answer["status"], "values": values, "server": server, "answered_by": answer["server"],
+                           "flags": answer["flags"], "authoritative": answer["authoritative"]}, "_source": calls}
 
     @app.get("/api/infra/time")
     def infra_time(request: Request, sess=Depends(require)):

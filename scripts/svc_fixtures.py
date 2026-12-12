@@ -784,4 +784,18 @@ def entry_checks(open_page, settle, check, out, text):
     pg.close()
 
 
-CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks, editor_apply_checks, entry_checks]
+def dns_flag_checks(open_page, settle, check, out, text):
+    """§7.3: an answer says whether it is authoritative (aa) and which server answered; authority lines are not answers (B6)."""
+    q = {"status": "NOERROR", "answer": ["www.lab.test.\t60\tIN\tA\t192.0.2.10"], "authority": ["lab.test.\t60\tIN\tNS\tns.lab.test."],
+         "flags": ["qr", "rd", "ra"], "server": "127.0.0.53#53", "authoritative": False, "recursion_available": True, "raw": "", "returncode": 0, "_source": SRC}
+    pg = open_page("#/svc/dns/query", [*dns(), (re.compile(r"/api/infra/dns/query"), q)])
+    pg.locator(".main input").nth(1).fill("www.lab.test")
+    pg.locator(".main button", has_text="질의").last.click()
+    settle(pg)
+    tx = text(pg)
+    check("dns query: a recursive answer is labelled 'not authoritative' with the answering server",
+          "권한 없는 응답" in tx and "127.0.0.53#53" in tx and "Authority" in tx and "SRV" in pg.locator(".main select").inner_text(), tx[-600:])
+    pg.close()
+
+
+CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks, editor_apply_checks, entry_checks, dns_flag_checks]
