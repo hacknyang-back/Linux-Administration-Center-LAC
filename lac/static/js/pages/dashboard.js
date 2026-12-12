@@ -66,12 +66,12 @@ export async function render(root, ctx) {
       h('div.grid.c2', card(t('dash.disks'), diskBox, { iconName: 'disk', flush: true, actions: h('a.small', { href: '#/storage' }, t('nav.storage'), ' →') }),
         card(t('dash.cores'), heatBox, { iconName: 'cpu' }))),
     h('div.stack',
-      card(t('dash.summary'), sumBox, { iconName: 'shieldcheck' }),
+      card(t('dash.summary'), sumBox, { iconName: 'shieldcheck', flush: true }),
       card(t('dash.services'), svcBox, { iconName: 'server', flush: true, actions: h('a.small', { href: '#/services' }, t('dash.all'), ' →') }),
       card(t('dash.recent'), actBox, { iconName: 'history', flush: true, actions: h('a.small', { href: '#/audit' }, t('dash.all'), ' →') }))), src);
 
-  const cpuChart = lineChart(c1, { series: [{ color: '--chart-1', label: 'CPU' }, { color: '--chart-2', label: 'MEM', fill: false }], max: 100, fmtY: v => `${Math.round(v)}%` });
-  const netChart = lineChart(c2, { series: [{ color: '--chart-1', label: 'RX' }, { color: '--chart-2', label: 'TX' }], fmtY: v => fmt.rate(v) });
+  const cpuChart = lineChart(c1, { series: [{ color: '--chart-1', label: 'CPU', fill: false }, { color: '--chart-2', label: 'MEM', fill: false }], max: 100, fmtY: v => `${Math.round(v)}%` });
+  const netChart = lineChart(c2, { series: [{ color: '--chart-1', label: 'RX', fill: false }, { color: '--chart-2', label: 'TX', fill: false }], fmtY: v => fmt.rate(v) });
 
   let d = null;
   async function recent() {
@@ -98,9 +98,9 @@ export async function render(root, ctx) {
       bar(x.percent, RO.includes(x.fstype) ? 'neutral' : ''), h('div.sub.tiny.muted', { style: { marginTop: '5px' } }, `${x.source} · ${x.fstype}`))));
     clear(svcBox, d.services.map(s => {
       const on = s.active === 'active';
-      const act = (a, ic, k) => h('button.btn.ghost.icon.sm', { title: t(k), 'aria-label': `${t(k)} ${s.unit}`, onclick: () => quick(a, { unit: s.unit }, `${t(k)}: ${s.unit}`, ic, t(k)) }, icon(ic, 'sm'));
+      const act = (a, ic, k) => h('button.btn.sm', { title: `${t(k)} ${s.unit}`, 'aria-label': `${t(k)} ${s.unit}`, onclick: () => quick(a, { unit: s.unit }, `${t(k)}: ${s.unit}`, ic, t(k)) }, t(k));
       return h('div.svc-row', h('span.dot', { class: on ? 'ok' : s.active === 'failed' ? 'err' : '' }),
-        h('div.s-main', h('b', s.unit.replace('.service', '')), h('span', `${s.active} · ${s.enabled} · ${s.description}`)),
+        h('div.s-main', h('b.mono', s.unit.replace('.service', '')), h('span', `${s.active} · ${s.enabled} · ${s.description}`)),
         h('div.s-act', on ? [act('service.restart', 'restart', 'dash.restart'), act('service.stop', 'stop', 'dash.stop')] : act('service.start', 'play', 'dash.start')));
     }));
     clear(src, sourceLine(d._source));
@@ -119,10 +119,12 @@ export async function render(root, ctx) {
     const failed = d.services.filter(s => s.active === 'failed');
     const full90 = d.disks.filter(x => x.percent >= 90 && !RO.includes(x.fstype));
     const hs = ctx.meta.helper;
-    const checks = [[p.cpu <= 90, 'dash.check_cpu', t('sum.cpu_high')], [p.mem <= 90, 'dash.check_mem', t('sum.mem_high')],
-      [!full90.length, 'dash.check_disk', full90.map(x => t('sum.disk_high', { m: x.target, p: x.percent })).join(', ')],
-      [!failed.length, 'dash.check_svc', failed.map(s => t('sum.svc_failed', { u: s.unit })).join(', ')], ctx.target ? null : [hs.usable && hs.current, 'dash.check_helper', t('sum.helper')]].filter(Boolean);
-    clear(sumBox, checks.map(([ok, k, bad]) => h('div.health-item', icon(ok ? 'check' : 'alert', ok ? 'ok' : 'warn'), h('span', ok ? t(k) : bad))));
+    const rw = d.disks.filter(x => !RO.includes(x.fstype)), maxFs = rw.length ? Math.max(...rw.map(x => x.percent)) : null;
+    const checks = [[p.cpu <= 90, 'dash.check_cpu', t('sum.cpu_high'), `${Math.round(p.cpu)}%`], [p.mem <= 90, 'dash.check_mem', t('sum.mem_high'), `${Math.round(p.mem)}%`],
+      [!full90.length, 'dash.check_disk', full90.map(x => t('sum.disk_high', { m: x.target, p: x.percent })).join(', '), maxFs === null ? null : `max ${maxFs}%`],
+      [!failed.length, 'dash.check_svc', failed.map(s => t('sum.svc_failed', { u: s.unit })).join(', '), `${failed.length}`],
+      ctx.target ? null : [hs.usable && hs.current, 'dash.check_helper', t('sum.helper'), null]].filter(Boolean);
+    clear(sumBox, checks.map(([ok, k, bad, v]) => h('div.health-item', icon(ok ? 'check' : 'alert', ok ? 'ok' : 'warn'), h('span', ok ? t(k) : bad), v === null ? null : h('span.mono-chip', v))));
   }
   let last = 0;
   async function poll() {

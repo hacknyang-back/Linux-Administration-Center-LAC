@@ -165,7 +165,9 @@ function renderLast(r) {
   if (!r) return clear(sbLast, icon('terminal', 'sm'), h('span', t('sb.none')));
   const s = (r.steps || [])[0];
   const cmd = s ? (s.kind === 'api' ? (s.api || s.display) : s.display) : (r.cli || [])[0] || r.action;
-  clear(sbLast, h('span.dot', { class: cls[r.status] || 'warn' }), h('span', t('sb.last') + ':'), h('code', (s && s.privileged ? '# ' : '$ ') + cmd), h('span', `· ${r.title || r.action}`));
+  const rc = s && s.kind !== 'api' && Number.isInteger(s.returncode) ? s.returncode : null;   // only a real exit status of a command that ran
+  clear(sbLast, h('span.dot', { class: cls[r.status] || 'warn' }), h('span', t('sb.last') + ':'), h('code', (s && s.privileged ? '# ' : '$ ') + cmd),
+    rc === null ? null : h('span.sb-exit', { class: rc ? 'bad' : '' }, `exit ${rc}`), h('span.hide-sm', `· ${r.title || r.action}`));
 }
 export function helperNotice() {
   const hs = state.meta.helper;

@@ -1,0 +1,2310 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HackNyang LAC — lab-01 파일과 권한</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    /* Grounds */
+    --bg-page: #e9e8ec;
+    --bg-panel: #f7f6f9;
+    --bg-panel-head: #f0eef2;
+    --bg-sidebar: #f0eef0;
+    --bg-sidebar-active: #dedde2;
+    --bg-topbar: #f0eef1;
+    --bg-surface: #ffffff;
+    --bg-surface-hover: #f7f6f9;
+
+    /* Ink */
+    --ink-primary: #17171a;
+    --ink-dark-hover: #141416;
+    --ink-secondary: #6e6b76;
+    --ink-muted: #7b7882;
+
+    /* Lines */
+    --line-hairline: #dedde2;
+    --line-strong: #cfcfd6;
+
+    /* States */
+    --state-good: #3fb68b;
+    --state-good-bg: #effaf3;
+    --state-good-ring: #2da876;
+    --state-warn: #e8a23a;
+    --state-warn-bg: #fdf6ea;
+    --state-warn-ring: #d68f27;
+    --state-crit: #e5484d;
+
+    /* Code syntax (muted, refined) */
+    --code-kw: #5a4fcf;
+    --code-dir: #1b6ca8;
+    --code-str: #25855a;
+    --code-num: #b45309;
+    --code-var: #7c3aed;
+
+    /* Typography */
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    /* Radii */
+    --radius-panel: 10px;
+    --radius-btn: 6px;
+    --radius-chip: 4px;
+    --radius-mascot: 5px;
+
+    /* Shadows */
+    --shadow-card: 0 1px 2px rgba(23, 23, 26, 0.04);
+    --shadow-panel: 0 2px 8px rgba(23, 23, 26, 0.03);
+    --shadow-icon: 0 1px 2px rgba(23, 23, 26, 0.06);
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg-page);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    line-height: 20px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  .app-shell {
+    display: grid;
+    grid-template-columns: 236px 1fr;
+    min-height: 100vh;
+    width: 100%;
+  }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    background: var(--bg-sidebar);
+    border-right: 1px solid var(--line-hairline);
+    display: flex;
+    flex-direction: column;
+    padding: 14px 12px;
+    min-height: 100vh;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 2px 4px 12px;
+  }
+
+  .mascot-tile {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-mascot);
+    background: var(--ink-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .brand-name {
+    font-size: 14.5px;
+    line-height: 18px;
+    font-weight: 700;
+    letter-spacing: -0.25px;
+    color: var(--ink-primary);
+  }
+
+  .brand-sub {
+    font-size: 11px;
+    line-height: 14px;
+    font-weight: 500;
+    color: var(--ink-secondary);
+  }
+
+  .server-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--line-hairline);
+    border-radius: var(--radius-panel);
+    padding: 9px 10px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-bottom: 10px;
+    box-shadow: var(--shadow-card);
+    cursor: pointer;
+    text-align: left;
+    width: 100%;
+  }
+
+  .server-card:hover {
+    border-color: var(--line-strong);
+  }
+
+  .server-card-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    background: var(--bg-panel-head);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-primary);
+    flex-shrink: 0;
+  }
+
+  .server-card-meta {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .server-card-host {
+    font-size: 12.5px;
+    line-height: 16px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .server-card-os {
+    font-size: 11px;
+    line-height: 15px;
+    color: var(--ink-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .sidebar-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    padding: 0 10px;
+    background: var(--bg-surface);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-btn);
+    margin-bottom: 12px;
+    color: var(--ink-muted);
+    font-size: 12.5px;
+    cursor: text;
+  }
+
+  .sidebar-search input {
+    border: none;
+    outline: none;
+    background: transparent;
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    color: var(--ink-primary);
+    width: 100%;
+    min-width: 0;
+  }
+
+  .sidebar-search input::placeholder {
+    color: var(--ink-muted);
+  }
+
+  .kbd-chip {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    line-height: 14px;
+    font-weight: 500;
+    color: var(--ink-secondary);
+    background: var(--bg-panel-head);
+    border: 1px solid var(--line-hairline);
+    border-radius: var(--radius-chip);
+    padding: 1px 5px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .nav-scroll {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .nav-group-label {
+    font-size: 11px;
+    line-height: 14px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    padding: 0 8px 4px;
+    letter-spacing: 0.01em;
+  }
+
+  .nav-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: var(--radius-btn);
+    color: var(--ink-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    text-decoration: none;
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    width: 100%;
+    text-align: left;
+  }
+
+  .nav-item svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+    color: var(--ink-secondary);
+  }
+
+  .nav-item:hover {
+    color: var(--ink-primary);
+    background: rgba(23, 23, 26, 0.04);
+  }
+
+  .nav-item:hover svg {
+    color: var(--ink-primary);
+  }
+
+  .nav-item.active {
+    background: var(--bg-sidebar-active);
+    color: var(--ink-primary);
+    font-weight: 600;
+  }
+
+  .nav-item.active svg {
+    color: var(--ink-primary);
+  }
+
+  .sidebar-footer {
+    margin-top: 14px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line-hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .user-pill {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .user-avatar {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--ink-primary);
+    color: #ffffff;
+    font-size: 11.5px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .user-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+
+  .footer-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .icon-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-btn);
+    border: 1px solid var(--line-hairline);
+    background: var(--bg-surface);
+    color: var(--ink-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: var(--shadow-icon);
+    flex-shrink: 0;
+  }
+
+  .icon-btn:hover {
+    color: var(--ink-primary);
+    border-color: var(--line-strong);
+    background: var(--bg-surface-hover);
+  }
+
+  .icon-btn.active {
+    background: var(--bg-sidebar-active);
+    color: var(--ink-primary);
+    border-color: var(--line-strong);
+  }
+
+  /* ── Main Column ── */
+  .main-col {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 100vh;
+  }
+
+  /* ── Top Bar ── */
+  .topbar {
+    height: 52px;
+    background: var(--bg-topbar);
+    border-bottom: 1px solid var(--line-hairline);
+    padding: 0 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-shrink: 0;
+  }
+
+  .topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .target-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-hairline);
+    border-radius: var(--radius-btn);
+    padding: 3px 10px 3px 4px;
+  }
+
+  .target-chip-sm {
+    padding: 2px 8px 2px 3px;
+    gap: 6px;
+  }
+
+  .target-host-badge {
+    background: var(--ink-primary);
+    color: #ffffff;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 16px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: var(--radius-chip);
+  }
+
+  .target-chip-sm .target-host-badge {
+    font-size: 10.5px;
+    padding: 1px 6px;
+  }
+
+  .target-local {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink-primary);
+  }
+
+  .target-chip-sm .target-local {
+    font-size: 11.5px;
+  }
+
+  .topbar-divider {
+    width: 1px;
+    height: 16px;
+    background: var(--line-hairline);
+  }
+
+  .breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--ink-secondary);
+  }
+
+  .breadcrumb-current {
+    color: var(--ink-primary);
+    font-weight: 600;
+  }
+
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .segmented-toggle {
+    display: inline-flex;
+    align-items: center;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-hairline);
+    border-radius: var(--radius-btn);
+    padding: 2px;
+    height: 32px;
+  }
+
+  .seg-btn {
+    border: none;
+    background: transparent;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-secondary);
+    padding: 0 10px;
+    height: 26px;
+    border-radius: 4px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .seg-btn:hover {
+    color: var(--ink-primary);
+  }
+
+  .seg-btn.active {
+    background: var(--bg-surface);
+    color: var(--ink-primary);
+    font-weight: 600;
+    box-shadow: var(--shadow-card);
+  }
+
+  /* ── Buttons ── */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 11px;
+    border-radius: var(--radius-btn);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .btn svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+  }
+
+  .btn-light {
+    background: var(--bg-surface);
+    color: var(--ink-primary);
+    border: 1px solid var(--line-hairline);
+    box-shadow: var(--shadow-card);
+  }
+
+  .btn-light:hover {
+    background: var(--bg-surface-hover);
+    border-color: var(--line-strong);
+  }
+
+  .btn-dark {
+    background: var(--ink-primary);
+    color: #ffffff;
+    border: 1px solid var(--ink-primary);
+  }
+
+  .btn-dark:hover {
+    background: var(--ink-dark-hover);
+  }
+
+  .btn-sm {
+    height: 28px;
+    padding: 0 9px;
+    font-size: 12px;
+  }
+
+  .btn-xs {
+    height: 26px;
+    padding: 0 8px;
+    font-size: 11.5px;
+    gap: 5px;
+  }
+
+  .btn-xs svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  /* ── Main Content ── */
+  .content {
+    flex: 1;
+    padding: 16px 20px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-height: 0;
+  }
+
+  /* ── Page Header ── */
+  .page-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+
+  .page-kicker {
+    font-size: 11.5px;
+    line-height: 16px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    margin-bottom: 2px;
+  }
+
+  .page-title {
+    font-size: 22px;
+    line-height: 28px;
+    font-weight: 600;
+    letter-spacing: -0.44px;
+    color: var(--ink-primary);
+  }
+
+  .page-desc {
+    margin-top: 3px;
+    font-size: 12.5px;
+    line-height: 18px;
+    color: var(--ink-secondary);
+  }
+
+  /* ── Workspace Split ── */
+  .workspace-grid {
+    display: grid;
+    grid-template-columns: 1.08fr 0.92fr;
+    gap: 14px;
+    flex: 1;
+    min-height: 620px;
+  }
+
+  .workspace-grid.layout-list {
+    grid-template-columns: 1fr;
+  }
+
+  .workspace-grid.layout-list .detail-panel {
+    display: none;
+  }
+
+  .workspace-grid.layout-detail {
+    grid-template-columns: 0.78fr 1.22fr;
+  }
+
+  .panel {
+    background: var(--bg-panel);
+    border: 1px solid var(--line-hairline);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-panel);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  /* ── Explorer Panel (Left) ── */
+  .explorer-toolbar {
+    background: var(--bg-panel-head);
+    border-bottom: 1px solid var(--line-hairline);
+    padding: 9px 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .nav-btn-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .path-bar {
+    flex: 1;
+    min-width: 180px;
+    height: 28px;
+    background: var(--bg-surface);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-btn);
+    padding: 0 8px;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-primary);
+    cursor: text;
+    overflow: hidden;
+  }
+
+  .path-bar:focus-within {
+    border-color: var(--ink-primary);
+  }
+
+  .path-crumbs {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .path-crumb {
+    border: none;
+    background: transparent;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-secondary);
+    padding: 2px 4px;
+    border-radius: 3px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .path-crumb:hover {
+    background: var(--bg-panel-head);
+    color: var(--ink-primary);
+  }
+
+  .path-crumb.current {
+    color: var(--ink-primary);
+    font-weight: 600;
+  }
+
+  .path-sep {
+    color: var(--ink-muted);
+    font-size: 11px;
+    user-select: none;
+  }
+
+  .path-input {
+    display: none;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-primary);
+    width: 100%;
+  }
+
+  .path-bar.editing .path-crumbs {
+    display: none;
+  }
+
+  .path-bar.editing .path-input {
+    display: block;
+  }
+
+  .explorer-subbar {
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--line-hairline);
+    padding: 7px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .explorer-subbar-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .filter-box {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 9px;
+    background: var(--bg-surface);
+    border: 1px solid var(--line-hairline);
+    border-radius: var(--radius-btn);
+    flex: 1;
+    max-width: 240px;
+    color: var(--ink-muted);
+  }
+
+  .filter-box:focus-within {
+    border-color: var(--line-strong);
+  }
+
+  .filter-box input {
+    border: none;
+    outline: none;
+    background: transparent;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    color: var(--ink-primary);
+    width: 100%;
+    min-width: 0;
+  }
+
+  .filter-box input::placeholder {
+    color: var(--ink-muted);
+  }
+
+  .checkbox-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ink-secondary);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+  }
+
+  .checkbox-label input[type="checkbox"],
+  .row-check {
+    width: 14px;
+    height: 14px;
+    accent-color: var(--ink-primary);
+    cursor: pointer;
+  }
+
+  /* ── Explorer Body (Places Rail + Table) ── */
+  .explorer-body {
+    display: grid;
+    grid-template-columns: 108px 1fr;
+    flex: 1;
+    min-height: 0;
+    background: var(--bg-surface);
+  }
+
+  .places-rail {
+    background: var(--bg-panel);
+    border-right: 1px solid var(--line-hairline);
+    padding: 8px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .places-heading {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    padding: 2px 8px 6px;
+    letter-spacing: 0.02em;
+  }
+
+  .place-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: var(--radius-btn);
+    border: none;
+    background: transparent;
+    color: var(--ink-secondary);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .place-item svg {
+    width: 13px;
+    height: 13px;
+    flex-shrink: 0;
+    color: var(--ink-muted);
+  }
+
+  .place-item:hover {
+    background: rgba(23, 23, 26, 0.04);
+    color: var(--ink-primary);
+  }
+
+  .place-item:hover svg {
+    color: var(--ink-primary);
+  }
+
+  .place-item.active {
+    background: var(--bg-sidebar-active);
+    color: var(--ink-primary);
+    font-weight: 600;
+  }
+
+  .place-item.active svg {
+    color: var(--ink-primary);
+  }
+
+  /* ── File Table ── */
+  .file-table-wrap {
+    overflow: auto;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .file-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+
+  .file-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--bg-panel-head);
+    border-bottom: 1px solid var(--line-hairline);
+    padding: 7px 8px;
+    text-align: left;
+    font-size: 11px;
+    line-height: 15px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    white-space: nowrap;
+  }
+
+  .file-table thead th.col-check {
+    width: 30px;
+    padding-left: 10px;
+    padding-right: 4px;
+  }
+
+  .file-table thead th.col-size {
+    text-align: right;
+  }
+
+  .sort-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    color: var(--ink-primary);
+  }
+
+  .file-row {
+    border-bottom: 1px solid var(--line-hairline);
+    cursor: pointer;
+    background: var(--bg-surface);
+  }
+
+  .file-row:hover {
+    background: var(--bg-surface-hover);
+  }
+
+  .file-row.selected {
+    background: #ecebf1;
+  }
+
+  .file-row.selected td:first-child {
+    box-shadow: inset 3px 0 0 var(--ink-primary);
+  }
+
+  .file-row td {
+    padding: 8px 8px;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+
+  .file-row td.col-check {
+    padding-left: 10px;
+    padding-right: 4px;
+  }
+
+  .file-name-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-primary);
+  }
+
+  .file-row.selected .file-name-cell {
+    font-weight: 600;
+  }
+
+  .file-icon {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    color: var(--ink-secondary);
+  }
+
+  .file-icon.folder {
+    color: var(--ink-primary);
+  }
+
+  .perm-cell {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-secondary);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .perm-octal {
+    font-size: 10.5px;
+    color: var(--ink-muted);
+    background: var(--bg-panel-head);
+    border: 1px solid var(--line-hairline);
+    border-radius: 3px;
+    padding: 0 4px;
+    line-height: 15px;
+  }
+
+  .owner-cell {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-secondary);
+  }
+
+  .size-cell {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-secondary);
+    text-align: right;
+  }
+
+  .mtime-cell {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-muted);
+  }
+
+  /* ── Explorer Footer ── */
+  .explorer-footer {
+    background: var(--bg-panel-head);
+    border-top: 1px solid var(--line-hairline);
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 11.5px;
+  }
+
+  .explorer-footer-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .footer-count {
+    color: var(--ink-secondary);
+    font-weight: 500;
+  }
+
+  .selected-path-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--bg-surface);
+    border: 1px solid var(--line-hairline);
+    border-radius: var(--radius-chip);
+    padding: 2px 4px 2px 7px;
+    max-width: 100%;
+  }
+
+  .selected-path-text {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .copy-mini-btn {
+    border: none;
+    background: transparent;
+    color: var(--ink-secondary);
+    width: 20px;
+    height: 20px;
+    border-radius: 3px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .copy-mini-btn:hover {
+    background: var(--bg-panel-head);
+    color: var(--ink-primary);
+  }
+
+  .dir-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-secondary);
+  }
+
+  .good-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-family: var(--font-sans);
+    font-size: 11px;
+    line-height: 15px;
+    font-weight: 600;
+    color: var(--state-good);
+    background: var(--state-good-bg);
+    border: 1px solid var(--state-good-ring);
+    border-radius: var(--radius-chip);
+    padding: 1px 7px;
+    white-space: nowrap;
+  }
+
+  /* ── Detail Panel (Right) ── */
+  .detail-tabs {
+    background: var(--bg-panel-head);
+    border-bottom: 1px solid var(--line-hairline);
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .detail-tab {
+    position: relative;
+    border: none;
+    background: transparent;
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink-secondary);
+    padding: 10px 10px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  .detail-tab:hover {
+    color: var(--ink-primary);
+  }
+
+  .detail-tab.active {
+    color: var(--ink-primary);
+    font-weight: 600;
+  }
+
+  .detail-tab.active::after {
+    content: '';
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 0;
+    height: 2px;
+    background: var(--ink-primary);
+    border-radius: 2px 2px 0 0;
+  }
+
+  .unsaved-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--state-warn);
+    flex-shrink: 0;
+  }
+
+  .detail-meta-header {
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--line-hairline);
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .detail-file-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .detail-path-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    background: var(--bg-surface);
+    border: 1px solid var(--line-hairline);
+    border-radius: var(--radius-chip);
+    padding: 2px 8px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .facts-strip {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px 8px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 16px;
+    color: var(--ink-secondary);
+  }
+
+  .fact-sep {
+    color: var(--line-strong);
+  }
+
+  /* ── Editor Toolbar ── */
+  .editor-toolbar {
+    background: var(--bg-panel-head);
+    border-bottom: 1px solid var(--line-hairline);
+    padding: 7px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .editor-tools-left,
+  .editor-tools-right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+
+  .tool-divider {
+    width: 1px;
+    height: 16px;
+    background: var(--line-hairline);
+    margin: 0 2px;
+  }
+
+  .unsaved-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #9a5d0c;
+    background: var(--state-warn-bg);
+    border: 1px solid var(--state-warn-ring);
+    border-radius: var(--radius-chip);
+    padding: 2px 7px;
+    white-space: nowrap;
+  }
+
+  /* ── Code Editor ── */
+  .tab-pane {
+    display: none;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .tab-pane.active {
+    display: flex;
+  }
+
+  .code-editor-wrap {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 42px 1fr;
+    background: var(--bg-surface);
+    overflow: auto;
+    min-height: 260px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 21px;
+  }
+
+  .line-numbers {
+    background: var(--bg-panel);
+    border-right: 1px solid var(--line-hairline);
+    padding: 12px 8px 12px 0;
+    text-align: right;
+    color: var(--ink-muted);
+    user-select: none;
+    font-size: 11.5px;
+  }
+
+  .line-num {
+    height: 21px;
+    padding-right: 2px;
+  }
+
+  .line-num.active-line {
+    color: var(--ink-primary);
+    font-weight: 600;
+  }
+
+  .code-lines {
+    padding: 12px 14px;
+    white-space: pre;
+    color: var(--ink-primary);
+    outline: none;
+    tab-size: 4;
+  }
+
+  .code-line {
+    height: 21px;
+  }
+
+  .code-line.active-line {
+    background: #f3f2f7;
+    margin: 0 -14px;
+    padding: 0 14px;
+  }
+
+  .tok-kw { color: var(--code-kw); font-weight: 500; }
+  .tok-dir { color: var(--code-dir); }
+  .tok-str { color: var(--code-str); }
+  .tok-num { color: var(--code-num); }
+  .tok-var { color: var(--code-var); }
+
+  .editor-footer {
+    background: var(--bg-panel-head);
+    border-top: 1px solid var(--line-hairline);
+    padding: 7px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 11px;
+    color: var(--ink-secondary);
+  }
+
+  .editor-cursor-meta {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-primary);
+  }
+
+  .editor-hint {
+    color: var(--ink-muted);
+    font-size: 11px;
+  }
+
+  /* ── Secondary Tab Views (Permissions, Details, Diff) ── */
+  .subtab-body {
+    flex: 1;
+    overflow: auto;
+    padding: 16px;
+    background: var(--bg-surface);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .perm-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    border: 1px solid var(--line-hairline);
+    border-radius: var(--radius-btn);
+    overflow: hidden;
+  }
+
+  .perm-table th,
+  .perm-table td {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--line-hairline);
+    text-align: center;
+  }
+
+  .perm-table th:first-child,
+  .perm-table td:first-child {
+    text-align: left;
+  }
+
+  .perm-table th {
+    background: var(--bg-panel-head);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+  }
+
+  .perm-table tr:last-child td {
+    border-bottom: none;
+  }
+
+  .kv-list {
+    display: grid;
+    grid-template-columns: 120px 1fr;
+    border: 1px solid var(--line-hairline);
+    border-radius: var(--radius-btn);
+    overflow: hidden;
+    font-size: 12.5px;
+  }
+
+  .kv-k {
+    background: var(--bg-panel);
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--line-hairline);
+    border-right: 1px solid var(--line-hairline);
+    color: var(--ink-secondary);
+    font-weight: 500;
+  }
+
+  .kv-v {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--line-hairline);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-primary);
+  }
+
+  .diff-block {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 20px;
+    border: 1px solid var(--line-hairline);
+    border-radius: var(--radius-btn);
+    overflow: hidden;
+  }
+
+  .diff-line {
+    padding: 2px 12px;
+    white-space: pre;
+  }
+
+  .diff-del {
+    background: #fdf2f2;
+    color: #9b1c1c;
+  }
+
+  .diff-add {
+    background: var(--state-good-bg);
+    color: #166534;
+  }
+
+  /* ── Bottom Status Bar ── */
+  .statusbar {
+    height: 36px;
+    background: var(--bg-topbar);
+    border-top: 1px solid var(--line-hairline);
+    padding: 0 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-shrink: 0;
+  }
+
+  .status-cmd {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-size: 12px;
+  }
+
+  .status-cmd-label {
+    color: var(--ink-secondary);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .status-cmd-code {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .exit-badge {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--state-good);
+    background: var(--state-good-bg);
+    border: 1px solid var(--state-good-ring);
+    border-radius: var(--radius-chip);
+    padding: 0 6px;
+    line-height: 18px;
+  }
+
+  .status-user {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+
+  /* ── Responsive ── */
+  @media (max-width: 1180px) {
+    .workspace-grid,
+    .workspace-grid.layout-detail {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 860px) {
+    .app-shell {
+      grid-template-columns: 1fr;
+    }
+    .sidebar {
+      display: none;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- Left Sidebar -->
+  <aside class="sidebar" aria-label="주 탐색">
+    <div class="brand">
+      <div class="mascot-tile" aria-hidden="true"></div>
+      <div>
+        <div class="brand-name">HackNyang LAC</div>
+        <div class="brand-sub">Linux Admin Center</div>
+      </div>
+    </div>
+
+    <button class="server-card" type="button" aria-label="서버 전환: lab-01">
+      <span class="server-card-icon">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><line x1="7" y1="7" x2="7.01" y2="7"/><line x1="7" y1="17" x2="7.01" y2="17"/></svg>
+      </span>
+      <span class="server-card-meta">
+        <span class="server-card-host">lab-01</span>
+        <span class="server-card-os">Ubuntu 22.04.5 LTS</span>
+      </span>
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#6e6b76" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 10 12 15 17 10"/></svg>
+    </button>
+
+    <label class="sidebar-search">
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
+      <input type="text" placeholder="검색 또는 이동…" aria-label="검색 또는 이동">
+      <span class="kbd-chip">Ctrl K</span>
+    </label>
+
+    <nav class="nav-scroll">
+      <div>
+        <div class="nav-group-label">개요</div>
+        <ul class="nav-list">
+          <li>
+            <button type="button" class="nav-item" data-nav="대시보드">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+              대시보드
+            </button>
+          </li>
+          <li>
+            <button type="button" class="nav-item" data-nav="서버">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><line x1="7" y1="7" x2="7.01" y2="7"/><line x1="7" y1="17" x2="7.01" y2="17"/></svg>
+              서버
+            </button>
+          </li>
+          <li>
+            <button type="button" class="nav-item" data-nav="토폴로지">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><line x1="12" y1="7.5" x2="6.5" y2="16.8"/><line x1="12" y1="7.5" x2="17.5" y2="16.8"/></svg>
+              토폴로지
+            </button>
+          </li>
+        </ul>
+      </div>
+
+      <div>
+        <div class="nav-group-label">계정과 권한</div>
+        <ul class="nav-list">
+          <li>
+            <button type="button" class="nav-item" data-nav="사용자">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+              사용자
+            </button>
+          </li>
+          <li>
+            <button type="button" class="nav-item" data-nav="그룹">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><circle cx="16.5" cy="9" r="2.5"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M15 20a5 5 0 0 1 6-3.5"/></svg>
+              그룹
+            </button>
+          </li>
+          <li>
+            <button type="button" class="nav-item active" data-nav="파일과 권한">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+              파일과 권한
+            </button>
+          </li>
+        </ul>
+      </div>
+
+      <div>
+        <div class="nav-group-label">네트워크</div>
+        <ul class="nav-list">
+          <li>
+            <button type="button" class="nav-item" data-nav="네트워크">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>
+              네트워크
+            </button>
+          </li>
+          <li>
+            <button type="button" class="nav-item" data-nav="방화벽">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z"/></svg>
+              방화벽
+            </button>
+          </li>
+        </ul>
+      </div>
+
+      <div>
+        <div class="nav-group-label">시스템</div>
+        <ul class="nav-list">
+          <li>
+            <button type="button" class="nav-item" data-nav="프로세스와 포트">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 12 8 12 10.5 6 13.5 18 16 12 20 12"/></svg>
+              프로세스와 포트
+            </button>
+          </li>
+          <li>
+            <button type="button" class="nav-item" data-nav="서비스">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="20" y2="12"/><line x1="8" y1="18" x2="20" y2="18"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>
+              서비스
+            </button>
+          </li>
+          <li>
+            <button type="button" class="nav-item" data-nav="로그">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>
+              로그
+            </button>
+          </li>
+          <li>
+            <button type="button" class="nav-item" data-nav="패키지">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><line x1="12" y1="12" x2="20" y2="7.5"/><line x1="12" y1="12" x2="12" y2="21"/><line x1="12" y1="12" x2="4" y2="7.5"/></svg>
+              패키지
+            </button>
+          </li>
+          <li>
+            <button type="button" class="nav-item" data-nav="작업 스케줄러">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              작업 스케줄러
+            </button>
+          </li>
+        </ul>
+      </div>
+
+      <div>
+        <div class="nav-group-label">저장소와 데이터</div>
+        <ul class="nav-list">
+          <li>
+            <button type="button" class="nav-item" data-nav="스토리지">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="3" y1="13" x2="21" y2="13"/><circle cx="7.5" cy="16" r="1"/></svg>
+              스토리지
+            </button>
+          </li>
+          <li>
+            <button type="button" class="nav-item" data-nav="암호화">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              암호화
+            </button>
+          </li>
+          <li>
+            <button type="button" class="nav-item" data-nav="압축">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><line x1="12" y1="7" x2="12" y2="15"/><polyline points="9 12 12 15 15 12"/></svg>
+              압축
+            </button>
+          </li>
+          <li>
+            <button type="button" class="nav-item" data-nav="백업">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.3-5.6"/><polyline points="4 4 4 9 9 9"/><polyline points="12 8 12 12 15 14"/></svg>
+              백업
+            </button>
+          </li>
+        </ul>
+      </div>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="user-pill">
+        <span class="user-avatar">a</span>
+        <span class="user-name">admin</span>
+      </div>
+      <div class="footer-actions">
+        <button type="button" class="icon-btn" title="테마 전환" aria-label="테마 전환">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="3" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="21"/><line x1="3" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="21" y2="12"/></svg>
+        </button>
+        <button type="button" class="icon-btn" title="로그아웃" aria-label="로그아웃">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Column -->
+  <div class="main-col">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="target-chip">
+          <span class="target-host-badge">lab-01</span>
+          <span class="target-local">로컬</span>
+        </div>
+        <span class="topbar-divider" aria-hidden="true"></span>
+        <nav class="breadcrumb" aria-label="경로">
+          <span>계정과 권한</span>
+          <span>/</span>
+          <span class="breadcrumb-current">파일과 권한</span>
+        </nav>
+      </div>
+      <div class="topbar-right">
+        <button type="button" class="btn btn-dark" data-cmd="journalctl -n 20 --no-pager">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 12 8 12 10.5 6 13.5 18 16 12 20 12"/></svg>
+          활동
+        </button>
+        <div class="segmented-toggle" role="group" aria-label="언어 선택">
+          <button type="button" class="seg-btn active" data-lang="ko">한국어</button>
+          <button type="button" class="seg-btn" data-lang="en">English</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="content">
+      <!-- Page Header -->
+      <section class="page-header" aria-label="페이지 제목">
+        <div>
+          <div class="page-kicker">계정과 권한</div>
+          <h1 class="page-title">파일과 권한</h1>
+          <p class="page-desc">실제 파일 탐색기입니다. 파일을 선택해 권한, 소유자, 그룹을 보고 바꿉니다. 다른 계정 소유 항목은 권한 헬퍼로 변경합니다.</p>
+        </div>
+        <div class="segmented-toggle" role="group" aria-label="레이아웃 전환">
+          <button type="button" class="seg-btn" data-layout="list">목록만</button>
+          <button type="button" class="seg-btn active" data-layout="split">나란히</button>
+          <button type="button" class="seg-btn" data-layout="detail">상세 크게</button>
+        </div>
+      </section>
+
+      <!-- Split Workspace -->
+      <section class="workspace-grid" id="workspace" aria-label="파일 탐색기 및 상세 편집기">
+        <!-- Left: File Explorer -->
+        <article class="panel explorer-panel" aria-label="파일 탐색기">
+          <!-- Primary Toolbar -->
+          <div class="explorer-toolbar">
+            <div class="nav-btn-group">
+              <button type="button" class="icon-btn" title="위로" aria-label="위로" data-cmd="cd /tmp/lac-demo">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="6 11 12 5 18 11"/></svg>
+              </button>
+              <button type="button" class="icon-btn" title="홈" aria-label="홈" data-cmd="cd /home/student">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
+              </button>
+              <button type="button" class="icon-btn" title="새로 고침" aria-label="새로 고침" data-cmd="ls -la /tmp/lac-demo/site">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+              </button>
+            </div>
+
+            <div class="path-bar" id="path-bar" title="클릭하여 경로 편집">
+              <div class="path-crumbs">
+                <button type="button" class="path-crumb">/</button>
+                <span class="path-sep">›</span>
+                <button type="button" class="path-crumb">tmp</button>
+                <span class="path-sep">›</span>
+                <button type="button" class="path-crumb">lac-demo</button>
+                <span class="path-sep">›</span>
+                <button type="button" class="path-crumb current">site</button>
+              </div>
+              <input type="text" class="path-input" id="path-input" value="/tmp/lac-demo/site" aria-label="현재 경로">
+            </div>
+
+            <div class="nav-btn-group">
+              <button type="button" class="btn btn-light btn-sm" data-cmd="mkdir /tmp/lac-demo/site/new-folder">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><line x1="12" y1="10" x2="12" y2="16"/><line x1="9" y1="13" x2="15" y2="13"/></svg>
+                새 폴더
+              </button>
+              <button type="button" class="btn btn-dark btn-sm" data-cmd="touch /tmp/lac-demo/site/untitled.conf">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><line x1="12" y1="10" x2="12" y2="16"/><line x1="9" y1="13" x2="15" y2="13"/></svg>
+                새 파일
+              </button>
+            </div>
+          </div>
+
+          <!-- Secondary Filter Bar -->
+          <div class="explorer-subbar">
+            <div class="explorer-subbar-left">
+              <div class="target-chip target-chip-sm">
+                <span class="target-host-badge">lab-01</span>
+                <span class="target-local">로컬</span>
+              </div>
+              <label class="filter-box">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
+                <input type="text" id="file-filter" placeholder="이 폴더에서 찾기" aria-label="이 폴더에서 찾기">
+              </label>
+            </div>
+            <label class="checkbox-label">
+              <input type="checkbox" id="show-hidden">
+              숨김 파일
+            </label>
+          </div>
+
+          <!-- Body: Quick Places Rail + File Table -->
+          <div class="explorer-body">
+            <aside class="places-rail" aria-label="빠른 위치">
+              <div class="places-heading">빠른 위치</div>
+              <button type="button" class="place-item" data-place="/home/student">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
+                홈
+              </button>
+              <button type="button" class="place-item" data-place="/">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="3" y1="13" x2="21" y2="13"/></svg>
+                서버 루트
+              </button>
+              <button type="button" class="place-item" data-place="/etc">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                /etc
+              </button>
+              <button type="button" class="place-item" data-place="/var/log">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>
+                로그
+              </button>
+              <button type="button" class="place-item" data-place="/etc/cron.d">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                예약 작업
+              </button>
+              <button type="button" class="place-item active" data-place="/tmp/lac-demo/site">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+                데이터
+              </button>
+            </aside>
+
+            <div class="file-table-wrap">
+              <table class="file-table" id="file-table">
+                <thead>
+                  <tr>
+                    <th class="col-check"><input type="checkbox" class="row-check" id="check-all" aria-label="모두 선택"></th>
+                    <th>
+                      <span class="sort-indicator">
+                        이름
+                        <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 15 12 9 18 15"/></svg>
+                      </span>
+                    </th>
+                    <th>권한</th>
+                    <th>소유자</th>
+                    <th class="col-size">크기</th>
+                    <th>수정 시각</th>
+                  </tr>
+                </thead>
+                <tbody id="file-tbody">
+                  <tr class="file-row" data-name="access-1.log" data-path="/tmp/lac-demo/site/access-1.log">
+                    <td class="col-check"><input type="checkbox" class="row-check" aria-label="access-1.log 선택"></td>
+                    <td>
+                      <span class="file-name-cell">
+                        <svg class="file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>
+                        access-1.log
+                      </span>
+                    </td>
+                    <td><span class="perm-cell">-rw-rw-r-- <span class="perm-octal">0664</span></span></td>
+                    <td class="owner-cell">student:student</td>
+                    <td class="size-cell">11 B</td>
+                    <td class="mtime-cell">2026-12-12 12:34</td>
+                  </tr>
+                  <tr class="file-row" data-name="access-2.log" data-path="/tmp/lac-demo/site/access-2.log">
+                    <td class="col-check"><input type="checkbox" class="row-check" aria-label="access-2.log 선택"></td>
+                    <td>
+                      <span class="file-name-cell">
+                        <svg class="file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>
+                        access-2.log
+                      </span>
+                    </td>
+                    <td><span class="perm-cell">-rw-rw-r-- <span class="perm-octal">0664</span></span></td>
+                    <td class="owner-cell">student:student</td>
+                    <td class="size-cell">11 B</td>
+                    <td class="mtime-cell">2026-12-12 12:34</td>
+                  </tr>
+                  <tr class="file-row" data-name="access-3.log" data-path="/tmp/lac-demo/site/access-3.log">
+                    <td class="col-check"><input type="checkbox" class="row-check" aria-label="access-3.log 선택"></td>
+                    <td>
+                      <span class="file-name-cell">
+                        <svg class="file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>
+                        access-3.log
+                      </span>
+                    </td>
+                    <td><span class="perm-cell">-rw-rw-r-- <span class="perm-octal">0664</span></span></td>
+                    <td class="owner-cell">student:student</td>
+                    <td class="size-cell">11 B</td>
+                    <td class="mtime-cell">2026-12-12 12:34</td>
+                  </tr>
+                  <tr class="file-row" data-name="app.json" data-path="/tmp/lac-demo/site/app.json">
+                    <td class="col-check"><input type="checkbox" class="row-check" aria-label="app.json 선택"></td>
+                    <td>
+                      <span class="file-name-cell">
+                        <svg class="file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><polyline points="10 12 8 14 10 16"/><polyline points="14 12 16 14 14 16"/></svg>
+                        app.json
+                      </span>
+                    </td>
+                    <td><span class="perm-cell">-rw-rw-r-- <span class="perm-octal">0664</span></span></td>
+                    <td class="owner-cell">student:student</td>
+                    <td class="size-cell">54 B</td>
+                    <td class="mtime-cell">2026-12-12 12:35</td>
+                  </tr>
+                  <tr class="file-row" data-name="backups/" data-path="/tmp/lac-demo/site/backups">
+                    <td class="col-check"><input type="checkbox" class="row-check" aria-label="backups/ 선택"></td>
+                    <td>
+                      <span class="file-name-cell">
+                        <svg class="file-icon folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+                        backups/
+                      </span>
+                    </td>
+                    <td><span class="perm-cell">drwxrwxr-x <span class="perm-octal">0775</span></span></td>
+                    <td class="owner-cell">student:student</td>
+                    <td class="size-cell">—</td>
+                    <td class="mtime-cell">2026-12-12 12:30</td>
+                  </tr>
+                  <tr class="file-row" data-name="demo.service" data-path="/tmp/lac-demo/site/demo.service">
+                    <td class="col-check"><input type="checkbox" class="row-check" aria-label="demo.service 선택"></td>
+                    <td>
+                      <span class="file-name-cell">
+                        <svg class="file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>
+                        demo.service
+                      </span>
+                    </td>
+                    <td><span class="perm-cell">-rw-rw-r-- <span class="perm-octal">0664</span></span></td>
+                    <td class="owner-cell">student:student</td>
+                    <td class="size-cell">73 B</td>
+                    <td class="mtime-cell">2026-12-12 12:36</td>
+                  </tr>
+                  <tr class="file-row" data-name="html/" data-path="/tmp/lac-demo/site/html">
+                    <td class="col-check"><input type="checkbox" class="row-check" aria-label="html/ 선택"></td>
+                    <td>
+                      <span class="file-name-cell">
+                        <svg class="file-icon folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+                        html/
+                      </span>
+                    </td>
+                    <td><span class="perm-cell">drwxrwxr-x <span class="perm-octal">0775</span></span></td>
+                    <td class="owner-cell">student:student</td>
+                    <td class="size-cell">—</td>
+                    <td class="mtime-cell">2026-12-12 12:31</td>
+                  </tr>
+                  <tr class="file-row selected" data-name="nginx-site.conf" data-path="/tmp/lac-demo/site/nginx-site.conf">
+                    <td class="col-check"><input type="checkbox" class="row-check" checked aria-label="nginx-site.conf 선택"></td>
+                    <td>
+                      <span class="file-name-cell">
+                        <svg class="file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>
+                        nginx-site.conf
+                      </span>
+                    </td>
+                    <td><span class="perm-cell">-rw-r----- <span class="perm-octal">0640</span></span></td>
+                    <td class="owner-cell">student:student</td>
+                    <td class="size-cell">327 B</td>
+                    <td class="mtime-cell">2026-12-12 12:38</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Explorer Footer -->
+          <div class="explorer-footer">
+            <div class="explorer-footer-row">
+              <span class="footer-count" id="selection-count">8개 항목 · 1개 선택됨</span>
+              <div class="selected-path-pill">
+                <span class="selected-path-text" id="selected-path-text">/tmp/lac-demo/site/nginx-site.conf</span>
+                <button type="button" class="copy-mini-btn" id="copy-path-btn" title="경로 복사" aria-label="경로 복사">
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="explorer-footer-row">
+              <span class="dir-meta">
+                <span>drwxrwxr-x</span>
+                <span>student:student</span>
+              </span>
+              <span class="good-badge">쓰기 가능</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Right: Detail & Editor Pane -->
+        <article class="panel detail-panel" aria-label="선택된 파일 상세">
+          <!-- Tabs -->
+          <div class="detail-tabs" role="tablist">
+            <button type="button" class="detail-tab active" role="tab" aria-selected="true" data-tab="editor">
+              내용·편집
+              <span class="unsaved-dot" id="tab-unsaved-dot" title="저장되지 않은 변경 사항"></span>
+            </button>
+            <button type="button" class="detail-tab" role="tab" aria-selected="false" data-tab="perms">권한·ACL</button>
+            <button type="button" class="detail-tab" role="tab" aria-selected="false" data-tab="meta">파일 상세</button>
+            <button type="button" class="detail-tab" role="tab" aria-selected="false" data-tab="diff">변경 비교</button>
+          </div>
+
+          <!-- File Meta Header -->
+          <div class="detail-meta-header">
+            <div class="detail-file-top">
+              <span class="detail-path-chip" id="detail-path-chip">/tmp/lac-demo/site/nginx-site.conf</span>
+              <span class="good-badge">편집 가능 · student 권한</span>
+            </div>
+            <div class="facts-strip">
+              <span>student:student</span>
+              <span class="fact-sep">·</span>
+              <span>-rw-r----- 0640</span>
+              <span class="fact-sep">·</span>
+              <span>327 B</span>
+              <span class="fact-sep">·</span>
+              <span>2026-12-12 12:38</span>
+              <span class="fact-sep">·</span>
+              <span>UTF-8</span>
+              <span class="fact-sep">·</span>
+              <span>LF</span>
+              <span class="fact-sep">·</span>
+              <span>sha256 56200c01a3</span>
+            </div>
+          </div>
+
+          <!-- Tab 1: Content & Editor -->
+          <div class="tab-pane active" data-pane="editor">
+            <div class="editor-toolbar">
+              <div class="editor-tools-left">
+                <button type="button" class="btn btn-light btn-xs" id="readonly-btn">읽기 전용</button>
+                <span class="tool-divider" aria-hidden="true"></span>
+                <button type="button" class="icon-btn" style="width:26px;height:26px;" title="실행 취소" aria-label="실행 취소">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+                </button>
+                <button type="button" class="icon-btn" style="width:26px;height:26px;" title="다시 실행" aria-label="다시 실행">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
+                </button>
+                <button type="button" class="icon-btn" style="width:26px;height:26px;" title="찾기" aria-label="찾기">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
+                </button>
+                <button type="button" class="icon-btn" style="width:26px;height:26px;" title="줄 바꿈" aria-label="줄 바꿈">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><path d="M3 12h15a3 3 0 0 1 0 6h-4"/><polyline points="16 16 14 18 16 20"/><line x1="3" y1="18" x2="9" y2="18"/></svg>
+                </button>
+                <button type="button" class="btn btn-light btn-xs">공백 4칸</button>
+                <button type="button" class="icon-btn" style="width:26px;height:26px;" title="다시 불러오기" aria-label="다시 불러오기" data-cmd="cat /tmp/lac-demo/site/nginx-site.conf">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+                </button>
+                <button type="button" class="btn btn-light btn-xs" data-switch-tab="diff">변경 비교</button>
+              </div>
+              <div class="editor-tools-right">
+                <span class="unsaved-badge" id="unsaved-badge">저장 안 됨</span>
+                <button type="button" class="btn btn-dark btn-xs" id="save-btn">저장</button>
+                <button type="button" class="icon-btn" style="width:26px;height:26px;" title="전체 화면" aria-label="전체 화면">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Code Editor -->
+            <div class="code-editor-wrap" aria-label="nginx-site.conf 코드 편집기">
+              <div class="line-numbers" aria-hidden="true">
+                <div class="line-num">1</div>
+                <div class="line-num">2</div>
+                <div class="line-num">3</div>
+                <div class="line-num">4</div>
+                <div class="line-num">5</div>
+                <div class="line-num">6</div>
+                <div class="line-num">7</div>
+                <div class="line-num">8</div>
+                <div class="line-num">9</div>
+                <div class="line-num">10</div>
+                <div class="line-num">11</div>
+                <div class="line-num">12</div>
+                <div class="line-num">13</div>
+                <div class="line-num">14</div>
+                <div class="line-num">15</div>
+                <div class="line-num">16</div>
+                <div class="line-num active-line">17</div>
+                <div class="line-num">18</div>
+                <div class="line-num">19</div>
+              </div>
+              <div class="code-lines" contenteditable="true" spellcheck="false" id="code-editor"><div class="code-line"><span class="tok-kw">server</span> {</div><div class="code-line">    <span class="tok-dir">listen</span> <span class="tok-num">80</span>;</div><div class="code-line">    <span class="tok-dir">server_name</span> lab-01.local;</div><div class="code-line">    <span class="tok-dir">root</span> /tmp/lac-demo/site/html;</div><div class="code-line">    <span class="tok-dir">index</span> index.html;</div><div class="code-line"> </div><div class="code-line">    <span class="tok-kw">location</span> / {</div><div class="code-line">        <span class="tok-dir">try_files</span> <span class="tok-var">$uri</span> <span class="tok-var">$uri</span>/ =<span class="tok-num">404</span>;</div><div class="code-line">    }</div><div class="code-line"> </div><div class="code-line">    <span class="tok-kw">location</span> /api/ {</div><div class="code-line">        <span class="tok-dir">proxy_pass</span> http://127.0.0.1:8080/;</div><div class="code-line">        <span class="tok-dir">proxy_set_header</span> Host <span class="tok-var">$host</span>;</div><div class="code-line">    }</div><div class="code-line"> </div><div class="code-line">    <span class="tok-kw">location</span> /health {</div><div class="code-line active-line">        <span class="tok-dir">return</span> <span class="tok-num">200</span> <span class="tok-str">'ok'</span>;</div><div class="code-line">    }</div><div class="code-line">}</div></div>
+            </div>
+
+            <!-- Editor Footer -->
+            <div class="editor-footer">
+              <span class="editor-cursor-meta">줄 17, 열 42 · 19줄 · nginx · LF · UTF-8</span>
+              <span class="editor-hint">Tab 은 들여쓰기입니다. 편집기 밖으로 포커스를 옮기려면 Esc 다음 Tab.</span>
+            </div>
+          </div>
+
+          <!-- Tab 2: Permissions & ACL -->
+          <div class="tab-pane" data-pane="perms">
+            <div class="subtab-body">
+              <table class="perm-table">
+                <thead>
+                  <tr>
+                    <th>대상</th>
+                    <th>읽기 (r)</th>
+                    <th>쓰기 (w)</th>
+                    <th>실행 (x)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>소유자 (student)</td>
+                    <td><input type="checkbox" class="row-check" checked></td>
+                    <td><input type="checkbox" class="row-check" checked></td>
+                    <td><input type="checkbox" class="row-check"></td>
+                  </tr>
+                  <tr>
+                    <td>그룹 (student)</td>
+                    <td><input type="checkbox" class="row-check" checked></td>
+                    <td><input type="checkbox" class="row-check"></td>
+                    <td><input type="checkbox" class="row-check"></td>
+                  </tr>
+                  <tr>
+                    <td>기타 (others)</td>
+                    <td><input type="checkbox" class="row-check"></td>
+                    <td><input type="checkbox" class="row-check"></td>
+                    <td><input type="checkbox" class="row-check"></td>
+                  </tr>
+                </tbody>
+              </table>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                <span style="font-family:var(--font-mono);font-size:12px;color:var(--ink-secondary);">chmod 0640 /tmp/lac-demo/site/nginx-site.conf</span>
+                <button type="button" class="btn btn-dark btn-sm" data-cmd="chmod 0640 /tmp/lac-demo/site/nginx-site.conf">권한 적용</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 3: File Metadata -->
+          <div class="tab-pane" data-pane="meta">
+            <div class="subtab-body">
+              <div class="kv-list">
+                <div class="kv-k">경로</div><div class="kv-v">/tmp/lac-demo/site/nginx-site.conf</div>
+                <div class="kv-k">소유자:그룹</div><div class="kv-v">student:student (1000:1000)</div>
+                <div class="kv-k">권한</div><div class="kv-v">-rw-r----- (0640)</div>
+                <div class="kv-k">크기</div><div class="kv-v">327 B</div>
+                <div class="kv-k">수정 시각</div><div class="kv-v">2026-12-12 12:38:04 KST</div>
+                <div class="kv-k">인코딩 / 줄바꿈</div><div class="kv-v">UTF-8 / LF</div>
+                <div class="kv-k">SHA-256</div><div class="kv-v">56200c01a38f91c2b4e7d019a8c3f142</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 4: Diff -->
+          <div class="tab-pane" data-pane="diff">
+            <div class="subtab-body">
+              <div class="diff-block">
+                <div class="diff-line" style="background:var(--bg-panel-head);color:var(--ink-secondary);">@@ -14,5 +14,6 @@</div>
+                <div class="diff-line">     location /health {</div>
+                <div class="diff-line diff-del">-        return 200 'healthy';</div>
+                <div class="diff-line diff-add">+        return 200 'ok';</div>
+                <div class="diff-line">     }</div>
+                <div class="diff-line"> }</div>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <!-- Bottom Status Bar -->
+    <footer class="statusbar">
+      <div class="status-cmd">
+        <span class="status-cmd-label">마지막 명령:</span>
+        <code class="status-cmd-code" id="last-cmd">$ file.save_text · 파일 저장 (편집기)</code>
+        <span class="exit-badge">exit 0</span>
+      </div>
+      <div class="status-user">student@lab-01</div>
+    </footer>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const lastCmdEl = document.getElementById('last-cmd');
+    const workspace = document.getElementById('workspace');
+    const rows = Array.from(document.querySelectorAll('.file-row'));
+    const checkAll = document.getElementById('check-all');
+    const selectionCount = document.getElementById('selection-count');
+    const selectedPathText = document.getElementById('selected-path-text');
+    const detailPathChip = document.getElementById('detail-path-chip');
+    let lastClickedIndex = rows.length - 1;
+
+    function setCmd(cmd) {
+      if (lastCmdEl && cmd) lastCmdEl.textContent = '$ ' + cmd;
+    }
+
+    document.querySelectorAll('[data-cmd]').forEach((btn) => {
+      btn.addEventListener('click', () => setCmd(btn.getAttribute('data-cmd')));
+    });
+
+    // Layout switcher
+    document.querySelectorAll('[data-layout]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-layout]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const mode = btn.getAttribute('data-layout');
+        workspace.classList.remove('layout-list', 'layout-detail');
+        if (mode === 'list') workspace.classList.add('layout-list');
+        if (mode === 'detail') workspace.classList.add('layout-detail');
+      });
+    });
+
+    // Language toggle
+    document.querySelectorAll('[data-lang]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-lang]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+      });
+    });
+
+    // Editable path bar
+    const pathBar = document.getElementById('path-bar');
+    const pathInput = document.getElementById('path-input');
+    pathBar.addEventListener('click', (e) => {
+      if (e.target.classList.contains('path-crumb')) return;
+      pathBar.classList.add('editing');
+      pathInput.focus();
+      pathInput.select();
+    });
+    pathInput.addEventListener('blur', () => pathBar.classList.remove('editing'));
+    pathInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === 'Escape') {
+        pathBar.classList.remove('editing');
+        if (e.key === 'Enter') setCmd('cd ' + pathInput.value);
+      }
+    });
+
+    // Multi-select (Ctrl/Meta + Shift)
+    function syncSelectionUI() {
+      const visibleRows = rows.filter((r) => r.style.display !== 'none');
+      const selectedRows = rows.filter((r) => r.classList.contains('selected'));
+      selectionCount.textContent = `${visibleRows.length}개 항목 · ${selectedRows.length}개 선택됨`;
+      rows.forEach((r) => {
+        const cb = r.querySelector('.row-check');
+        if (cb) cb.checked = r.classList.contains('selected');
+      });
+      if (selectedRows.length > 0) {
+        const primary = selectedRows[selectedRows.length - 1];
+        const p = primary.getAttribute('data-path');
+        selectedPathText.textContent = p;
+        detailPathChip.textContent = p;
+      }
+      if (checkAll) {
+        checkAll.checked = selectedRows.length === rows.length && rows.length > 0;
+      }
+    }
+
+    rows.forEach((row, idx) => {
+      row.addEventListener('click', (e) => {
+        if (e.target.type === 'checkbox') {
+          row.classList.toggle('selected', e.target.checked);
+          lastClickedIndex = idx;
+          syncSelectionUI();
+          return;
+        }
+        if (e.shiftKey) {
+          const [start, end] = [Math.min(lastClickedIndex, idx), Math.max(lastClickedIndex, idx)];
+          rows.forEach((r, i) => r.classList.toggle('selected', i >= start && i <= end));
+        } else if (e.ctrlKey || e.metaKey) {
+          row.classList.toggle('selected');
+          lastClickedIndex = idx;
+        } else {
+          rows.forEach((r) => r.classList.remove('selected'));
+          row.classList.add('selected');
+          lastClickedIndex = idx;
+        }
+        syncSelectionUI();
+      });
+    });
+
+    if (checkAll) {
+      checkAll.addEventListener('change', () => {
+        rows.forEach((r) => r.classList.toggle('selected', checkAll.checked));
+        syncSelectionUI();
+      });
+    }
+
+    // Filter
+    const filterInput = document.getElementById('file-filter');
+    filterInput.addEventListener('input', () => {
+      const q = filterInput.value.trim().toLowerCase();
+      rows.forEach((r) => {
+        const name = (r.getAttribute('data-name') || '').toLowerCase();
+        r.style.display = name.includes(q) ? '' : 'none';
+      });
+      syncSelectionUI();
+    });
+
+    // Copy path
+    document.getElementById('copy-path-btn').addEventListener('click', () => {
+      if (navigator.clipboard) navigator.clipboard.writeText(selectedPathText.textContent);
+      setCmd('clipboard.copy ' + selectedPathText.textContent);
+    });
+
+    // Detail tabs
+    function activateTab(tabId) {
+      document.querySelectorAll('.detail-tab').forEach((t) => {
+        const active = t.getAttribute('data-tab') === tabId;
+        t.classList.toggle('active', active);
+        t.setAttribute('aria-selected', String(active));
+      });
+      document.querySelectorAll('.tab-pane').forEach((p) => {
+        p.classList.toggle('active', p.getAttribute('data-pane') === tabId);
+      });
+    }
+
+    document.querySelectorAll('.detail-tab').forEach((t) => {
+      t.addEventListener('click', () => activateTab(t.getAttribute('data-tab')));
+    });
+
+    document.querySelectorAll('[data-switch-tab]').forEach((b) => {
+      b.addEventListener('click', () => activateTab(b.getAttribute('data-switch-tab')));
+    });
+
+    // Save & Read-only
+    const saveBtn = document.getElementById('save-btn');
+    const unsavedBadge = document.getElementById('unsaved-badge');
+    const tabUnsavedDot = document.getElementById('tab-unsaved-dot');
+    saveBtn.addEventListener('click', () => {
+      unsavedBadge.style.display = 'none';
+      tabUnsavedDot.style.display = 'none';
+      setCmd('file.save_text · 파일 저장 (편집기)');
+    });
+
+    const readonlyBtn = document.getElementById('readonly-btn');
+    const codeEditor = document.getElementById('code-editor');
+    readonlyBtn.addEventListener('click', () => {
+      const ro = codeEditor.getAttribute('contenteditable') === 'true';
+      codeEditor.setAttribute('contenteditable', String(!ro));
+      readonlyBtn.classList.toggle('btn-dark', ro);
+      readonlyBtn.classList.toggle('btn-light', !ro);
+    });
+  })();
+</script>
+</body>
+</html>

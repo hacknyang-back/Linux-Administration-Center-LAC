@@ -1,5 +1,8 @@
 # LAC Design System
 
+> **v1.1 업데이트:** 토큰·컴포넌트 규칙은 이제 공통 디자인 시스템 [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)(HADS, `lac/static/hn/`)가 기준이다.
+> 아래 본문의 "trust-blue accent"·네이비 사이드바 등 색 설명은 v1.0 시점의 기록이며, 현재 LAC 는 에메랄드 포인트 + 잉크 중립색이다 (값은 `hn-tokens.css` / `brands/lac.css`).
+
 Chosen direction (ui-ux-pro-max: *server administration dashboard · infrastructure security · developer/education*,
 density 8/10): **Swiss minimal, data-dense "operations console"** — in the family of Windows Admin Center,
 Cockpit and Portainer. Calm neutral surfaces, one trust-blue accent, color reserved for *meaning*

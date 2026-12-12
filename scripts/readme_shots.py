@@ -6,7 +6,7 @@ home path and LAN address are replaced in the page text with synthetic ones (SUB
 the dev VM is hidden. Files shown are synthetic demo files under /tmp/lac-demo. Nothing is sent anywhere.
 
 usage: LAC_PASS=... LAC_URL=http://127.0.0.1:8041 python scripts/readme_shots.py OUTDIR shot [shot ...]
-shots: editor save topology explorer-after explorer-before (explorer-before expects LAC_URL of a v1.0.1 instance)
+shots: editor save topology dashboard explorer-after explorer-before (explorer-before expects LAC_URL of a v1.0.1 instance)
 env SUBST="real=fake,real2=fake2" (required: what to replace — kept out of the repository on purpose)
 """
 import os
@@ -74,6 +74,9 @@ def main():
                 else:
                     page.click("[data-testid=ed-save]"); page.wait_for_selector(".modal.sheet"); time.sleep(1.2)
                     snap(page, out, "v1.1-save")
+            elif shot == "dashboard":
+                page.goto(URL + "/#/dashboard"); page.wait_for_selector(".gauge-tile", timeout=15000); time.sleep(2.5)
+                snap(page, out, "v1.1-dashboard")
             elif shot == "topology":
                 page.goto(URL + "/#/topology?view=live"); page.wait_for_selector("[data-testid=lv-node]", timeout=20000); time.sleep(0.5)
                 snap(page, out, "v1.1-topology")

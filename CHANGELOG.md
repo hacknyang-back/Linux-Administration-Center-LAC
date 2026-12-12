@@ -8,6 +8,11 @@
 
 DB 스키마 변경 없음. **`lac/core` 변경 → root 헬퍼 재설치 필요** (설치된 헬퍼가 다르면 root 작업은 `permission_required` 로 거부되고 화면에 안내).
 
+### 디자인 (Juice-1 → 공통 디자인 시스템 HADS)
+- Juice-1 방향 B 기준으로 LAC 화면을 **더 세련된 상용 콘솔**로: 평평한 셸, 어두운 mono 대상 칩, 헤어라인 패널, 대시보드 헤더·점검 실측 칩·서비스 글자 버튼, 하단 바 `exit N` 칩(실제 종료 코드만), 파일 탐색기 mono 이름·8진수 칩·선택 행 막대. 글로우·반복·진입 애니메이션 제거, 비활성 메뉴 대비 9.5 → 10.0.
+- **공통 디자인 시스템** [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md): `lac/static/hn/` (`hn-tokens.css` 제품 중립 토큰, `brands/lac.css` + `_template.css` 브랜드·마스코트 분리, `hn-components.css` 참조 컴포넌트), 참조 화면 `docs/design-system/reference/`, Juice 원본 보존 `docs/design-system/juice/`. FAC Aegis 등은 추가 Juice 호출 없이 재사용. LAC 는 로드 파일 +2(약 7 KB), 프레임워크·이미지·폰트·외부 의존 추가 없음.
+- Before/After·성능·가독성·탐색기 비교: [docs/V1.1_UX_REVIEW.md](docs/V1.1_UX_REVIEW.md), 사용 기록: [docs/JUICE_USAGE.md](docs/JUICE_USAGE.md). `lac/core` 변경 없음 → 헬퍼 재설치 추가 불필요. `lac/static` 변경이므로 Trust Center 는 보안 평가 증거 재확인 전까지 "코드 변경" 으로 표시될 수 있다.
+
 ### 추가
 - **GUI 설정 편집기** ([docs/EDITOR_GUIDE.md](docs/EDITOR_GUIDE.md)) — CodeMirror 6 로컬 번들. 파일과 권한의 `내용·편집 / 권한·ACL / 파일 상세 / 변경 비교` 탭, 텍스트 파일 더블클릭 = 읽기 전용 미리보기, 인프라 서비스 설정 경로의 `열기/편집`, 토폴로지 카드의 `설정 열기`.
   저장은 `file.save_text` 액션: 버전 충돌(409 성격 `conflict` 상태 신설), 심볼릭·하드 링크·상위 경로 바꿔치기 검사, 백업, O_EXCL 임시 파일 + fsync + rename, 소유자·모드·xattr/ACL·인코딩·줄바꿈 보존, 다시 읽어 검증, 실패 시 복원.

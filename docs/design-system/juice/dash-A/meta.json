@@ -1,0 +1,12 @@
+{
+ "generation_id": "gen_tlvNYmrovc9Bi_NBIggcDSkb",
+ "model": "juice-1",
+ "role": "dashboard, direction A (not chosen)",
+ "title": "HackNyang LAC — lab-01 대시보드",
+ "created_at": "2026-12-12T04:48:58.927Z",
+ "viewport": "desktop",
+ "brief": "Redesign the dashboard screen of \"HackNyang LAC\" (Linux Administration Center), a web console for administering an Ubuntu 22.04 server, similar to Cockpit or Windows Admin Center, built for teaching: every action shows the command it plans to run, the command that actually ran, its output, exit code and verification results.\n\nGoal: keep today's speed and clean usability, but make it a more refined, premium, commercial-grade Linux administration console. Light theme (the product also has a dark theme). UI copy in Korean. Desktop, 1440×900.\n\nKeep the same information as today:\n- Left sidebar: brand (small square cat-mascot logo + \"HackNyang LAC\"), server switcher card \"lab-01 · Ubuntu 22.04.5 LTS\", search \"검색 또는 이동… Ctrl K\", navigation groups: 개요 (대시보드, 서버, 토폴로지), 계정과 권한 (사용자, 그룹, 파일과 권한), 네트워크 (네트워크, 방화벽), 시스템 (프로세스와 포트, 서비스, 로그, 패키지, 작업 스케줄러), 저장소와 데이터 (스토리지, 암호화, 압축, 백업); signed-in \"admin\" with theme toggle and logout at the bottom.\n- Top bar: target chip \"lab-01 로컬\", breadcrumb 개요 / 대시보드, \"활동\" button, 한국어 / English toggle.\n- Host header: lab-01, Ubuntu 22.04.5 LTS, a \"실시간\" badge, CPU cores, kernel, uptime; quick actions 사용자 추가, 터미널, 서비스, 방화벽, 로그, 백업.\n- Four metric tiles: CPU %, 메모리 % (used / total, swap), 디스크 / (free / total), 네트워크 receive/send KB/s.\n- Charts: \"CPU와 메모리\" (last 5 minutes) and \"네트워크 처리량\" (last 5 minutes).\n- \"상태 점검\" checklist: CPU 90% 미만, 메모리 90% 미만, 모든 파일시스템 90% 미만, 실패한 주요 서비스 없음, 권한 헬퍼 준비됨.\n- \"주요 서비스\" list: ssh, apache2, mariadb with active/enabled state and restart/stop buttons.\n- Bottom status bar: \"마지막 명령: $ systemctl restart apache2\" and \"student@lab-01\".\n\nNumbers are sample values. No large images, no decorative glow, no animation.",
+ "reference_ids": [],
+ "remote_images": [],
+ "note": "Private download links removed (they carried an access token and expire). design.html is byte-identical to the download."
+}
