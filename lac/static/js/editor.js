@@ -41,6 +41,7 @@ addStrings({
   'ed.err.encoding': ['Not UTF-8 text. LAC never converts an encoding silently.', 'UTF-8 텍스트가 아닙니다. LAC 는 인코딩을 몰래 바꾸지 않습니다.'],
   'ed.err.private_key': ['Contains a private key: not shown.', '개인키가 들어 있어 표시하지 않습니다.'],
   'ed.err.changed': ['The file changed while it was being read. Try again.', '읽는 동안 파일이 바뀌었습니다. 다시 시도하세요.'],
+  'ed.err.os_error': ['The system refused to open this path ({d}).', '시스템이 이 경로 열기를 거부했습니다 ({d}).'],
   'ed.err.remote_reader': ['The remote server could not run the reader (python3 -I).', '원격 서버에서 읽기 도구(python3 -I)를 실행할 수 없습니다.'],
   'ed.open_real': ['Open the real file', '실제 파일 열기'],
   'ed.helper_outdated': ['The installed root helper does not match this LAC version: saving this system file will be refused until the administrator runs sudo bash scripts/setup-privileged.sh.',
@@ -289,7 +290,7 @@ export function createEditor({ onOpenPath, onState = () => {}, showFilesLink = f
 
   function drawError() {
     const f = st.file, err = f.error || 'not_regular';
-    const msg = t('ed.err.' + err, { u: f.access ? f.access.account : '', n: fmt.bytes(f.max_bytes) });
+    const msg = t('ed.err.' + err, { u: f.access ? f.access.account : '', n: fmt.bytes(f.max_bytes), d: f.detail || '' });
     clear(body, h('div.empty.ed-empty', icon(err === 'protected' || err === 'private_key' ? 'lock' : err === 'symlink' ? 'link' : 'alert'),
       h('div', msg === 'ed.err.' + err ? err : msg),
       f.link ? h('div.small.mono', `${f.link.at} → ${f.link.target}`) : null,

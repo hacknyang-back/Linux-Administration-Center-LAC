@@ -200,6 +200,12 @@ def meta(path, st):
             "mode_octal": format(stat.S_IMODE(m), "04o"), "mode_symbolic": stat.filemode(m), "inode": st.st_ino,
             "dev": st.st_dev, "nlink": st.st_nlink}
 def read(path, maxb):
+    try:
+        return _read(path, maxb)
+    except OSError as e:     # ENAMETOOLONG, EIO, ELOOP deep in a path...: an answer, never a crash
+        return {"node": os.uname().nodename, "euid": os.geteuid(), "error": "os_error",
+                "detail": errno.errorcode.get(e.errno, str(e.errno))}
+def _read(path, maxb):
     out = {"node": os.uname().nodename, "euid": os.geteuid()}
     try:
         pfd, name = parent(path)

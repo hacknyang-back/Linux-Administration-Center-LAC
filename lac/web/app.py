@@ -408,7 +408,7 @@ def create_app(s: Settings | None = None) -> FastAPI:
             tgt = r.get("link_target") or ""
             out["link"] = {"at": r.get("at"), "target": tgt, "real": os.path.normpath(tgt if tgt.startswith("/")
                                                                                        else os.path.join(os.path.dirname(r.get("at") or path), tgt))}
-        if r.get("error") == "remote_reader":
+        if r.get("error") in ("remote_reader", "os_error"):
             out["detail"] = r.get("detail")
         if "data" in r:
             data = TF.b64(r.pop("data"))

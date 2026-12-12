@@ -454,3 +454,53 @@ def test_remote_read_and_ansible_save_over_real_ssh(client, sshd, tmp_path):
     d = op(client, "/etc/hostname", h)
     assert d["content"] and d["access"]["mode"] == "read_only"
     assert op(client, "/etc/shadow", h)["error"] == "protected"
+
+
+# ------------------------------------------------------------------ attack surface (v1.1 security review)
+def test_content_with_nul_or_oversized_is_invalid_and_file_untouched(client, tmp_path):
+    f = tmp_path / "a.conf"
+    f.write_text("x = 1\n")
+    d = op(client, f)
+    assert save(client, d, "x = 2\x00\n")["status"] == "invalid"
+    assert save(client, d, "y" * (4 * 1024 * 1024 + 1))["status"] == "invalid"
+    assert f.read_text() == "x = 1\n"
+
+
+@pytest.mark.parametrize("path", ["relative/x", "/tmp/a\nb", "/tmp/%2e%2e/etc/shadow", "", "/" + "a" * 5000])
+def test_malformed_paths_never_reach_the_filesystem(client, path):
+    r = client.get("/api/editor/open", params={"path": path})
+    assert r.status_code in (400, 200)
+    if r.status_code == 200:
+        assert r.json().get("content") is None
+
+
+def test_forged_version_or_path_change_is_refused(client, tmp_path):
+    f, g = tmp_path / "a.conf", tmp_path / "b.conf"
+    f.write_text("a\n"); g.write_text("b\n")
+    d = op(client, f)
+    forged = {**d, "path": str(g)}                     # version of a.conf used to overwrite b.conf
+    r = save(client, forged, "pwned\n")
+    assert r["status"] in ("conflict", "failed", "invalid") and g.read_text() == "b\n"
+    r = save(client, {**d, "version": "0" * 64 + ":1:1:1:1"}, "pwned\n")
+    assert r["status"] in ("conflict", "failed", "invalid") and f.read_text() == "a\n"
+
+
+def test_candidate_check_needs_csrf_and_login(client, tmp_path):
+    tok = client.headers.pop("X-CSRF-Token")
+    try:
+        assert client.post("/api/editor/check", json={"path": str(tmp_path / "x.json"), "content": "{}"}).status_code == 403
+    finally:
+        client.headers["X-CSRF-Token"] = tok
+    r = client.post("/api/editor/check", json={"path": str(tmp_path / "x.json"), "content": "{"}).json()
+    assert r["kind"] == "json" and r["ok"] is False
+
+
+def test_audit_row_never_holds_content_or_diff(client, tmp_path):
+    import sqlite3
+    f = tmp_path / "s.conf"
+    f.write_text("password = old-SECRET-1\n")
+    d = op(client, f)
+    assert save(client, d, "password = new-SECRET-2\n")["status"] == "success"
+    db = Path(client.lac_data) / "lac.db"
+    dump = "\n".join(str(r) for r in sqlite3.connect(db).execute("select * from audit"))
+    assert "SECRET" not in dump and "content not recorded" in dump
