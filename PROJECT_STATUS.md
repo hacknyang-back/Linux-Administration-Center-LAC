@@ -58,6 +58,19 @@ Tests: `pytest` 50 passed · i18n 0 missing keys · screenshots 20 pages × (ko 
 browser e2e ✅ · unprivileged verification 22/22 · privileged verification 28/28 (users, services, network,
 auto-rollback) + 9/9 (storage, LUKS).
 
+## 현재 개발 기준선과 미해결 항목 (2026-12-12)
+
+기준선: 브랜치 `feature/lac-v1.1-experience` = v1.1 디자인 개선(`cba3e4e`, `cee0e38`, `c73516e`) + 탭별 대상 고정 수정 + 통합 대시보드.
+미게시(Push·Tag·Release 없음). 공개 v1.0.1 은 그대로 두며 v1.0.2 브랜치는 만들지 않는다.
+
+| # | 미해결 항목 | 상태 |
+|---|---|---|
+| O-1 | **Trust Center 검증 상태가 현재 코드와 불일치** — `build_matches = False` (평가 증거의 `lac/` 지문 `1a533a28…`, 현재 `7a039f98…`). 증거는 `cee0e38` 기준이며 `c73516e` 까지는 일치했다. 이후 `lac/` 7개 파일 변경 | **미해결**. 증거를 갱신하지 않았다. 영향받는 검사를 다시 실행하기 전까지 평가 결과를 현재 코드의 것으로 말하지 않는다 |
+| O-2 | 통합 대시보드·개별 관리 기능의 **실제 원격 Linux 노드** 검증 (지금은 127.0.0.1 임시 sshd 와 가짜 데이터만) | 미검증 |
+| O-3 | 공개 v1.0.1 은 선택 대상이 모든 탭에 공유된다(태그의 `api.js` 코드로 확인, v1.0.1 화면에서 재현하지는 않음) | 알려진 문제. 릴리스는 유지하기로 결정 |
+
+다음 단계(지시 후 진행): 실제 원격 노드 연결·검증 → 서비스별 전문 관리 콘솔.
+
 ## Next steps
 1. User re-runs `sudo bash scripts/setup-privileged.sh` (helper outdated after the firewall fix), then
    `.venv/bin/python scripts/verify_privileged.py --only firewall`. This also removes the `allow in 9999/tcp`

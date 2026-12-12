@@ -4,7 +4,7 @@
 작업 기준점 태그(`ui-polish-base`, `sec-base`)만 있었다. 이후 수업 피드백 수정은 `1.0.x`(버그·긴급 수정) 또는
 `1.x.0`(누적 개선) 으로 올린다.
 
-## [미게시] — 중앙 통합 대시보드 (브랜치 `feature/lac-fleet-overview`)
+## [미게시] — 중앙 통합 대시보드 (브랜치 `feature/lac-v1.1-experience`)
 
 `lac/core`·root 헬퍼 변경 없음(헬퍼 재설치 불필요). `lac.db` 에 테이블 `fleet_last` 하나 추가. 설계·검증: [docs/FLEET_OVERVIEW.md](docs/FLEET_OVERVIEW.md).
 

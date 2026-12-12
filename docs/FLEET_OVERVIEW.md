@@ -1,6 +1,6 @@
 # 중앙 통합 대시보드 (Fleet Overview) — 조사 · 설계 · 구현 · 검증
 
-브랜치 `feature/lac-fleet-overview` (v1.1 후보 `c73516e` 에서 분기). Push·Tag·Release 없음.
+v1.1 후보 `c73516e` 에서 작업해 개발 기준선 `feature/lac-v1.1-experience` 에 합쳤다. Push·Tag·Release 없음. 미해결 항목은 [PROJECT_STATUS.md](../PROJECT_STATUS.md).
 
 ## 1. Phase 1 — 기존 기능 조사
 
@@ -84,7 +84,7 @@
 **검증하지 않은 것**
 * 다른 머신의 실제 원격 서버(등록된 테스트 노드가 없음): 지연 큰 네트워크, 다른 배포판·로캘, 10대 규모 실측 부하.
 * 실제 임계치 초과·실패 서비스를 가진 서버의 화면(가짜 데이터로만 확인).
-* 보안 평가(Trust Center): `lac/` 가 바뀌어 "평가 후 코드 변경" 으로 표시되는 것이 정상이며 증거를 갱신하지 않았다.
+* 보안 평가(Trust Center): **현재 코드와 불일치**(`build_matches = False`, 2026-12-12 확인). 증거를 갱신하지 않은 미해결 항목이다.
 
 ## 5. 다시 검증하기
 ```bash

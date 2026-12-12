@@ -157,7 +157,7 @@ Facts are cached with their timestamp; the Servers page labels them "last good d
 * Because `lac/core` changed, the root helper's `core_version` differs from a v1.0.x helper: privileged actions answer
   `permission_required` until `scripts/setup-privileged.sh` is re-run (no silent reinstall).
 
-## Fleet Overview (branch `feature/lac-fleet-overview`)
+## Fleet Overview (branch `feature/lac-v1.1-experience`)
 
 `lac/web/fleet.py` — `FleetMonitor` builds the all-servers summary with the existing query functions through `LocalExecutor` or
 a time-bounded `SSHExecutor`, on demand, in a 4-thread pool; last good summary per server in `lac.db` (`fleet_last`). Web layer

@@ -74,7 +74,7 @@ LAC는 Cockpit이나 Windows Admin Center처럼 브라우저에서 Linux를 관�
 
 ## 여러 서버 한눈에 (통합 대시보드, 미게시)
 
-개발 브랜치 `feature/lac-fleet-overview`: 등록한 서버들의 상태·CPU·메모리·파일시스템·실패 서비스를 한 화면에서 보고, 서버를 골라 기존 대시보드와 관리 화면으로 들어갑니다.
+개발 브랜치 `feature/lac-v1.1-experience`: 등록한 서버들의 상태·CPU·메모리·파일시스템·실패 서비스를 한 화면에서 보고, 서버를 골라 기존 대시보드와 관리 화면으로 들어갑니다.
 다른 머신의 실제 원격 서버로는 아직 확인하지 않았습니다. [docs/FLEET_OVERVIEW.md](docs/FLEET_OVERVIEW.md)
 
 ## 미리보기 → 실행 → 검증
