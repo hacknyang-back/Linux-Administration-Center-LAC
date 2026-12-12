@@ -1,5 +1,17 @@
 # Dev log
 
+## 2026-12-12 · v1.1 개발 (브랜치 `feature/lac-v1.1-experience`)
+
+- 시작 상태: 설치본 v1.0.1(포트 8000, 사용자 유닛, 헬퍼 `fa40396c` 일치) = GitHub 태그 v1.0.1 과 동일 → 건드리지 않음. 별도 클론 + 브랜치 + 개발 인스턴스(포트 8041, 별도 데이터/DB/관리자). Apache·Nginx·MariaDB 미설치, `sudo -n` 불가, `gh` 미로그인.
+- 편집기: 저장을 새 API 가 아닌 레지스트리 액션(`file.save_text`)으로 → 미리보기·가드·헬퍼 재검사·검증·감사를 그대로 재사용. 내용은 `content` 매개변수 종류로 감사에서 가림. 쓰기 절차는 `lac/core/textfile.py`(stdlib, 헬퍼와 공유). 원격 읽기는 같은 읽기 코드를 `python3 -I -c` 로 실행.
+- 결정: 저장 전 검사(편집기 텍스트)와 활성 구성 검사(`infra.check`)를 분리하고 화면에 범위를 표시. 저장 후 reload 는 사용자가 누르는 별도 액션.
+- 결정: 원격 xattr/ACL 파일은 읽기 전용(Ansible copy 가 보존 못 함). 원격 사전검사–copy 사이 TOCTOU 는 잔여 위험으로 문서화.
+- 탐색기/작업 영역: 공용 `workspace()` 로 세 화면에 동시 적용. 열 우선순위는 컨테이너 쿼리.
+- 토폴로지: 인프라 카탈로그 체인을 재사용한 `discovery` 쿼리. 포트 스캐너 없음. LISTEN 은 연결 성공이 아님 → 실시간 보기에는 초록 연결선 없음.
+- 브랜드: 공식 참조 카드(740×472)에서 마스코트 176×142 px 를 잘라 냄. 이전 초록 고양이는 공식과 달라 삭제.
+- 보안 검토에서 긴 경로 OSError(500) 발견·수정. ansible-core CVE-2026-11332 는 ansible-galaxy 전용이라 도달 불가로 기록.
+- BLOCKED: 헬퍼 재설치(운영 설치본 영향), apache2/nginx/mariadb 설치(sudo), Juice OAuth.
+
 ## 2026-12-04
 - Saved the spec to `docs/REQUIREMENTS.md`; checked the environment: Ubuntu 22.04.5, Python 3.10, `sudo -n`
   unavailable, no git/pip/venv/p7zip/cryptsetup. Git unpacked user-locally; venv via `--without-pip` + get-pip.

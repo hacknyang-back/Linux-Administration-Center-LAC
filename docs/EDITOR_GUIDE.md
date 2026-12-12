@@ -1,0 +1,86 @@
+# 설정 편집기 가이드와 정책 (v1.1)
+
+English summary at the end.
+
+## 1. 어디서 여나
+
+| 진입점 | 동작 |
+|---|---|
+| **계정과 권한 → 파일과 권한** | 파일을 선택하면 오른쪽 패널에 `내용·편집 / 권한·ACL / 파일 상세 / 변경 비교` 탭. 텍스트 파일 **더블클릭 = 읽기 전용 미리보기**, 폴더 더블클릭 = 이동. |
+| **인프라 서비스** | 각 서비스의 설정 파일 경로 옆 `열기`(읽기 전용) / `편집`(편집 모드로 열기). 같은 서버(선택한 대상)에서 공용 편집기가 전체 화면 창으로 열림. |
+| **토폴로지 → 실시간** | 서비스 카드의 `설정 열기`. |
+| 주소 | `#/permissions?path=<폴더>&file=<파일>&open=1` |
+
+편집기 머리글에는 항상 **대상 서버(로컬/원격, 주소)**, 전체 경로, 소유자:그룹, 모드(rwx + 8진), 크기, 수정 시각,
+인코딩·줄바꿈, sha256 앞부분, 편집 가능 여부와 그 이유가 보입니다.
+
+## 2. 기능
+
+줄 번호, 현재 줄 강조, 문법 강조(nginx/apache·sshd·ini·shell·yaml·json·xml/html·toml·bind), 찾기/바꾸기(Ctrl+F),
+실행 취소/다시 실행, 자동 들여쓰기, 들여쓰기 단위(탭 / 2·4·8칸), 긴 줄 줄바꿈, 저장 안 됨 표시(탭의 점),
+변경 비교(통합 diff), 저장(Ctrl+S), 디스크에서 다시 불러오기, 읽기 전용 모드, 전체 화면(Esc 로 복귀), 작업 영역 넓히기.
+Tab 은 들여쓰기입니다 — 편집기 밖으로 포커스를 옮기려면 Esc 다음 Tab.
+
+CodeMirror 6 을 `lac/static/vendor/codemirror/cm6.js` 로 로컬 번들(CDN 없음, CSP `script-src 'self'`).
+재빌드: `tools/codemirror` 에서 `npm ci && npm run build` (버전 고정, `npm audit` 0건).
+
+## 3. 무엇을 열 수 있나 (정책)
+
+| 구분 | 예 | 결과 |
+|---|---|---|
+| **보호(표시 안 함)** | `/etc/shadow`·`gshadow`, sudoers(.d), `/etc/ssl/private`, NetworkManager 연결 비밀, `/root`, `/proc` `/sys` `/dev` `/run`, LAC 데이터·설정·헬퍼, `id_*` 개인키, `.env*`, `.netrc`, `.pgpass`, `*.key/.p12/.kdbx/.db/.sqlite`, `*_history`, 내용에 개인키가 있는 파일 | `protected` / `private_key` — 내용은 서버에서 읽지도 반환하지도 않음 |
+| **시스템 편집 허용 목록** | nginx, apache2, sshd(+`sshd_config.d`), samba, bind, dhcpd, exports, chrony/timesyncd, mariadb `conf.d/*.cnf`, tomcat9 `server.xml`, `/etc/systemd/system/*.service|socket|timer`, sysctl, `/var/www/html/*` | root 헬퍼로 저장(헬퍼가 root 로 정책을 **다시** 검사). sshd 는 파일 이름 재입력, 나머지는 확인 |
+| **시스템 읽기 전용** | netplan·NetworkManager·`/etc/network`(→ 네트워크 화면, 자동 롤백), ufw(→ 방화벽), fstab·crypttab·`/boot`·grub(부팅 위험 → 저장소), passwd·group(→ 사용자/그룹), PAM·`/etc/security`, hosts·resolv.conf | 읽기만, 이유와 가야 할 화면 표시 |
+| 그 밖의 시스템 경로 | `/etc/hostname`, `/usr/...` | 읽기 전용("허용 목록 밖") |
+| 일반 파일 | 자기 홈, `/tmp`, `/srv` 의 자기 파일 | LAC 계정 권한으로 직접 저장 (root 아님) |
+
+읽기는 **언제나 LAC 계정(원격은 SSH 계정) 권한**입니다. 편집기 때문에 root 로 읽는 경로나 범용 root 쓰기 API 는 없습니다.
+
+## 4. 저장 절차 (`file.save_text` 액션)
+
+1. 열 때의 버전 = `sha256:dev:inode:size:mtime_ns`. 저장 미리보기 시트에 diff(+/− 줄 수)와 실행할 내부 API·교육용 CLI 대응 명령 표시.
+2. 가드: 정책, 심볼릭 링크(마지막 구성요소뿐 아니라 **모든 상위 경로**), 하드 링크(nlink≠1 거부), 혼합 줄바꿈, 원격 xattr/ACL, 소유자, 대상 서버 일치(`host`).
+3. 사전 검사: 버전이 다르면 **409 성격의 `conflict`** — 아무것도 쓰지 않음. UI 는 `디스크 ↔ 내 편집 비교 / 디스크 버전 불러오기 / 내 텍스트 유지하고 디스크 버전 기준으로 다시 저장`.
+4. 쓰기(로컬): 상위 디렉터리를 `O_PATH|O_NOFOLLOW` 로 한 단계씩 열고(경로 바꿔치기 방지), root 일 때는 상위 디렉터리가 root 소유·그룹/기타 쓰기 불가인지 확인 →
+   대상 fd 에서 버전 재확인 → 백업(0700 디렉터리, 0600 파일, 최근 10개) → 같은 디렉터리의 `O_EXCL|O_NOFOLLOW` 임시 파일에 쓰고 소유자/그룹/모드/xattr(ACL 포함) 복사, fsync →
+   rename 직전 대상이 그대로인지 다시 stat → `rename` + 디렉터리 fsync → 다시 읽어 sha256 비교 → 실패하면 백업으로 복원. 거짓 성공 없음.
+5. 인코딩(UTF-8, BOM 유무), 줄바꿈(LF/CRLF), 마지막 줄바꿈 유무를 그대로 유지. UTF-8 이 아닌 파일·바이너리는 열지 않음.
+6. 검증 단계: `sha256sum`, `stat -c '%U:%G %a'`, ACL 이 있으면 `getfacl`.
+7. 감사 로그: 경로·크기·sha256 만. **내용·diff·비밀번호는 기록하지 않음** (`<N bytes, sha256 … — content not recorded>`).
+
+백업 위치: root 헬퍼 `/var/backups/lac-editor/`, LAC 계정 `<LAC data>/state/editor-backups/`, 원격 `/var/backups/lac-editor`(sudo) 또는 `~/.cache/lac-editor-backups`.
+
+## 5. 저장 ≠ 적용
+
+저장은 파일만 바꿉니다. 서비스는 **reload/restart 하지 않습니다.** 저장 후 편집기에 "다음 단계(자동 아님)" 카드:
+
+* **활성 구성 검사** (`infra.check`: `nginx -t`, `apache2ctl configtest`, `sshd -t`, `named-checkconf -z`, `testparm -s`, `dhcpd -t` …) — 범위 표시: *저장 후 서버의 실제 활성 구성 전체*.
+* **적용** — `service.reload <unit>` 또는 유닛 파일이면 `systemctl daemon-reload` (`service.daemon_reload`). 각각 별도 액션(미리보기·감사).
+* **내용 검사(저장 전)** — JSON(`json.loads`), YAML(`yaml.safe_load_all`), systemd 유닛(`systemd-analyze verify`, 로컬만) 을 편집기 텍스트의 임시 사본으로 검사. 범위 표시: *편집기의 텍스트, 저장 전*.
+
+## 6. 원격 서버
+
+* 읽기: 선택한 서버에서 SSH 계정 권한으로 `python3 -I -c <고정 읽기 스크립트> <경로> <최대 크기>` (로컬과 같은 코드).
+* 저장: 기존 Ansible 경로 — `file`(백업 디렉터리), `copy remote_src`(백업), `copy`(관리 서버의 0600 임시 파일 → 대상, owner/group/mode 지정). 시스템 파일은 연결 테스트에서 비밀번호 없는 sudo 가 확인된 경우만(`--become`). 실패는 실패로 표시.
+* 한계(문서화된 잔여 위험): 원격 사전 검사와 Ansible copy 사이의 짧은 TOCTOU 창(Ansible copy 자체의 checksum 비교는 있음), 원격 xattr/ACL 은 보존할 수 없어 그런 파일은 읽기 전용.
+* 검증 범위: 자동 테스트는 **같은 컴퓨터의 임시 비root sshd(127.0.0.1)** 를 원격 대상으로 사용합니다. 별도 원격 서버(DB-01 등)에서의 저장은 v1.1 에서 **NOT VERIFIED** — VERIFICATION.md.
+
+## 7. root 헬퍼
+
+시스템 파일 저장은 helper 의 `file.save_text` 를 거치며 헬퍼는 정책·버전·상위 디렉터리를 root 로 다시 검사합니다.
+v1.1 은 `lac/core` 를 바꾸므로 **설치된 헬퍼와 버전이 다르면 root 저장은 `permission_required` 로 거부**되고 화면에
+재설치 안내가 나옵니다(`sudo bash scripts/setup-privileged.sh`). LAC 는 헬퍼를 몰래 설치하거나 권한을 넓히지 않습니다.
+
+---
+
+## English summary
+
+The editor (Files & permissions → Content · Edit tab, Open/Edit next to service config paths, live topology cards) always shows
+the target server, full path, owner:group, mode, encoding/EOL and why the file is or is not editable. Reads always use the LAC
+account's (remotely: the SSH account's) own permission. Protected files (shadow, sudoers, private keys, credentials, LAC's own
+data, /proc /sys /dev …) are never read. Root writes only for an allow-list of service configuration files, re-checked by the
+root helper. Saving is the `file.save_text` action: version check (409-like `conflict`), symlink/hard-link/parent-swap checks,
+backup, O_EXCL temp file + fsync + rename keeping owner/group/mode/xattr/ACL/encoding/newlines, read-back verification, restore
+on failure; the audit log never stores the content. Saving never reloads a service: the active-configuration check
+(`nginx -t` …) and the reload are separate actions. Remote saves use Ansible `copy` with a backup on the target; remote
+xattr/ACL files are read-only. Remote tests ran against a throwaway sshd on 127.0.0.1, not a separate server.

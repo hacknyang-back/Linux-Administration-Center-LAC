@@ -5,7 +5,7 @@
   <p>A web console that manages real Linux servers and shows the real command, result and system structure behind every action</p>
   <p>English · <a href="README.md">한국어</a></p>
   <p>
-    <img src="https://img.shields.io/badge/version-1.0.1-3EC08A" alt="version 1.0.1">
+    <img src="https://img.shields.io/badge/version-1.1.0__unreleased-3EC08A" alt="version 1.1.0 unreleased">
     <img src="https://img.shields.io/badge/Ubuntu-22.04_LTS-E95420?logo=ubuntu&logoColor=white" alt="Ubuntu 22.04 LTS">
     <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache License 2.0">
     <img src="https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white" alt="Python 3.10">
@@ -22,6 +22,20 @@ The goal is that **Linux CLI ↔ real system state ↔ LAC GUI ↔ structure dia
 - **Central management, agentless** — LAC is installed on one manager. Other Linux servers are managed over SSH (reads and verification) and Ansible modules (changes); a managed server needs only an SSH account with sudo.
 - **Visualisation for teaching** — RAID/LVM layout, port ↔ process ↔ service, UFW → nftables, WEB → WAS → DB links, drawn from real data. A link that was not tested is never shown as healthy.
 - **Safe by construction** — the web app runs as a normal user and binds to `127.0.0.1`. Root actions go only through a root-owned helper (one sudo rule) that re-validates arguments and guards. Network and firewall changes roll back automatically unless confirmed.
+
+## New in v1.1 (unreleased)
+
+> v1.1.0 lives on a development branch and is not published as a Release yet. The screens below are real pages of a separate
+> dev instance; for publication the host name, account and home path were replaced with `lab-01` / `student` and the dev VM's
+> "helper outdated" strip was hidden (`scripts/readme_shots.py`). Files are synthetic demo files under `/tmp/lac-demo`.
+
+* **Config editor** — Files & permissions → *Content · Edit* (double-click = read-only preview). Always shows the target server, full path, owner, mode, encoding and why the file is or is not editable; saving shows the diff and the exact internal API / CLI equivalent first, checks for conflicts, backs up, replaces atomically, reads back — and never reloads a service. [Editor guide](docs/EDITOR_GUIDE.md) (Korean, English summary).
+* **Live topology** — package → unit → PID → LISTEN → config, read on the selected server itself. LISTEN is not reachability, so no green links; unknown socket owners stay "owner unknown". [Topology semantics](docs/TOPOLOGY.md).
+* **Explorer workspace** — draggable/keyboard splitter, explorer-full / split / panel-full, narrow idle panel, column priority that keeps name, permissions and owner.
+
+![Editing an nginx site file in Files & permissions](docs/screenshots/v1.1/editor.webp)
+
+![Live topology of one server](docs/screenshots/v1.1/topology.webp)
 
 ## Features
 

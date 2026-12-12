@@ -139,3 +139,20 @@ Facts are cached with their timestamp; the Servers page labels them "last good d
   receives the SSH key at runtime — the image never contains it.
 * Docker Manager mode: the container's `LocalExecutor` would manage the container, not the host. In that mode the host
   must be registered as a remote server (SSH), and local-only pages must be disabled — to be designed in Phase 6.
+
+
+## v1.1 additions (branch `feature/lac-v1.1-experience`)
+
+* **Editor** — `lac/core/textfile.py` (stdlib; shared with the root helper): policy `classify()` (deny / system_edit allow-list /
+  system_ro / normal), the reader `READ_PY` (one source, run in-process locally and as `python3 -I -c` over SSH),
+  `decode/encode` (UTF-8 ± BOM, LF/CRLF, final newline), `safe_replace()` (parent walk with O_PATH|O_NOFOLLOW, version check,
+  backup, O_EXCL temp + fsync + rename, metadata/xattr copy, read-back, restore). `lac/core/actions/editor.py` registers
+  `file.save_text` (status `conflict` added to the result model; the `content` param kind is masked in audit).
+  Web: `GET /api/editor/open`, `POST /api/editor/check` (both allowed for remote targets). UI: `lac/static/js/editor.js`
+  (CodeMirror 6 bundle `lac/static/vendor/codemirror/cm6.js`, built from `tools/codemirror`).
+* **Workspace / explorer** — `workspace()` and `explorer()` in `lac/static/js/files.js`, used by permissions, compression, encryption.
+* **Discovery** — `lac/core/queries/discovery.py` on top of `actions/infra.status()`; `GET /api/discovery` (per-target 20 s cache,
+  `?refresh=1`; root `ss -p` via the `infra.sockets` read action → helper locally / `sudo -n` remotely, else owners unknown).
+* **Router guard** — a page may return `canLeave()`; the router and the target switch ask before dropping unsaved edits.
+* Because `lac/core` changed, the root helper's `core_version` differs from a v1.0.x helper: privileged actions answer
+  `permission_required` until `scripts/setup-privileged.sh` is re-run (no silent reinstall).

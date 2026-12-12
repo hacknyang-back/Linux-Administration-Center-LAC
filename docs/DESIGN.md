@@ -108,6 +108,13 @@ Numbers in tables, stats and charts use `font-variant-numeric: tabular-nums`.
 - ≤ 860px: sidebar becomes an off-canvas drawer with a backdrop; closes on navigation, backdrop click
   and Esc. Grids collapse to one column; tables scroll horizontally inside their card.
 - Breakpoints: 1200 (4→2 columns, side panels stack), 980 (3→2, action dialog single column), 860 (mobile).
+- **v1.1 workspace** (`workspace()` in `files.js`): explorer | 10px splitter (`role=separator`, ←/→ 32px, Shift 96px, Home/End,
+  double-click = default, width remembered per page) | task panel. Modes: explorer full / split / panel full. With nothing
+  selected the panel shrinks to ≤ 320px (`.ws.idle`). Height fits the viewport so explorer and panel scroll on their own
+  (no page-in-page scroll). ≤ 1100px: stacked, splitter hidden.
+- **Explorer column priority** (container queries on the explorer, not the viewport): 860 hide modified time → 700 hide
+  the group column and show `owner:group` → 560 hide size and the octal → 440 hide the places rail. Name, rwx and owner
+  never hide; long names have a full-path tooltip; a "scroll sideways" hint appears only when columns are cut.
 
 ## 6. Components
 | Component | Rules |
@@ -130,6 +137,9 @@ Numbers in tables, stats and charts use `font-variant-numeric: tabular-nums`.
 | **Error page** | card with alert icon, message and the stack in a plain code well. |
 | **Sidebar** | section labels uppercase 11px, item 36px tall, active = `--side-active` + 3px accent indicator; numbers right-aligned. |
 | **Topbar** | host + OS, helper status badge (green ready / violet "permission required"), CLI history, language, theme, sign out. |
+| **Editor (v1.1)** | CodeMirror 6 themed only from `--ed-*` / `--syn-*` tokens (light: white surface, emerald keywords; dark: charcoal + Prompt green). Header = server chip (local green / remote blue) + full path + access badge; meta chips; toolbar groups separated by hairlines; dirty state = amber dot (also on the Content tab); read-only is the default. No animation. |
+| **Live topology (v1.1)** | one bordered node card per server; service cards with a 3px status edge (green owned port, amber noport/config-only, blue owner unknown, red conflict/failed); LISTEN chips, never green connecting lines; LAC manager in a dashed box. |
+| **Brand (v1.1)** | Prompt = the cropped official mascot (`/static/img/prompt-*.png`), shown at ≤ 64px; wordmark "HackNyang **LAC**" with LAC in `--accent-text`. No glow gradients. |
 | **Terminal** | dark card with title bar (user@host, status badge, close), xterm themed from `--term-*`. |
 
 ## 7. Accessibility checklist

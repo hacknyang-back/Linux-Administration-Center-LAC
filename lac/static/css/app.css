@@ -1045,3 +1045,4 @@ summary.lv-sec { cursor: pointer; }
 .dash-hero .hero-mascot { width: 56px; height: 56px; border-radius: 14px; box-shadow: 0 0 0 1px var(--border); align-self: start; }
 @media (max-width: 1280px) { .dash-hero { grid-template-columns: auto minmax(0, 1fr); } .dash-hero .quick { grid-column: 1 / -1; } }
 @media (max-width: 560px) { .dash-hero .hero-mascot { width: 40px; height: 40px; border-radius: 10px; } }
+.lv-chain .chip.static { height: auto; min-height: 22px; white-space: normal; overflow-wrap: anywhere; padding-top: 2px; padding-bottom: 2px; }

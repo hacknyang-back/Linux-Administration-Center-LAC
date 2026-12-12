@@ -1,5 +1,10 @@
 # Project status
 
+**In development: v1.1.0 (branch `feature/lac-v1.1-experience`, not tagged, not pushed, not released).** GUI config editor,
+resizable explorer workspace, live auto-discovered topology, official Prompt brand — see CHANGELOG [1.1.0] and VERIFICATION
+"v1.1". Open items before a release: root-helper reinstall + privileged editor save test, real Apache/Nginx/MariaDB topology
+scenarios, a separate remote server, Juice-1 design pass (OAuth). The installed v1.0.1 (port 8000) is unchanged.
+
 **Current release: v1.0.1 — packaging (2026-12-11, tag `v1.0.1`, local only, not pushed)** on top of v1.0.0 Stable Baseline.
 Install/update/rollback: docs/INSTALLATION.md, docs/UPGRADE.md. Clean-VM install and GitHub-Release download are **not verified yet**.
 **Current release: v1.0.0 — Stable Baseline (2026-12-11, tag `v1.0.0`).** Scope, verification and what is *not* verified:
@@ -22,7 +27,7 @@ Reports: `docs/SECURITY_ASSURANCE_REPORT.md` (internal), `docs/SECURITY_AND_TRUS
 | 1 | Dashboard | ✅ | — (read) | ✅ live data, charts, light/dark, ko/en | read-only media (iso9660) use a neutral bar |
 | 2 | Users | ✅ | create, modify, password (stdin), lock/unlock, delete, status | ✅ via helper (getent, id, no password in `ps`) | root/self deletion denied ✅ |
 | 3 | Groups | ✅ | create, modify, delete, add/remove member, set primary group | ✅ via helper | primary-group member removal refused with explanation ✅ |
-| 4 | Files & Permissions | ✅ | chmod (rwx/special/octal/symbolic), chown, chgrp, mkdir, touch, rename, delete | ✅ own files (browser e2e) · ✅ other owners via helper (chown/chmod) | stat/ls verification |
+| 4 | Files & Permissions | ✅ | chmod (rwx/special/octal/symbolic), chown, chgrp, mkdir, touch, rename, delete, **file.save_text (v1.1 editor)** | ✅ own files (browser e2e) · ✅ other owners via helper (chown/chmod) | stat/ls verification |
 | 5 | Network | ✅ | modify (IPv4/DNS/MTU), up, down, add dummy/ethernet, delete, read netplan | ✅ dummy profile add/up/down/delete; default route unchanged | rollback for modify/up/down; default-route profile needs retype, deleting it is denied |
 | 6 | Firewall | ✅ | ufw enable/disable/rule add/delete/default, nft table/rule (inet lac_filter), read all | ✅ read via helper · ✅ rule add/delete via helper (verify_privileged firewall section, 37/37 → 103/103 → 78/78) · ✅ DB-01 with on-target rollback | delete-by-spec KeyError found by verification and fixed (+ test) |
 | 7 | Processes & Ports | ✅ | kill (signals) | ✅ read · 🟡 kill of others' processes | |
@@ -37,6 +42,8 @@ Reports: `docs/SECURITY_ASSURANCE_REPORT.md` (internal), `docs/SECURITY_AND_TRUS
 | 16 | Integrity | ✅ | hash, compare, baseline create/check | ✅ incl. tamper detection | |
 | 17 | Command Guide | ✅ | — | ✅ | ~50 curated commands, linked to actions; masonry layout |
 | 18 | Audit | ✅ | — | ✅ entries, detail view, no secrets stored | |
+| — | Config editor (v1.1) | ✅ | file.save_text, service.daemon_reload | ✅ local LAC-account saves (browser + tests) · ✅ remote via 127.0.0.1 sshd · 🟡 root-helper saves (helper reinstall pending) · 🟡 separate remote server | docs/EDITOR_GUIDE.md |
+| — | Live topology (v1.1) | ✅ | — (read) | ✅ local vs CLI · ✅ scenarios in tests · 🟡 real apache/nginx/mariadb (not installed on this VM) | docs/TOPOLOGY.md |
 | — | Security & Trust | ✅ | — (read-only, stored evidence) | ✅ 58 browser views (ko/en, light/dark, 1366–1920, 390), API tests | never runs a scanner; shows build-fingerprint match |
 | — | Web Terminal | ✅ | — | ✅ ticket requires password (test); PTY as app user | xterm colours come from `--term-*` tokens; interactive use not screenshot-tested |
 | — | TUI (Textual) | ✅ | reuses Runner | ✅ headless pilot: preview → run → audit | |

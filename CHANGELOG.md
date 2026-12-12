@@ -4,6 +4,36 @@
 작업 기준점 태그(`ui-polish-base`, `sec-base`)만 있었다. 이후 수업 피드백 수정은 `1.0.x`(버그·긴급 수정) 또는
 `1.x.0`(누적 개선) 으로 올린다.
 
+## [1.1.0] — 미게시 (브랜치 `feature/lac-v1.1-experience`) — 실무형 편집·탐색·토폴로지·공식 브랜드
+
+DB 스키마 변경 없음. **`lac/core` 변경 → root 헬퍼 재설치 필요** (설치된 헬퍼가 다르면 root 작업은 `permission_required` 로 거부되고 화면에 안내).
+
+### 추가
+- **GUI 설정 편집기** ([docs/EDITOR_GUIDE.md](docs/EDITOR_GUIDE.md)) — CodeMirror 6 로컬 번들. 파일과 권한의 `내용·편집 / 권한·ACL / 파일 상세 / 변경 비교` 탭, 텍스트 파일 더블클릭 = 읽기 전용 미리보기, 인프라 서비스 설정 경로의 `열기/편집`, 토폴로지 카드의 `설정 열기`.
+  저장은 `file.save_text` 액션: 버전 충돌(409 성격 `conflict` 상태 신설), 심볼릭·하드 링크·상위 경로 바꿔치기 검사, 백업, O_EXCL 임시 파일 + fsync + rename, 소유자·모드·xattr/ACL·인코딩·줄바꿈 보존, 다시 읽어 검증, 실패 시 복원.
+  보호 파일은 읽지 않음, root 쓰기는 서비스 설정 허용 목록만(헬퍼가 다시 검사), 감사 로그에 내용 미기록, 저장 ≠ reload(검사·적용은 별도 액션), 저장 전 JSON/YAML/systemd 검사, 원격은 Ansible copy + 대상 서버 백업.
+- **`service.daemon_reload`** 액션 (유닛 파일 편집 후).
+- **실시간 자동 발견 토폴로지** ([docs/TOPOLOGY.md](docs/TOPOLOGY.md)) — `/api/discovery`: 패키지 → 유닛 → PID → LISTEN(소유자) → 설정 → 동작, 상태 9종, 포트 공유·충돌, 기타 LISTEN 프로그램, LAC 관리 서버 자신, 대상별 20초 캐시, 원격 대상 지원, 연결 불가 = 오류. 기존 역할 기반 WEB → WAS → DB 보기는 탭으로 유지.
+- **공용 작업 영역** — 드래그·키보드(←/→, Home/End) 분할선, 탐색기 전체 / 분할 / 패널 넓게, 선택 전 패널 최소화, 화면 높이 맞춤, 1100px 이하 세로 배치. 파일과 권한·압축·암호화(GPG)에 적용.
+- **탐색기** — 대상 서버 표시, 폴더 내 찾기, 열 정렬, 열 우선순위(수정 시각 → 그룹(소유자:그룹으로 합침) → 크기 순으로 숨김, 이름·권한·소유자 유지), 전체 경로 툴팁, 가로 스크롤 안내, 키보드(↑↓ Enter Space Backspace).
+- **공식 Prompt 브랜드** ([docs/brand/PROVENANCE.md](docs/brand/PROVENANCE.md)) — 공식 참조 카드에서 잘라 낸 실제 픽셀(다시 그리기·확대 없음, `scripts/brand_crop.py` 로 재현): 사이드바 HackNyang LAC, 로그인·초기 설정, 대시보드 강조, 파비콘, README.
+
+### 변경
+- 이전 README 마스코트(초록 고양이 `docs/screenshots/prompt.webp`)는 공식 정체성과 달라 삭제.
+- 장식용 광택 그라데이션(로그인·대시보드) 제거.
+
+### 수정
+- 편집기 읽기에서 매우 긴 경로(ENAMETOOLONG) 등 OS 오류가 500 이 되던 문제 → `os_error` 로 보고 (v1.1 보안 검토에서 발견).
+
+### 검증 — [VERIFICATION.md](VERIFICATION.md) "v1.1" 절
+| 항목 | 결과 |
+|---|---|
+| pytest | 226 passed (v1.0.1: 157) |
+| i18n | 누락 0 |
+| 브라우저 | 96장 — 0 JS 오류, 0 페이지 가로 넘침 (light/dark, ko/en, 1366·1440·1920 @100/110%, 390) + Before/After 비교 |
+| SAST·SCA·비밀정보 | Bandit/Semgrep/Gitleaks/pip-audit 재실행 — 신규 코드의 실제 결함 0, ansible-core CVE-2026-11332(ansible-galaxy 전용, LAC 미사용) 기록 |
+| **BLOCKED / NOT VERIFIED** | root 헬퍼 경유 시스템 파일 저장(헬퍼 재설치 승인 대기), Apache/Nginx/MariaDB 실제 설치 시나리오(sudo 승인 대기), 별도 원격 서버, Juice-1 디자인(OAuth 대기) |
+
 ## [1.0.1] — 2026-12-11 — 배포·설치 패키징
 
 기능 추가가 아닌 **배포 제품화** 패치. DB 변경 없음(1.0.0 ↔ 1.0.1 롤백에 DB 복원 불필요). root 헬퍼 코어 변경 없음(재설치 불필요, `fa40396c`).

@@ -1,5 +1,32 @@
 # Verification log
 
+## v1.1.0 (branch `feature/lac-v1.1-experience`, 2026-12-12) — NOT a release yet
+
+Environment: the same Ubuntu 22.04.5 VM that runs the installed v1.0.1 (port 8000, untouched). v1.1 ran as a **separate dev
+instance**: own checkout `~/linux-administration-center`, port 8041, own data dir / SQLite / config / admin account, no copy of
+the installed database or SSH credentials. Test files only under `~/lac-dev-play` and pytest temp dirs. The v1.0.1 security
+PASS is **not** carried over to v1.1 (the Security & Trust page shows "code changed after the assessment").
+
+| What | Command / method | Result |
+|---|---|---|
+| Unit/integration tests | `.venv/bin/python -m pytest -q` | **226 passed** (v1.0.1: 157) — editor 56, discovery 13 |
+| i18n | `python3 scripts/check_i18n.py` | 1227 keys used, 0 missing |
+| Editor in the browser (local, LAC account) | Playwright scripts: double-click preview → Edit → type → Ctrl+S → diff sheet → save | success; file content, mode 0640 and owner kept; backup 0600 in `<data>/state/editor-backups`; audit without content |
+| Editor conflict | file changed on disk between open and save | `conflict`, nothing written; compare / take disk / rebase offered |
+| Unsaved-changes guard | navigate away with edits | confirmation dialog, route restored on cancel |
+| Protected / read-only | `.env`, `/etc/shadow` → protected (not read); `/etc/hosts` → read-only (name_resolution); symlink → "open the real file" | as specified |
+| System file via helper (`/etc/ssh/sshd_config`) | opened read-only + helper badge | **BLOCKED**: the installed helper (`fa40396c`, v1.0.1) differs from v1.1 core, so the save is refused with `permission_required` (designed behaviour). Reinstalling the helper would change the production v1.0.1 install → needs the owner's approval. The helper path itself is covered by tests in helper dev mode (allow-list, /etc/shadow refusal, root-owned parent requirement). |
+| Remote editor | pytest over a throwaway non-root sshd on **127.0.0.1** + Ansible 2.17 | read, save with backup on the target, conflict, temp-file cleanup, read-only/protected paths — PASS. **A separate remote server was NOT verified** in v1.1. |
+| Live topology vs CLI (local) | `systemctl is-active / show -p MainPID`, `dpkg-query`, `ss -ltnH` vs `/api/discovery?refresh=1` | identical: ssh active MainPID 18408 → `owner_unknown` (no root ss); timesyncd MainPID 607 → `running_client`; apache2 `un` → not installed; LISTEN 22, 53, 631, 8000, 8041 (manager, excluded from "other"), 36765 |
+| Topology scenarios (Apache run/stop, Nginx :80 conflict, MariaDB aliases, rc config-only, foreign mysqld) | `tests/test_discovery.py` (fake executor answering the real commands) | PASS. **Real packages: BLOCKED** — apache2/nginx/mariadb-server are not installed on this VM; installing needs sudo (owner's approval). |
+| Remote discovery | pytest over the 127.0.0.1 sshd | only the remote node, every command over ssh, manager not placed on it; unreachable target = error |
+| UX before/after | `scripts/ux_shots.py` 1366×768, 1440×900 (100/110 %), 1920×1080, 390×844; light/dark; ko/en | Before 48 shots, After 96 shots: 0 JS errors, 0 page-level horizontal overflow; screenshots reviewed by eye (docs/V1.1_UX_REVIEW.md) |
+| SAST/SCA/secrets | `scripts/security/run_sast.sh` (Bandit 1.9.4, Semgrep 1.189.0, pip-audit 2.10.1, Gitleaks 8.30.1) | Bandit High 3 / Medium 57 / Low 113 — all High and the new-code Medium items reviewed: no new defect (B108 = `/tmp` strings in the policy list; B102/exec = the constant reader source shared with the remote reader). Semgrep 6 + LAC rules 7: new-code items are the same exec and a chmod that tightens to 0700. Gitleaks: 1 known false positive in vendored xterm.js. pip-audit: LAC venv 0; Ansible venv: ansible-core 2.17.14 CVE-2026-11332 (`ansible-galaxy role install` only — LAC never calls ansible-galaxy; no fixed 2.17 release) |
+| Security review finding | test `test_malformed_paths_never_reach_the_filesystem` | a 5000-char path raised OSError (HTTP 500) → fixed (`os_error`), commit 30cab66 |
+| Juice-1 design | official MCP `https://api.tryjuice.ai/mcp` registered, official skill installed | **BLOCKED**: OAuth not completed (needs the owner in a browser); no Juice call made |
+
+## v1.0.x and earlier
+
 Environment: Ubuntu 22.04.5 (kernel 6.8.0-149), Python 3.10.12, 2026-12-04.
 Only `lac-test-*` objects were created; all were removed afterwards (crontab restored to "no crontab").
 

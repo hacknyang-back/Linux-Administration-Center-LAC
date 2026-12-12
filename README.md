@@ -5,7 +5,7 @@
   <p>실제 Linux 서버를 관리하면서, 각 작업의 실제 명령·결과·시스템 구조를 그대로 보여 주는 웹 콘솔</p>
   <p><a href="README.en.md">English</a> · 한국어</p>
   <p>
-    <img src="https://img.shields.io/badge/version-1.0.1-3EC08A" alt="버전 1.0.1">
+    <img src="https://img.shields.io/badge/version-1.1.0__unreleased-3EC08A" alt="버전 1.1.0 미게시">
     <img src="https://img.shields.io/badge/Ubuntu-22.04_LTS-E95420?logo=ubuntu&logoColor=white" alt="Ubuntu 22.04 LTS">
     <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache License 2.0">
     <img src="https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white" alt="Python 3.10">
@@ -49,6 +49,28 @@ LAC는 Cockpit이나 Windows Admin Center처럼 브라우저에서 Linux를 관�
     </td>
   </tr>
 </table>
+
+## v1.1 새 기능 (미게시)
+
+> v1.1.0 은 개발 브랜치에 있으며 아직 Release 로 게시되지 않았습니다. 아래 화면은 별도 개발 인스턴스의 실제 화면이며,
+> 공개용으로 호스트 이름·계정·홈 경로 표시를 `lab-01`·`student` 로 바꾸고 개발 VM 의 "헬퍼 갱신 필요" 띠를 숨겼습니다
+> (`scripts/readme_shots.py`). 파일은 `/tmp/lac-demo` 의 합성 데모 파일입니다.
+
+**설정 편집기** — 파일과 권한의 `내용·편집` 탭(더블클릭 = 읽기 전용 미리보기). 대상 서버·전체 경로·소유자·모드·인코딩·편집 가능 이유를 항상 표시하고, 저장 전 diff 와 실행될 내부 API·CLI 대응 명령을 보여 줍니다. 저장은 버전 충돌 검사, 백업, 원자적 교체, 다시 읽기 검증을 거치며 서비스를 reload 하지 않습니다 — [편집기 가이드](docs/EDITOR_GUIDE.md).
+
+![파일과 권한에서 nginx 설정 파일을 편집 중인 화면: 왼쪽 탐색기, 오른쪽 편집기와 메타데이터](docs/screenshots/v1.1/editor.webp)
+
+![저장 미리보기: 추가된 두 줄의 diff 와 safe_replace 내부 API, 교육용 CLI 대응 명령, 검증 명령](docs/screenshots/v1.1/save.webp)
+
+**실시간 토폴로지** — 선택한 서버의 패키지 → 유닛 → PID → LISTEN → 설정을 그 서버에서 직접 읽습니다. LISTEN 은 외부 접속 성공이 아니므로 초록 연결선을 그리지 않고, root 없이 소켓 소유자를 모르면 그대로 "소유자 모름"으로 표시합니다 — [토폴로지 의미](docs/TOPOLOGY.md).
+
+![실시간 토폴로지: LAC 관리 서버 자신, OpenSSH(포트 소유자 모름)와 timesyncd(클라이언트) 카드](docs/screenshots/v1.1/topology.webp)
+
+**탐색기 작업 영역** — 드래그·키보드로 조절하는 분할선, 탐색기 전체/분할/패널 넓게, 선택 전 패널 최소화, 열 우선순위(이름·권한·소유자 유지). 1366×768 · 110% 확대에서 비교:
+
+| v1.0.1 | v1.1 |
+|---|---|
+| ![v1.0.1 압축 화면: 그룹 열이 잘리고 크기 열이 보이지 않음](docs/screenshots/v1.1/explorer-before.webp) | ![v1.1 압축 화면: 소유자:그룹, 권한 8진수, 크기가 모두 보이고 빈 패널은 좁음](docs/screenshots/v1.1/explorer-after.webp) |
 
 ## 미리보기 → 실행 → 검증
 
