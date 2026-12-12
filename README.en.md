@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/screenshots/prompt.webp" width="120" alt="Prompt, the green HackNyang LAC mascot">
+  <img src="docs/brand/prompt-header.png" width="560" alt="HackNyang LAC official brand: Prompt, a grey cat with a black visor and green eyes next to a green >_ terminal">
   <h1>HackNyang LAC</h1>
   <p><strong>Linux Administration Center</strong></p>
   <p>A web console that manages real Linux servers and shows the real command, result and system structure behind every action</p>
@@ -121,3 +121,11 @@ Security checks across 10 areas (SAST, SCA, secrets, DAST, malware, network, run
 ## License
 
 [Apache License 2.0](LICENSE). Bundled third-party components (xterm.js, JetBrains Mono, Pretendard) keep their own licenses — see [NOTICE](NOTICE).
+
+## Brand
+
+<img src="docs/brand/prompt.png" width="64" align="left" alt="Prompt: a grey cat with a black visor and green eyes next to a green >_ terminal">
+
+Prompt (프롬프트) is the official HackNyang LAC mascot: a grey cat with a black visor and green eyes, next to the green `>_` terminal that stands for the command prompt LAC shows behind every action. The images in the app and in these docs are real pixels cropped from the official reference card — never redrawn or enlarged; source and resolution limits are in [docs/brand/PROVENANCE.md](docs/brand/PROVENANCE.md).
+
+<br clear="left">

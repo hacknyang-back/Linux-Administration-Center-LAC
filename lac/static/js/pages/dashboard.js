@@ -40,6 +40,7 @@ export async function render(root, ctx) {
   const heroTitle = h('h1'), heroMeta = h('div.h-meta'), heroTop = h('div.h-top');
   const q = (href, ic, key) => h('a', { href }, icon(ic), t(key));
   root.append(h('section.dash-hero',
+    h('img.hero-mascot', { src: '/static/img/prompt-176.png', width: 56, height: 56, alt: '', 'aria-hidden': 'true', title: 'Prompt' }),
     h('div', heroTop, heroTitle, heroMeta),
     h('div.quick', { 'aria-label': t('dash.quick') }, q('#/users?new=1', 'user', 'dash.q_user'), q('#/terminal', 'terminal', 'dash.q_term'), q('#/services', 'server', 'dash.q_svc'),
       q('#/firewall', 'shield', 'dash.q_fw'), q('#/logs', 'logs', 'dash.q_logs'), q('#/backup', 'save', 'dash.q_backup'))));

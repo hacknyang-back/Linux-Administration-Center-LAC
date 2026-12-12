@@ -47,7 +47,9 @@ const root = document.getElementById('app');
 function applyTheme(th) { document.documentElement.dataset.theme = th; localStorage.setItem('lac.theme', th); }
 applyTheme(localStorage.getItem('lac.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
 function toggleTheme() { applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); window.dispatchEvent(new Event('lac:theme')); }
-const logoMark = () => h('div.logo', icon('mark'));
+// Prompt (프롬프트), the official HackNyang LAC mascot — cropped from the official reference card, never redrawn (docs/brand)
+const logoMark = (size = 30) => h('img.logo-img', { src: size > 40 ? '/static/img/prompt-176.png' : '/static/img/prompt-64.png', width: size, height: size, alt: 'Prompt', draggable: 'false' });
+const wordmark = () => h('div.wordmark', h('span.wm-a', 'HackNyang '), h('b', 'LAC'));
 
 // ---------------------------------------------------------------- auth screen
 function authScreen(setup) {
@@ -79,10 +81,12 @@ function authScreen(setup) {
     h('div', h('span.p', '$ '), "printf 'alice:••••' | sudo chpasswd"),
     h('div', h('span.c', `# ${t('lt.verify')}`)), h('div', h('span.p', '$ '), 'getent passwd alice  ', h('span.ok', '✓'))));
   clear(root, h('div.login-wrap',
-    h('div.login-art', h('div.brand', logoMark(), h('div.wordmark', 'LAC', h('span', 'Console'))),
+    h('div.login-art', h('div.login-brand', logoMark(64), h('div', h('div.lb-name', 'HackNyang ', h('b', 'LAC')),
+        h('div.lb-sub', h('span', 'Prompt (프롬프트)'), h('span.lb-pill', '리눅스·운영')), h('div.lb-full', 'Linux Administration Center'))),
       h('div', h('h2', t('login.h')), h('p', t('login.p')), term),
       h('div.foot', h('span', icon('user'), t('login.f1')), h('span', icon('shieldcheck'), t('login.f2')), h('span', icon('history'), t('login.f3')))),
     h('div.login-side', h('div.login-card',
+      h('div.login-mini', logoMark(44), h('div', wordmark(), h('div.small.muted', 'Prompt (프롬프트) · Linux Administration Center'))),
       h('h1', setup ? t('first_setup') : t('login.welcome')), h('p', setup ? t('setup_hint') : t('sign_in')), form,
       h('div.l-foot', langToggle(), themeButton())))));
   setTimeout(() => (setup ? pw : user).focus(), 50);
@@ -109,7 +113,7 @@ function shell() {
   sbLast = h('button.sb-last', { onclick: openActivity, title: t('cli_history') });
   app = h('div.app',
     h('aside.sidebar',
-      h('div.brand', logoMark(), h('div.wordmark', 'LAC', h('span', 'Console'))),
+      h('div.brand', { title: 'HackNyang LAC — Prompt' }, logoMark(), wordmark()),
       h('button.host-card', { onclick: openTargets, title: t('tg.title'), 'aria-label': t('tg.title'), class: state.target ? 'remote' : '' },
         h('span.hc-icon', icon(state.target ? 'globe' : 'server', 'sm'), hostDot),
         state.target ? h('span.hc-text', h('b', state.target.name), h('small', `${t('tg.remote')} · ${state.target.user}@${state.target.host}`))

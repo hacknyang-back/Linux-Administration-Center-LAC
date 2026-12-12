@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/screenshots/prompt.webp" width="120" alt="HackNyang LAC의 초록색 마스코트 Prompt">
+  <img src="docs/brand/prompt-header.png" width="560" alt="HackNyang LAC 공식 브랜드: 검은 바이저와 초록 눈의 회색 고양이 Prompt(프롬프트)와 초록 >_ 터미널, 리눅스·운영">
   <h1>HackNyang LAC</h1>
   <p><strong>Linux Administration Center</strong></p>
   <p>실제 Linux 서버를 관리하면서, 각 작업의 실제 명령·결과·시스템 구조를 그대로 보여 주는 웹 콘솔</p>
@@ -283,9 +283,9 @@ NFS/Samba 클라이언트, 일괄 작업)는 아직 검증 전입니다 — [현
 
 테스트는 `./install.sh --with-tests`, `.venv/bin/python -m pytest -q tests`, `python3 scripts/check_i18n.py` 순서로 실행합니다. [아키텍처](ARCHITECTURE.md), [문제 해결](TROUBLESHOOTING.md), [개발 기록](DEV_LOG.md)에서 구현과 운영 세부 사항을 볼 수 있습니다.
 
-<img src="docs/screenshots/prompt.webp" width="56" align="left" alt="Prompt 마스코트">
+<img src="docs/brand/prompt.png" width="64" align="left" alt="Prompt 마스코트: 검은 바이저와 초록 눈의 회색 고양이와 초록 >_ 터미널">
 
-초록색 고양이 Prompt(프롬프트)는 HackNyang Suite의 LAC 마스코트입니다. 얼굴의 `>_`는 LAC가 모든 작업에서 보여 주는 명령 프롬프트를 뜻합니다. 로고는 [Suite의 브랜드 원본](https://github.com/hacknyang-back/docker-administration-center/blob/HEAD/assets/hacknyang-logo.jpg)에서 가져왔습니다.
+Prompt(프롬프트)는 HackNyang LAC의 공식 마스코트입니다. 검은 바이저와 초록 눈의 회색 고양이 옆 초록 `>_` 터미널은 LAC가 모든 작업에서 보여 주는 명령 프롬프트를 뜻합니다. 화면과 문서의 이미지는 공식 참조 카드의 실제 픽셀을 잘라 낸 것이며 다시 그리거나 확대하지 않았습니다 — 출처와 해상도 한계는 [docs/brand/PROVENANCE.md](docs/brand/PROVENANCE.md).
 
 <br clear="left">
 

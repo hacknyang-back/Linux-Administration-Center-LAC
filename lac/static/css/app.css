@@ -1023,3 +1023,25 @@ summary.lv-sec { cursor: pointer; }
 .lv-other > b { min-width: 72px; }
 .lv-rest { margin-top: 6px; }
 @media (max-width: 900px) { .lv-wrap.remote { grid-template-columns: minmax(0, 1fr); } .lv-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ================================================================ v1.1 Prompt brand (official mascot crop, docs/brand) */
+.logo-img { width: 30px; height: 30px; border-radius: 8px; flex: none; display: block; object-fit: cover; box-shadow: 0 0 0 1px var(--border); image-rendering: auto; }
+.brand .wordmark { font-size: 14.5px; }
+.brand .wordmark .wm-a { color: var(--text-2); font-weight: 600; margin: 0 4px 0 0; }
+.brand .wordmark b { color: var(--accent-text); font-weight: 780; }
+.login-art::after { display: none; }   /* v1.1: no decorative glow */
+.login-brand { display: flex; align-items: center; gap: 16px; }
+.login-brand .logo-img { width: 64px; height: 64px; border-radius: 14px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .12); }
+.login-brand .lb-name { font-size: 22px; font-weight: 750; letter-spacing: -.02em; color: #fafafa; }
+.login-brand .lb-name b { color: #34d399; }
+.login-brand .lb-sub { display: flex; align-items: center; gap: 10px; margin-top: 2px; font-size: 14px; color: #e4e4e7; font-weight: 600; }
+.login-brand .lb-pill { border: 1.5px solid #34d399; color: #6ee7b7; border-radius: 999px; padding: 1px 10px; font-size: 12px; }
+.login-brand .lb-full { font-size: 12.5px; color: #a1a1aa; margin-top: 2px; }
+.login-mini { display: none; align-items: center; gap: 12px; margin-bottom: 22px; }
+.login-mini .logo-img { width: 44px; height: 44px; border-radius: 10px; }
+.login-mini .wordmark { font-size: 17px; font-weight: 750; } .login-mini .wordmark .wm-a { color: var(--text-2); margin-right: 5px; } .login-mini .wordmark b { color: var(--accent-text); }
+@media (max-width: 1080px) { .login-mini { display: flex; } }
+.dash-hero { grid-template-columns: auto minmax(0, 1fr) auto; background: var(--bg-elev); }   /* v1.1: Prompt accent, no glow gradient */
+.dash-hero .hero-mascot { width: 56px; height: 56px; border-radius: 14px; box-shadow: 0 0 0 1px var(--border); align-self: start; }
+@media (max-width: 1280px) { .dash-hero { grid-template-columns: auto minmax(0, 1fr); } .dash-hero .quick { grid-column: 1 / -1; } }
+@media (max-width: 560px) { .dash-hero .hero-mascot { width: 40px; height: 40px; border-radius: 10px; } }
