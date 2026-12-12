@@ -1,0 +1,7 @@
+# fixture: hand-written after Samba 4.15 source3/utils/status.c; not compared with a real smbstatus
+
+Samba version 4.15.13-Ubuntu
+PID     Username     Group        Machine                                   Protocol Version  Encryption           Signing              
+----------------------------------------------------------------------------------------------------------------------------------------
+1234    alice        alice        192.0.2.5 (ipv4:192.0.2.5:51000)          SMB3_11           -                    partial(AES-128-CMAC)
+1300    bob          domain users 192.0.2.6 (ipv4:192.0.2.6:51001)          SMB3_11           -                    -

@@ -13,8 +13,9 @@ from __future__ import annotations
 import ipaddress
 import json
 import re
+from datetime import datetime, timezone
 
-from .. import managed
+from .. import confblocks, managed
 from .. import validators as V
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import same_argv
@@ -28,22 +29,112 @@ HOSTNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,62}$")
 
 
 # ------------------------------------------------------------------ parsing
+def _scope_statement(sn: dict, words: list[str], head: str) -> None:
+    if words[0] == "range":
+        addr = [w for w in words[1:] if w != "dynamic-bootp"]
+        if addr:
+            sn["ranges"].append([addr[0], addr[1] if len(addr) > 1 else addr[0]])
+    elif words[:2] == ["option", "routers"]:
+        sn["routers"] = head.split(None, 2)[-1]
+    elif words[:2] == ["option", "domain-name-servers"]:
+        sn["dns"] = head.split(None, 2)[-1]
+    elif words[0] == "default-lease-time" and len(words) > 1:
+        sn["lease_time"] = words[1]
+    elif words[0] == "max-lease-time" and len(words) > 1:
+        sn["max_lease_time"] = words[1]
+
+
+def _host(name: str, kids: list) -> dict:
+    h = {"name": name, "mac": None, "ip": None}
+    for head, sub in kids:
+        words = head.split()
+        if sub is None and words[:2] == ["hardware", "ethernet"] and len(words) > 2:
+            h["mac"] = words[2].lower()
+        elif sub is None and words[0] == "fixed-address":
+            h["ip"] = head.split(None, 1)[-1]
+    return h
+
+
 def parse_conf(text: str) -> dict:
-    text = re.sub(r"#[^\n]*", "", text)
-    subnets, hosts = [], []
-    for m in re.finditer(r"\bsubnet\s+(\S+)\s+netmask\s+(\S+)\s*\{(.*?)\}", text, re.S):
-        body = m.group(3)
-        rng = re.search(r"\brange\s+(\S+)\s+(\S+?)\s*;", body)
-        opt = lambda k: (re.search(rf"\boption\s+{k}\s+([^;]+);", body) or [None, None])[1]
-        net = ipaddress.IPv4Network(f"{m.group(1)}/{m.group(2)}", strict=False)
-        subnets.append({"subnet": str(net), "range": [rng.group(1), rng.group(2)] if rng else None,
-                        "routers": opt("routers"), "dns": opt("domain-name-servers"),
-                        "lease_time": (re.search(r"\bdefault-lease-time\s+(\d+);", body) or [None, None])[1]})
-    for m in re.finditer(r"\bhost\s+(\S+)\s*\{(.*?)\}", text, re.S):
-        mac = re.search(r"hardware\s+ethernet\s+([0-9a-fA-F:]+)\s*;", m.group(2))
-        ip = re.search(r"fixed-address\s+([^;]+);", m.group(2))
-        hosts.append({"name": m.group(1), "mac": mac.group(1).lower() if mac else None, "ip": ip.group(1).strip() if ip else None})
-    return {"subnets": subnets, "hosts": hosts}
+    """dhcpd.conf read by brace depth. `unparsed` lists what LAC does not understand (include, failover, class, if, …):
+    while it is not empty the result is only part of what dhcpd serves."""
+    tree, balanced = confblocks.parse(text)
+    out: dict = {"globals": {}, "subnets": [], "hosts": [], "unparsed": [] if balanced else ["unbalanced braces"]}
+
+    def subnet(head: str, kids: list, shared: str | None, outer: list[str]) -> None:
+        w = head.split()
+        try:
+            net = ipaddress.IPv4Network(f"{w[1]}/{w[3]}", strict=False)
+        except (IndexError, ValueError):
+            out["unparsed"].append(head)
+            return
+        sn = {"subnet": str(net), "range": None, "ranges": [], "pools": [], "routers": None, "dns": None, "lease_time": None,
+              "max_lease_time": None, "shared_network": shared, "outer": outer}
+        out["subnets"].append(sn)
+        inside(kids, sn, shared, outer)
+        sn["range"] = sn["ranges"][0] if sn["ranges"] else None
+
+    def inside(kids: list, sn: dict, shared, outer) -> None:
+        for head, sub in kids:
+            words = head.split()
+            if sub is None:
+                _scope_statement(sn, words, head)
+                if words[0] == "include":
+                    out["unparsed"].append(head)
+            elif words[:1] == ["pool"]:
+                before = len(sn["ranges"])
+                statements = []
+                for h2, s2 in sub:
+                    if s2 is not None:
+                        out["unparsed"].append(h2)
+                    elif h2.split()[0] == "range":
+                        _scope_statement(sn, h2.split(), h2)
+                    else:
+                        statements.append(h2)
+                sn["pools"].append({"ranges": sn["ranges"][before:], "statements": statements})
+            elif words[:1] == ["host"]:
+                out["hosts"].append(_host(head.split(None, 1)[-1].strip('"'), sub))
+            elif words == ["group"]:
+                inside(sub, sn, shared, outer)
+            else:
+                out["unparsed"].append(head)
+
+    def walk(nodes: list, shared: str | None, outer: list[str], top: bool) -> None:
+        for head, sub in nodes:
+            words = head.split()
+            if sub is None:
+                if words[0] == "include":
+                    out["unparsed"].append(head)
+                elif top:
+                    key = " ".join(words[:2]) if words[0] == "option" else words[0]
+                    out["globals"][key] = head[len(key):].strip()
+            elif words[:1] == ["subnet"]:
+                subnet(head, sub, shared, outer)
+            elif words[:1] == ["host"]:
+                out["hosts"].append(_host(head.split(None, 1)[-1].strip('"'), sub))
+            elif words[:1] == ["shared-network"] or words == ["group"]:
+                name = head.split(None, 1)[-1].strip('"') if words[0] == "shared-network" else shared
+                walk(sub, name, outer + [h for h, s in sub if s is None and h.split()[0] != "include"], False)
+            else:
+                out["unparsed"].append(head)
+
+    walk(tree, None, [], True)
+    return out
+
+
+def _lease_time(raw: str | None) -> tuple[str | None, int | None]:
+    """'5 2027/01/15 09:00:00' (UTC) or 'epoch 1800000000' (db-time-format local) or 'never' → (shown text, epoch seconds)."""
+    if not raw:
+        return None, None
+    if m := re.match(r"epoch\s+(\d+)", raw):
+        return raw.split("#")[0].strip(), int(m.group(1))
+    if raw.strip() == "never":
+        return "never", None
+    text = raw.split(None, 1)[-1].strip()
+    try:
+        return text, int(datetime.strptime(text, "%Y/%m/%d %H:%M:%S").replace(tzinfo=timezone.utc).timestamp())
+    except ValueError:
+        return text, None
 
 
 def parse_leases(text: str) -> list[dict]:
@@ -51,10 +142,26 @@ def parse_leases(text: str) -> list[dict]:
     for m in re.finditer(r"lease\s+(\S+)\s*\{(.*?)\}", text, re.S):
         b = m.group(2)
         g = lambda rx: (re.search(rx, b) or [None, None])[1]
-        out[m.group(1)] = {"ip": m.group(1), "starts": g(r"starts\s+\d\s+([^;]+);"), "ends": g(r"ends\s+\d\s+([^;]+);"),
+        starts, starts_ts = _lease_time(g(r"\bstarts\s+([^;]+);"))
+        ends, ends_ts = _lease_time(g(r"\bends\s+([^;]+);"))
+        out[m.group(1)] = {"ip": m.group(1), "starts": starts, "ends": ends, "starts_ts": starts_ts, "ends_ts": ends_ts,
                            "state": g(r"\bbinding state\s+(\w+);"), "mac": (g(r"hardware ethernet\s+([0-9a-fA-F:]+);") or "").lower(),
                            "hostname": g(r'client-hostname\s+"([^"]*)";')}
     return list(out.values())
+
+
+def lease_time_basis(conf: str) -> str:
+    """How the lease file writes its times: "UTC" (default) or "local" (db-time-format local, stored as epoch)."""
+    return "local" if any(head.split() == ["db-time-format", "local"] for head, sub in confblocks.parse(conf)[0]) else "UTC"
+
+
+def lease_validity(lease: dict, now_ts: int | None) -> str:
+    """"valid" | "expired" | "unknown" by time only. A valid lease does not mean the client is on the network."""
+    if lease.get("ends") == "never":
+        return "valid"
+    if now_ts is None or lease.get("ends_ts") is None:
+        return "unknown"
+    return "valid" if lease["ends_ts"] > now_ts else "expired"
 
 
 def parse_interfaces(text: str) -> list[str]:

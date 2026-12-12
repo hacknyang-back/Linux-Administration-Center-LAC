@@ -7,6 +7,7 @@ The background check runs every ~10 s, so verification waits for the folder and 
 from __future__ import annotations
 
 import re
+import xml.etree.ElementTree as ET
 
 from .. import validators as V
 from ..registry import Action, Check, Guard, Param, Step, T, register
@@ -64,6 +65,29 @@ def _deploy_plan(a, ctx):
     return [Step(["install", "-o", "tomcat", "-g", "tomcat", "-m", "0644", "--", a["war"], f"{WEBAPPS}/{a['app']}.war"],
                  note=T("autoDeploy unpacks it within ~10 s", "autoDeploy 가 약 10초 안에 압축을 풉니다"))]
 
+
+SERVER_XML = "/etc/tomcat9/server.xml"
+# password and secret attributes are blanked by the command itself, so they never leave the privileged side
+_REDACT = r"""s/([A-Za-z]*([Pp]ass|PASS|[Ss]ecret|SECRET)[A-Za-z]*[[:space:]]*=[[:space:]]*)("[^"]*"|'[^']*')/\1"***"/g"""
+
+
+def parse_connectors(xml_text: str) -> list[dict]:
+    """The <Connector> elements of server.xml (commented-out ones are not read). ValueError if it is not well-formed."""
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError as e:
+        raise ValueError(f"server.xml: {e}")
+    return [{"port": c.get("port"), "protocol": c.get("protocol") or "HTTP/1.1", "address": c.get("address"),
+             "redirect_port": c.get("redirectPort"), "tls": (c.get("SSLEnabled") or "").lower() == "true"} for c in root.iter("Connector")]
+
+
+register(Action(
+    id="tomcat.read", area="services", title=T("Read Tomcat connectors", "Tomcat 커넥터 조회"), risk="read", privileged=True,
+    readonly=True, commands=["sed"],
+    summary=T("Reads /etc/tomcat9/server.xml (readable by root and tomcat only) with password and secret values blanked.",
+              "/etc/tomcat9/server.xml(root·tomcat 만 읽기 가능)을 비밀번호·secret 값을 가린 채 읽습니다."),
+    params=[], plan=lambda a, ctx: [Step(["sed", "-z", "-E", _REDACT, SERVER_XML])],
+))
 
 register(Action(
     id="tomcat.deploy", area="services", title=T("Deploy a web application (.war)", "웹 애플리케이션 배포 (.war)"), risk="medium",

@@ -1,0 +1,18 @@
+# fixture: hand-written after dhcpd.leases(5); not taken from a running server
+lease 192.0.2.101 {
+  starts 5 2027/01/15 07:00:00;
+  ends 5 2027/01/15 09:00:00;
+  binding state active;
+  hardware ethernet 02:AA:00:00:00:01;
+  client-hostname "lab-pc";
+}
+lease 192.0.2.102 {
+  starts epoch 1800000000; # local time format
+  ends epoch 1800000600;
+  binding state active;
+}
+lease 192.0.2.103 {
+  starts 5 2027/01/15 07:00:00;
+  ends never;
+  binding state active;
+}

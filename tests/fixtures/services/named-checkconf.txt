@@ -1,0 +1,29 @@
+# fixture: hand-written after the layout of named-checkconf -p (BIND 9.18); not from a running server
+options {
+	directory "/var/cache/bind";
+};
+view "internal" {
+	match-clients {
+		192.0.2.0/24;
+	};
+	zone "split.test" {
+		allow-update {
+			"none";
+		};
+		type master;
+		file "/etc/bind/db.split-in";
+	};
+};
+view "external" {
+	zone "split.test" IN {
+		type master;
+		file "/etc/bind/db.split-out";
+	};
+};
+zone "2.0.192.in-addr.arpa" {
+	type secondary;
+	file "db.rev";
+	primaries {
+		192.0.2.1;
+	};
+};

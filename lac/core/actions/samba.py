@@ -57,6 +57,39 @@ def parse_smbstatus_shares(text: str) -> list[dict]:
     return rows
 
 
+_SESSION = re.compile(r"^(\d+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(?:\((\S+)\)\s+)?(\S+)\s+(\S+)\s+(\S+)\s*$")
+# status.c prints "… SharePath   Name   Time" three spaces apart, so a path or name may contain single spaces
+_LOCK = re.compile(r"^(\d+)\s+(\S+)\s+(DENY_\w+)\s+(0x[0-9a-fA-F]+)\s+(\S+)\s+(\S+)\s+(.+?)\s{3}(.+?)\s{3}"
+                   r"(\w{3} \w{3}\s+\d+ \d\d:\d\d:\d\d \d{4})\s*$")
+
+
+def _table_rows(text: str) -> list[str]:
+    lines = text.splitlines()
+    dash = next((n for n, ln in enumerate(lines) if ln.startswith("---")), None)
+    return [] if dash is None else [ln for ln in lines[dash + 1:] if ln.strip()]
+
+
+def parse_smbstatus_sessions(text: str) -> list[dict]:
+    """smbstatus -b. A row in another shape is kept as {"raw": line}: shown as it is, never dropped."""
+    out = []
+    for ln in _table_rows(text):
+        m = _SESSION.match(ln)
+        out.append(dict(zip(("pid", "user", "group", "machine", "protocol", "encryption", "signing"),
+                            (m.group(1), m.group(2), m.group(3), m.group(4), m.group(6), m.group(7), m.group(8))))
+                   if m else {"raw": ln.rstrip()})
+    return out
+
+
+def parse_smbstatus_locks(text: str) -> list[dict]:
+    """smbstatus -L (open files); unknown rows as {"raw": line}."""
+    out = []
+    for ln in _table_rows(text):
+        m = _LOCK.match(ln)
+        out.append(dict(zip(("pid", "uid", "deny", "access", "rw", "oplock", "path", "name", "time"), m.groups()))
+                   if m else {"raw": ln.rstrip()})
+    return out
+
+
 def _share(v, ctx):
     if not SHARE_RE.fullmatch(v or "") or v.lower() in RESERVED:
         raise V.ValidationError("name", "1-32 letters, digits, _ or - (not global/homes/printers)")
@@ -194,7 +227,7 @@ register(Action(
 register(Action(
     id="samba.read", area="services", title=T("Read Samba users and connections", "Samba 사용자·연결 조회"), risk="read",
     privileged=True, readonly=True, commands=["pdbedit", "smbstatus"],
-    summary=T("pdbedit -L lists Samba users; smbstatus -S shows which client has which share open right now.",
-              "pdbedit -L 은 Samba 사용자, smbstatus -S 는 지금 어떤 클라이언트가 어떤 공유를 열었는지 보여줍니다."),
-    params=[], plan=lambda a, ctx: [Step(["pdbedit", "-L"]), Step(["smbstatus", "-S"], ok_codes=(0, 1))],
+    summary=T("pdbedit -L lists Samba users; smbstatus shows connected shares (-S), sessions (-b) and open files (-L) right now.",
+              "pdbedit -L 은 Samba 사용자, smbstatus 는 지금 연결된 공유(-S), 세션(-b), 열린 파일(-L)을 보여줍니다."),
+    params=[], plan=lambda a, ctx: [Step(["pdbedit", "-L"])] + [Step(["smbstatus", f], ok_codes=(0, 1)) for f in ("-S", "-b", "-L")],
 ))

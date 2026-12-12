@@ -14,7 +14,7 @@ import ipaddress
 import os
 import re
 
-from .. import managed
+from .. import confblocks, managed
 from .. import validators as V
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import ansible_step, same_argv
@@ -30,14 +30,32 @@ BUILTIN = {"/etc/bind/db.local", "/etc/bind/db.127", "/etc/bind/db.0", "/etc/bin
 
 # ------------------------------------------------------------------ parsing
 def parse_zones(conf: str) -> list[dict]:
-    """named-checkconf -p: zone "x" [IN] { type primary; file "/etc/bind/db.x"; … };"""
+    """named-checkconf -p: zone "x" [IN] { type primary; file "/etc/bind/db.x"; … }; — also inside view "v" { … };"""
     out = []
-    for m in re.finditer(r'^\s*zone\s+"([^"]+)"(?:\s+\w+)?\s*\{(.*?)^\s*\};', conf, re.S | re.M):
-        body = m.group(2)
-        typ = re.search(r"\btype\s+(\w+);", body)
-        f = re.search(r'\bfile\s+"([^"]+)";', body)
-        out.append({"zone": m.group(1).rstrip(".") or ".", "type": typ.group(1) if typ else "", "file": f.group(1) if f else None})
+
+    def walk(nodes, view):
+        for head, kids in nodes:
+            words = head.split()
+            if kids is None or not words:
+                continue
+            if words[0] == "view" and len(words) > 1:
+                walk(kids, words[1].strip('"'))
+            elif words[0] == "zone" and len(words) > 1:
+                opt = {h.split(None, 1)[0]: h.split(None, 1)[1] for h, sub in kids if sub is None and " " in h}
+                name = words[1].strip('"').rstrip(".") or "."
+                out.append({"zone": name, "type": opt.get("type", ""), "file": opt["file"].strip('"') if "file" in opt else None,
+                            "view": view, "kind": "reverse" if name.endswith((".in-addr.arpa", ".ip6.arpa")) else "forward"})
+
+    walk(confblocks.parse(conf)[0], None)
     return out
+
+
+def parse_soa(value: str) -> dict | None:
+    """The rdata of a SOA record: mname rname serial refresh retry expire minimum."""
+    p = value.split()
+    if len(p) != 7 or not all(x.isdigit() for x in p[2:]):
+        return None
+    return {"mname": p[0], "rname": p[1], **dict(zip(("serial", "refresh", "retry", "expire", "minimum"), map(int, p[2:])))}
 
 
 def parse_dump(text: str) -> list[dict]:
@@ -87,7 +105,10 @@ def _new_zone(v, ctx):
 
 def _existing_zone(v, ctx):
     v = (v or "").strip().lower().rstrip(".")
-    z = next((z for z in _zones(ctx.executor) if z["zone"] == v), None)
+    same = [z for z in _zones(ctx.executor) if z["zone"] == v]
+    if len(same) > 1:     # editing "the first one" would change one view and leave the others as they are
+        raise V.ValidationError("zone", f"{v} is defined in {len(same)} views; edit its zone file by hand")
+    z = same[0] if same else None
     if not z or not primary(z["type"]) or not z["file"]:
         raise V.ValidationError("zone", f"{v} is not a primary zone with a zone file on this server")
     return v

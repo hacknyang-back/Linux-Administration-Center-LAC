@@ -6,7 +6,7 @@ from lac.core.actions import dns as D
 
 def test_parsers():
     z = D.parse_zones('zone "a.lan" {\n\ttype primary;\n\tfile "/etc/bind/db.a";\n};\nzone "." IN {\n\ttype hint;\n\tfile "/usr/share/dns/root.hints";\n};\n')
-    assert z[0] == {"zone": "a.lan", "type": "primary", "file": "/etc/bind/db.a"} and z[1]["type"] == "hint"
+    assert z[0] == {"zone": "a.lan", "type": "primary", "file": "/etc/bind/db.a", "view": None, "kind": "forward"} and z[1]["type"] == "hint"
     d = D.parse_dump("zone a.lan/IN: loaded serial 3\na.lan.\t300\tIN SOA\tns.a.lan. h.a.lan. 3 1 1 1 1\nwww.a.lan.\t300\tIN A\t10.0.0.1\nOK\n")
     assert [r["type"] for r in d] == ["SOA", "A"] and d[1]["value"] == "10.0.0.1"
     q = D.parse_dig(";; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 1\n;; flags: qr aa\n")
@@ -55,7 +55,8 @@ def test_dhcp_parsers():
     assert p["subnets"][0]["subnet"] == "10.199.0.0/24" and p["subnets"][0]["range"] == ["10.199.0.100", "10.199.0.150"]
     assert p["hosts"] == [{"name": "cl", "mac": "aa:bb:cc:dd:ee:ff", "ip": "10.199.0.50"}]
     lz = DH.parse_leases("lease 10.0.0.5 {\n binding state free;\n}\nlease 10.0.0.5 {\n binding state active;\n hardware ethernet 02:AA:00:00:00:01;\n}\n")
-    assert lz == [{"ip": "10.0.0.5", "starts": None, "ends": None, "state": "active", "mac": "02:aa:00:00:00:01", "hostname": None}]
+    assert lz == [{"ip": "10.0.0.5", "starts": None, "ends": None, "starts_ts": None, "ends_ts": None, "state": "active",
+                   "mac": "02:aa:00:00:00:01", "hostname": None}]
     assert DH.parse_interfaces('INTERFACESv4=""\n# BEGIN LAC dhcp interfaces\nINTERFACESv4="a b"\n') == ["a", "b"]
 
 

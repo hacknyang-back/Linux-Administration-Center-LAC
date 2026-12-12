@@ -1,0 +1,7 @@
+# fixture: hand-written after Samba 4.15 source3/utils/status.c; not compared with a real smbstatus
+
+Locked files:
+Pid          User(ID)   DenyMode   Access      R/W        Oplock           SharePath   Name   Time
+--------------------------------------------------------------------------------------------------
+1234         1001       DENY_NONE  0x100081    RDONLY     NONE             /srv/lab share   reports/q 1.ods   Fri Jan 15 09:00:00 2027
+

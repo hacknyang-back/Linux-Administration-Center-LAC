@@ -274,6 +274,19 @@ register(Action(
     params=[], plan=lambda a, ctx: [Step(["nginx", "-T"], ok_codes=(0, 1))],
 ))
 
+def parse_replica(text: str) -> dict | None:
+    """SHOW REPLICA STATUS with a header line (mariadb -B). None = this server is not a replica."""
+    lines = text.splitlines()
+    if len(lines) < 2:
+        return None
+    row = dict(zip(lines[0].split("\t"), lines[1].split("\t")))
+    g = lambda *names: next((row[n] for n in names if n in row), None)
+    behind = g("Seconds_Behind_Master", "Seconds_Behind_Source")
+    return {"io_running": g("Slave_IO_Running", "Replica_IO_Running"), "sql_running": g("Slave_SQL_Running", "Replica_SQL_Running"),
+            "master_host": g("Master_Host", "Source_Host"), "seconds_behind": int(behind) if (behind or "").isdigit() else None,
+            "last_error": next((row[n] for n in ("Last_Error", "Last_IO_Error", "Last_SQL_Error") if row.get(n)), None)}
+
+
 MARIADB_SQL = [
     "SELECT VERSION()",
     "SHOW DATABASES",
@@ -282,12 +295,15 @@ MARIADB_SQL = [
     "SHOW GLOBAL STATUS WHERE Variable_name IN ('Uptime','Threads_connected','wsrep_cluster_size','wsrep_cluster_status','wsrep_local_state_comment','wsrep_ready','wsrep_incoming_addresses')",
     "SELECT User, Host, Db, IF(Select_priv='Y' AND Insert_priv='Y' AND Update_priv='Y' AND Delete_priv='Y' AND Create_priv='Y' AND Drop_priv='Y', 'all', "
     "IF(Insert_priv='Y', 'readwrite', IF(Select_priv='Y', 'read', 'other'))) FROM mysql.db ORDER BY Db, User, Host",
+    "SELECT ID, USER, HOST, DB, COMMAND, TIME, STATE FROM information_schema.PROCESSLIST",   # no INFO: statement text stays private
 ]
 
 register(Action(
     id="db.mariadb_read", area="services", title=T("Read MariaDB status", "MariaDB 상태 조회"), risk="read", privileged=True, readonly=True,
     commands=["mariadb"],
-    summary=T("As root over the unix socket: version, databases, accounts, bind address/port and Galera (wsrep) status.",
-              "root 로 unix 소켓 접속: 버전, 데이터베이스, 계정, bind 주소/포트, Galera(wsrep) 상태."),
-    params=[], plan=lambda a, ctx: [Step(["mariadb", "-N", "-B", "-e", q], ok_codes=(0, 1)) for q in MARIADB_SQL],
+    summary=T("As root over the unix socket: version, databases, accounts, bind address/port, Galera (wsrep) status, connections "
+              "(without their statements) and replica status.",
+              "root 로 unix 소켓 접속: 버전, 데이터베이스, 계정, bind 주소/포트, Galera(wsrep) 상태, 연결 목록(SQL 문장 제외), 복제 상태."),
+    params=[], plan=lambda a, ctx: [Step(["mariadb", "-N", "-B", "-e", q], ok_codes=(0, 1)) for q in MARIADB_SQL]
+    + [Step(["mariadb", "-B", "-e", "SHOW REPLICA STATUS"], ok_codes=(0, 1))],       # with headers: columns are read by name
 ))

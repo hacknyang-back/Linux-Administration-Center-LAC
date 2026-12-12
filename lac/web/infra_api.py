@@ -115,9 +115,12 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         if installed:
             r = runner_for(request).read("samba.read", {}, lang)
             calls += [st_.display for st_ in r.steps]
-            if r.status == "success" and len(r.steps) == 2:
+            if r.status == "success" and len(r.steps) == 4:
                 out["users"] = SB.parse_pdbedit(r.steps[0].stdout)
                 out["connections"] = SB.parse_smbstatus_shares(r.steps[1].stdout)
+                # None = smbstatus failed (unknown); [] = it ran and reported nothing
+                out["sessions"] = SB.parse_smbstatus_sessions(r.steps[2].stdout) if r.steps[2].returncode == 0 else None
+                out["locks"] = SB.parse_smbstatus_locks(r.steps[3].stdout) if r.steps[3].returncode == 0 else None
             else:
                 out["error"] = {"status": r.status, "message": r.message}
         out["_source"] = calls
@@ -281,11 +284,17 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         if out["installed"]:
             r = runner_for(request).read("db.mariadb_read", {}, lang)
             rows = [[ln.split("\t") for ln in st_.stdout.splitlines() if ln] for st_ in r.steps]
-            if r.status == "success" and len(rows) == len(WB.MARIADB_SQL):
+            if r.status == "success" and len(rows) == len(WB.MARIADB_SQL) + 1:      # the last step is the replica status
                 out.update({"version": rows[0][0][0] if rows[0] else None, "databases": [x[0] for x in rows[1]],
                             "users": [{"user": x[0], "host": x[1]} for x in rows[2] if len(x) > 1],
                             "variables": {x[0]: x[1] for x in rows[3] if len(x) > 1}, "status": {x[0]: x[1] for x in rows[4] if len(x) > 1},
                             "grants": [{"user": x[0], "host": x[1], "db": x[2], "level": x[3]} for x in rows[5] if len(x) > 3]})
+                listed, repl = r.steps[6], r.steps[-1]
+                out["processlist"] = None if listed.returncode else [
+                    {k: None if v == "NULL" else v for k, v in zip(("id", "user", "host", "db", "command", "time", "state"), x)}
+                    for x in rows[6] if len(x) == 7]
+                out["replica"] = None if repl.returncode else WB.parse_replica(repl.stdout)
+                out["replica_error"] = (repl.stderr.strip()[-300:] or f"SHOW REPLICA STATUS: exit {repl.returncode}") if repl.returncode else None
             else:
                 out["error"] = {"status": r.status, "message": r.message or next((st_.stderr for st_ in r.steps if st_.returncode), "")}
             out["_source"] = [st_.display for st_ in r.steps]
@@ -293,13 +302,28 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
 
     @app.get("/api/infra/tomcat")
     def infra_tomcat(request: Request, sess=Depends(require)):
+        """Deployed web applications (directory listing) and the connectors of server.xml (tomcat.read, as root)."""
+        from ..core.actions import tomcat as TC
         ex = ex_for(request)
         with trace() as calls:
             names = set(_listdir(ex, "/var/lib/tomcat9/webapps"))
-            active = ex.run(["systemctl", "is-active", "tomcat9"]).stdout.strip() if ex.exists("/var/lib/tomcat9") else None
+            installed = ex.exists("/var/lib/tomcat9")
+            active = ex.run(["systemctl", "is-active", "tomcat9"]).stdout.strip() if installed else None
         apps = sorted({n[:-4] if n.endswith(".war") else n for n in names})
-        return {"installed": ex.exists("/var/lib/tomcat9"), "active": active,
-                "webapps": [{"name": n, "war": f"{n}.war" in names, "unpacked": n in names} for n in apps], "_source": calls}
+        out = {"installed": installed, "active": active, "connectors": None,
+               "webapps": [{"name": n, "war": f"{n}.war" in names, "unpacked": n in names} for n in apps]}
+        if installed:
+            r = runner_for(request).read("tomcat.read", {}, lang_of(request))
+            calls += [st_.display for st_ in r.steps]
+            if r.status == "success" and r.steps and r.steps[0].returncode == 0:
+                try:
+                    out["connectors"] = TC.parse_connectors(r.steps[0].stdout)
+                except ValueError as e:
+                    out["error"] = {"status": "failed", "message": str(e)}
+            else:
+                out["error"] = {"status": r.status, "message": r.message or next((st_.stderr for st_ in r.steps if st_.returncode), "")}
+        out["_source"] = calls
+        return out
 
     @app.get("/api/infra/http")
     def infra_http(request: Request, url: str, host: str = "", sess=Depends(require)):
