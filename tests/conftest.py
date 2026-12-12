@@ -23,4 +23,5 @@ def runner(tmp_path):
     from lac.core import registry as R
     R.load_all()
     ex = LocalExecutor("/nonexistent/lac-helper")   # never escalate in tests
-    return Runner(ex, AuditLog(tmp_path / "audit.db"), getpass.getuser(), str(tmp_path / "state"), None)
+    # like production (<data dir>/state): LAC protects its data dir, so it must not be the folder the tests work in
+    return Runner(ex, AuditLog(tmp_path / "audit.db"), getpass.getuser(), str(tmp_path / "lac-data" / "state"), None)

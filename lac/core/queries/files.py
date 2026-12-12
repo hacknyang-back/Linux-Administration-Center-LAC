@@ -6,21 +6,27 @@ import os
 from .. import policy
 
 
-def _perm_info(ex, e: dict, app_user: str, app_groups: set[str]) -> dict:
+def _perm_info(ex, e: dict, app_user: str, app_groups: set[str], writable_parent: bool | None = None, ctx=None) -> dict:
     path = e["path"]
-    readable = ex.access(path, "r")
-    writable_parent = ex.access(os.path.dirname(path) or "/", "w")
+    if ctx is None:          # LAC's own data is protected in the listing too (the actions deny it)
+        from types import SimpleNamespace
+        ctx = SimpleNamespace(executor=ex, app_user=app_user, state_dir="")
+    denied = policy.hard_denied(path, None, True, ctx)
+    known = e.pop("access", None)          # a remote listing brings the account's access with it (one call, not two per entry)
+    readable = known["r"] if known else ex.access(path, "r")
+    if writable_parent is None:
+        writable_parent = ex.access(os.path.dirname(path) or "/", "w")
     own = e["owner"] == app_user
     reasons = []
-    if policy.hard_denied(path):
+    if denied:
         reasons.append("protected")
     can_chmod_direct = own
     if not own:
         reasons.append("not_owner")
-    return {"readable": readable, "writable": ex.access(path, "w"), "owner_is_app": own,
-            "change_direct": can_chmod_direct and not policy.hard_denied(path),
-            "change_via_helper": not policy.hard_denied(path),
-            "delete_direct": writable_parent and not policy.hard_denied(path),
+    return {"readable": readable, "writable": known["w"] if known else ex.access(path, "w"), "owner_is_app": own,
+            "change_direct": can_chmod_direct and not denied,
+            "change_via_helper": not denied,
+            "delete_direct": writable_parent and not denied,
             "reasons": reasons, "in_group": e["group"] in app_groups}
 
 
@@ -33,10 +39,11 @@ def listing(ex, path: str, app_user: str, app_groups: set[str], show_hidden: boo
         return {"path": path, "parent": os.path.dirname(path) if path != "/" else None, "entries": [],
                 "self": st | _perm_info(ex, st, app_user, app_groups), "error": "permission_denied"}
     entries = []
+    parent_w = ex.access(path, "w")          # the same for every entry of this folder
     for e in ex.list_dir(path):
         if not show_hidden and e["name"].startswith("."):
             continue
-        e.update(_perm_info(ex, e, app_user, app_groups))
+        e.update(_perm_info(ex, e, app_user, app_groups, parent_w))
         e["special"] = {"setuid": e["mode_symbolic"][3] in "sS", "setgid": e["mode_symbolic"][6] in "sS",
                         "sticky": e["mode_symbolic"][9] in "tT"}
         entries.append(e)

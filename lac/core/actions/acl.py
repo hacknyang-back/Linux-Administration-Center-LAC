@@ -14,7 +14,7 @@ from .. import validators as V
 from ..queries import accounts as Q
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import same_argv
-from .files import _existing, _hard, _needs_priv_change
+from .files import _existing_target, _hard, _needs_priv_change
 
 PERM_RE = re.compile(r"^[rwxX-]{0,4}$")
 
@@ -95,7 +95,7 @@ def _set_precheck(a, ctx):
 def _guards(a, ctx):
     if a.get("default") and ctx.executor.stat(a["path"])["type"] != "dir":
         return [Guard("deny", T("Default ACLs exist only on directories.", "기본(default) ACL 은 디렉터리에만 있습니다."))]
-    return _hard(a["path"], ctx) or policy.path_guards(a["path"], T("Changing the ACL of", "ACL 을 변경하면"), False, ctx.executor)
+    return _hard(a["path"], ctx) or policy.path_guards(a["path"], T("Changing the ACL of", "ACL 을 변경하면"), False, ctx.executor, ctx=ctx)
 
 
 def _validated(fn):
@@ -113,7 +113,7 @@ def _remove_plan(a, ctx):
     return [Step(["setfacl"] + (["-d"] if a["default"] else []) + ["-x", _entry(a, False), a["path"]])]
 
 
-PATH = Param("path", kind="path", required=True, validate=_existing)
+PATH = Param("path", kind="path", required=True, validate=_existing_target)
 TAG = Param("tag", kind="choice", choices=["user", "group", "mask", "other"], default="user")
 NAME = Param("name", default="")
 DEFAULT = Param("default", kind="bool", default=False)

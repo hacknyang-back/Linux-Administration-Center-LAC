@@ -63,8 +63,39 @@ def resolved(path: str, ex=None, follow: bool = True) -> list[str]:
     return [r] if r and os.path.normpath(r) != norm else []
 
 
-def hard_denied(path: str, ex=None, follow: bool = True) -> bool:
-    return any(is_under(p, d) for p in [path, *resolved(path, ex, follow)] for d in HARD_DENY_PATHS)
+def hard_denied(path: str, ex=None, follow: bool = True, ctx=None) -> bool:
+    return any(is_under(p, d) for p in [path, *resolved(path, ex, follow)] for d in (*HARD_DENY_PATHS, *lac_own_paths(ctx)))
+
+
+def lac_own_paths(ctx) -> tuple:
+    """LAC's own data (audit log, admin account, server inventory, SSH key), configuration and installation on the manager.
+    Not a path on a remote target. The helper knows the app account, so it protects that account's default locations."""
+    if ctx is None or getattr(ctx.executor, "remote", False):
+        return ()
+    homes = {os.path.expanduser("~")}
+    try:
+        import pwd
+        if ctx.app_user:
+            homes.add(pwd.getpwnam(ctx.app_user).pw_dir)
+    except KeyError:
+        pass
+    out = {os.path.join(h, d) for h in homes for d in (".local/share/lac", ".config/lac")}
+    if ctx.state_dir:
+        out.add(os.path.dirname(os.path.normpath(ctx.state_dir)))
+    if os.environ.get("LAC_CONFIG"):
+        out.add(os.path.normpath(os.environ["LAC_CONFIG"]))
+    if os.environ.get("LAC_DATA_DIR"):
+        out.add(os.path.normpath(os.path.expanduser(os.environ["LAC_DATA_DIR"])))
+    out.add(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))      # the project (lac/core/..)
+    return tuple(sorted(out))
+
+
+def touches_lac_data(path: str, ctx, contains: bool = False) -> bool:
+    """path is in LAC's own data/config/installation — or, with contains=True, holds it (a mirror with --delete over a
+    parent folder removes LAC's data too)."""
+    n = os.path.normpath(path)
+    own = lac_own_paths(ctx)
+    return any(is_under(n, o) for o in own) or (contains and any(is_under(o, n) for o in own))
 
 
 def _system(path: str) -> bool:
@@ -95,11 +126,11 @@ def symlink_guards(action, args: dict, ctx) -> list[Guard]:
     return []
 
 
-def path_guards(path: str, verb: dict, recursive: bool = False, ex=None, follow: bool = True) -> list[Guard]:
+def path_guards(path: str, verb: dict, recursive: bool = False, ex=None, follow: bool = True, ctx=None) -> list[Guard]:
     g: list[Guard] = []
     real = resolved(path, ex, follow)
     shown = f"{path} (→ {real[0]})" if real else path
-    if hard_denied(path, ex, follow):
+    if hard_denied(path, ex, follow, ctx):
         g.append(Guard("deny", T(f"{shown} is protected by LAC and cannot be changed here.",
                                  f"{shown} 는 LAC가 보호하는 경로라 변경할 수 없습니다.")))
         return g

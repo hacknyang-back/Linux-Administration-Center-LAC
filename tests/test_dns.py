@@ -6,7 +6,7 @@ from lac.core.actions import dns as D
 
 def test_parsers():
     z = D.parse_zones('zone "a.lan" {\n\ttype primary;\n\tfile "/etc/bind/db.a";\n};\nzone "." IN {\n\ttype hint;\n\tfile "/usr/share/dns/root.hints";\n};\n')
-    assert z[0] == {"zone": "a.lan", "type": "primary", "file": "/etc/bind/db.a", "view": None, "kind": "forward",
+    assert z[0] == {"zone": "a.lan", "type": "primary", "file": "/etc/bind/db.a", "view": None, "in_view": None, "kind": "forward",
                     "dynamic": False, "signed": False} and z[1]["type"] == "hint"
     d = D.parse_dump("zone a.lan/IN: loaded serial 3\na.lan.\t300\tIN SOA\tns.a.lan. h.a.lan. 3 1 1 1 1\nwww.a.lan.\t300\tIN A\t10.0.0.1\nOK\n")
     assert [r["type"] for r in d] == ["SOA", "A"] and d[1]["value"] == "10.0.0.1"
@@ -127,7 +127,7 @@ def test_mariadb_password_channel(tmp_path):
     from types import SimpleNamespace
     from lac.core.actions import mariadb as M
     from lac.core import remote as RM
-    assert M._user_sql({"user": "app", "host": "10.0.0.%", "password": "a'b\\c"}).endswith("IDENTIFIED BY 'a\\'b\\\\c';\n")
+    assert M._user_sql({"user": "app", "host": "10.0.0.%", "password": "a'b\\c"}).endswith("IDENTIFIED BY 'a''b\\\\c';\n")
     inv = SimpleNamespace(ansible_bin="ansible", inventory_file="/x/inv", ansible_cfg="/x/cfg")
     ctx = SimpleNamespace(executor=SimpleNamespace(inv=inv, target="DB-01", address="u@h:22"), state_dir=str(tmp_path))
     a = {"user": "app", "host": "localhost", "password": "S3cret-Pw"}
@@ -528,3 +528,9 @@ def test_services_status_dedupes_aliases():
     blk = "Id={0}\nActiveState=active\nSubState=running\nUnitFileState=enabled\nLoadState=loaded\nDescription=x\n\n"
     ex = N(run=lambda argv, **k: N(returncode=0, stdout=blk.format("ssh.service") * 2 + blk.format("mariadb.service") * 2, stderr=""))
     assert [s["unit"] for s in QS.services_status(ex, ["ssh.service", "sshd.service", "mariadb.service", "mysql.service"])] == ["ssh.service", "mariadb.service"]
+
+
+def test_parse_zones_in_view_reference():
+    conf = 'view "a" { zone "x.test" { type primary; file "db.x"; }; };\nview "b" { zone "x.test" { in-view "a"; }; };\n'
+    a, b = D.parse_zones(conf)
+    assert a["in_view"] is None and b["in_view"] == "a" and b["type"] == "" and b["file"] is None

@@ -193,6 +193,8 @@ register(Action(
 
 def _restore_dir(v, ctx):
     v = V.abs_path(v, "target")
+    if policy.touches_lac_data(v, ctx):
+        raise V.ValidationError("target", f"{v} is LAC's own data; LAC does not restore into it")
     if v != "/" and not ctx.executor.is_dir(v):
         raise V.ValidationError("target", "folder does not exist")
     return v
@@ -266,6 +268,8 @@ def _sync_dest(v, ctx):
     v = V.abs_path(v, "dest").rstrip("/")
     if not v or policy.hard_denied(v, ctx.executor) or v in ("/", "/etc", "/usr", "/var", "/home", "/root", "/boot"):
         raise V.ValidationError("dest", f"{v or '/'} is not allowed as a mirror target")
+    if policy.touches_lac_data(v, ctx, contains=True):      # rsync --delete would remove LAC's audit log, accounts, inventory, key
+        raise V.ValidationError("dest", f"{v} is or holds LAC's own data; it is not a mirror target")
     parent = os.path.dirname(v)
     writable = v if ctx.executor.is_dir(v) else parent    # rsync creates the last component itself
     if not ctx.executor.is_dir(parent) or not ctx.executor.access(writable, "w"):

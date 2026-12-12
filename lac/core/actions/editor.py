@@ -16,6 +16,7 @@ import os
 import re
 import secrets
 
+from .. import policy
 from .. import textfile as TF
 from .. import validators as V
 from ..registry import Action, Check, Guard, Param, Step, T, register
@@ -50,7 +51,7 @@ def state(a: dict, ctx) -> dict:
     """The file as it is now on the target (read once per run/preview and kept in the args)."""
     if "_state" not in a:
         r = ctx.executor.read_exact(a["path"], TF.MAX_BYTES)
-        st = {"read": r, "policy": TF.classify(a["path"]), "remote": bool(getattr(ctx.executor, "remote", False))}
+        st = {"read": r, "policy": TF.classify(a["path"], policy.lac_own_paths(ctx)), "remote": bool(getattr(ctx.executor, "remote", False))}
         if not r.get("error"):
             data = TF.b64(r["data"])
             st["sha"] = TF.sha256(data)
@@ -216,9 +217,20 @@ def _remote(a, ctx):
         if os.path.exists(local):
             os.unlink(local)
         return f"removed {local}"
+
+    def recheck():
+        # the version was compared when the run began; read the server's file again right before it is replaced, so a
+        # change made meanwhile (while the backup was copied) stops the save. A change inside the last SSH round trip
+        # can still be lost: Ansible copy has no compare-and-swap.
+        r = ctx.executor.read_exact(path, TF.MAX_BYTES)
+        now = None if r.get("error") else TF.version(r["stat"], TF.sha256(TF.b64(r["data"])))
+        if now != a["expect"]:
+            raise RuntimeError(f"CONFLICT: {path} changed on the server after you opened it: not replaced (the backup was made)")
+        return f"{path} on the server is still the version you opened"
     return [Step(api=write, api_label=f"write the new text to {local} (0600, on the manager)"),
             ansible_step(ctx, "ansible.builtin.file", {"path": bdir, "state": "directory", "mode": "0700"}, become=become),
             ansible_step(ctx, "ansible.builtin.copy", {"src": path, "dest": bname, "remote_src": True, "mode": "0600"}, become=become),
+            Step(api=recheck, api_label=f"read {path} on the server again: still the version you opened?"),
             ansible_step(ctx, "ansible.builtin.copy", {"src": local, "dest": path, "owner": st["owner"], "group": st["group"],
                                                        "mode": st["mode_octal"], "force": True}, become=become),
             Step(api=unlink, api_label=f"remove {local}")]

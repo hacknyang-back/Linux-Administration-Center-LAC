@@ -94,8 +94,10 @@ register(Action(
 
 # ------------------------------------------------------------------ accounts
 def _user_sql(a) -> str:
-    pw = a["password"].replace("\\", "\\\\").replace("'", "\\'")
-    return f"CREATE USER IF NOT EXISTS {acct(a)};\nALTER USER {acct(a)} IDENTIFIED BY '{pw}';\n"
+    # The meaning of a backslash depends on sql_mode (NO_BACKSLASH_ESCAPES): the script sets the mode for its session
+    # and escapes with the standard SQL doubling of quotes, so the password always stays inside its literal.
+    pw = a["password"].replace("\\", "\\\\").replace("'", "''")
+    return f"SET SESSION sql_mode = '';\nCREATE USER IF NOT EXISTS {acct(a)};\nALTER USER {acct(a)} IDENTIFIED BY '{pw}';\n"
 
 
 def _user_remote(a, ctx):

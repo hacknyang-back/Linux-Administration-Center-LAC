@@ -49,7 +49,7 @@ def _uid(v, ctx):
 
 def _home(v, ctx):
     v = V.abs_path(v, "home")
-    if policy.hard_denied(v, ctx.executor) or v in ("/", "/etc", "/usr", "/bin", "/root"):
+    if policy.hard_denied(v, ctx.executor) or policy.touches_lac_data(v, ctx, contains=True) or v in ("/", "/etc", "/usr", "/bin", "/root"):
         raise V.ValidationError("home", "not allowed as a home directory")
     return v
 

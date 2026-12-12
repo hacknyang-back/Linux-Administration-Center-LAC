@@ -216,7 +216,7 @@ def test_remote_crontab_empty_content_removes_instead_of_hanging():
     steps = _remote_write({"user": "u"}, ctx, "")           # Ansible sends no stdin for "" -> `crontab -` would wait forever
     assert '"-r"' in steps[0].display and "stdin" not in steps[0].display
     steps = _remote_write({"user": "other"}, ctx, "* * * * * /bin/true\n")
-    assert '"stdin": "* * * * * /bin/true\\n"' in steps[0].display and "--become" in steps[0].argv
+    assert '"stdin": {"__ansible_unsafe": "* * * * * /bin/true\\n"}' in steps[0].display and "--become" in steps[0].argv
 
 
 def test_remote_rollback_items_are_not_timed_locally(tmp_path):
@@ -305,3 +305,97 @@ def test_changed_host_key_blocks_the_connection(client, sshd, tmp_path):
     assert resp.status_code == 502 and "users" not in resp.json(), resp.text[:200]
     scan = c.post(f"/api/servers/{sid}/hostkey/scan").json()
     assert not any(k["trusted"] for k in scan["keys"])     # the new key is not silently trusted
+
+
+# ------------------------------------------------------------------ full product audit (after 5023ca9)
+def _connected(c, sshd, name="lac-test-tmpl"):
+    """Register the loop sshd, install the LAC key and trust its host key; returns the server id."""
+    sid = c.post("/api/servers", json={"name": name, "host": "127.0.0.1", "port": sshd["port"], "user": USER, "role": "dev"}).json()["id"]
+    sshd["authorized_keys"].write_text(c.post("/api/servers/key").json()["public_key"] + "\n")
+    fps = [k["fingerprint"] for k in c.post(f"/api/servers/{sid}/hostkey/scan").json()["keys"]]
+    assert c.post(f"/api/servers/{sid}/hostkey/trust", json={"fingerprints": fps}).json()["ok"]
+    return sid
+
+
+@pytest.mark.skipif(not ANSIBLE.exists(), reason="ansible not installed (./install.sh --with-ansible)")
+def test_text_from_the_server_is_never_a_template_on_the_manager(client, sshd, tmp_path):
+    """Ansible templates module arguments on the manager. A file name or a crontab line of a managed server must reach
+    the module as the characters they are: '{{ … }}' in them is data (a lookup there would run a command on the manager)."""
+    from lac.core import remote as RM
+    from lac.core.runner import Runner
+    c, st = client, client.app.state.lac
+    sid = _connected(c, sshd)
+    h = {"X-LAC-Target": str(sid)}
+    odd = tmp_path / "lac-test-{{ 7*7 }}-{# x #}.txt"
+    r = c.post("/api/actions/file.touch/run", json={"args": {"path": str(odd)}}, headers=h).json()
+    assert r["status"] == "success", r
+    assert odd.exists() and not (tmp_path / "lac-test-49-.txt").exists()
+
+    ex = RM.SSHExecutor(st.inventory.get(sid), st.inventory, st.executor)
+    ctx = Runner(ex, None, USER, str(tmp_path / "state"), None, manager=st.executor).ctx("en")
+    marker = tmp_path / "lac-test-ran"
+    text = "# {{ lookup('ansible.builtin.pipe', 'touch " + str(marker) + "') }}\n*/5 * * * * true {# kept #}\n"
+    step = RM.command_step(ctx, ["tee", str(tmp_path / "lac-test-stdin")], stdin=text)
+    done = st.executor.run(step.argv, env=step.env, timeout=120)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (tmp_path / "lac-test-stdin").read_text() == text and not marker.exists()
+
+
+def test_ansible_arguments_mark_every_string_as_data():
+    from types import SimpleNamespace
+    import json as _json
+    from lac.core import remote as RM
+    ctx = SimpleNamespace(executor=_FakeEx(), app_user="u")
+    step = RM.ansible_step(ctx, "ansible.builtin.copy", {"dest": "/x/{{ a }}", "content": "{{ b }}", "backup": True, "mode": "0644",
+                                                         "list": ["{{ c }}", 1], "nested": {"k": "{{ d }}"}})
+    sent = _json.loads(step.argv[step.argv.index("-a") + 1])
+    U = lambda s: {"__ansible_unsafe": s}
+    assert sent == {"dest": U("/x/{{ a }}"), "content": U("{{ b }}"), "backup": True, "mode": U("0644"), "list": [U("{{ c }}"), 1], "nested": {"k": U("{{ d }}")}}
+
+
+def test_remote_listing_follows_a_linked_folder_and_reads_access_in_one_call(client, sshd, tmp_path):
+    """/bin, /lib … are links on Ubuntu: the remote explorer must list them, and a folder of N files must not cost 3N SSH calls."""
+    from lac.core import remote as RM
+    from lac.core.queries import files as QF
+    st = client.app.state.lac
+    sid = _connected(client, sshd, "lac-test-ls")
+    d = tmp_path / "lac-test-dir"
+    d.mkdir()
+    for i in range(12):
+        (d / f"f{i}").write_text("x")
+    (d / "f0").chmod(0o000)
+    (tmp_path / "lac-test-link").symlink_to(d)
+    ex = RM.SSHExecutor(st.inventory.get(sid), st.inventory, st.executor)
+    assert len(ex.list_dir(str(tmp_path / "lac-test-link"))) == 12
+    calls = []
+    real = RM.SSHExecutor.run
+    RM.SSHExecutor.run = lambda self, argv, **kw: calls.append(argv) or real(self, argv, **kw)
+    try:
+        out = QF.listing(ex, str(d), USER, set())
+    finally:
+        RM.SSHExecutor.run = real
+    assert len(out["entries"]) == 12 and len(calls) <= 10, len(calls)          # a few per folder, none per entry (was 3 per entry)
+    e = {x["name"]: x for x in out["entries"]}
+    assert e["f0"]["readable"] is False and e["f1"]["readable"] is True and e["f1"]["writable"] is True and e["f1"]["delete_direct"] is True
+
+
+@pytest.mark.parametrize("rc,err", [
+    (255, "Timeout, server 10.0.0.5 not responding.\r\n"), (255, "Connection to 10.0.0.5 closed by remote host.\r\n"),
+    (255, "Shared connection to 10.0.0.5 closed.\r\n"), (255, "client_loop: send disconnect: Broken pipe\r\n"),
+    (124, "\ntimeout after 60s")])
+def test_a_broken_ssh_connection_is_not_an_empty_command_result(rc, err):
+    from lac.core import remote as RM
+    from lac.core.models import ExecResult
+    assert RM.classify_ssh(ExecResult(kind="exec", display="x", returncode=rc, stdout="", stderr=err)) == ("timeout" if rc == 124 else "unreachable")
+    assert RM.classify_ssh(ExecResult(kind="exec", display="x", returncode=124, stdout="", stderr="")) is None   # the command's own 124
+
+
+def test_a_moved_server_forgets_the_old_machine(tmp_path):
+    from lac.core.inventory import Inventory
+    inv = Inventory(tmp_path)
+    s = inv.add({"name": "lac-test-mv", "host": "192.0.2.10", "port": 22, "user": "u", "role": "dev"})
+    inv.record_check(s["id"], "ok", "", "yes", "ok", {"hostname": "old-machine"})
+    assert inv.get(s["id"])["facts"] and inv.get(s["id"])["last_ok_at"]
+    inv.update(s["id"], {"name": "lac-test-mv", "host": "192.0.2.11", "port": 22, "user": "u", "role": "dev"})
+    m = inv.get(s["id"])
+    assert not m["facts"] and not m["last_ok_at"] and not m["checked_at"] and m["status"] == "new"

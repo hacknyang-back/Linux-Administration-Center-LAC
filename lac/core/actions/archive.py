@@ -6,6 +6,7 @@ import os
 import shlex
 
 from .. import archive_api as A
+from .. import policy
 from .. import validators as V
 from ..remote import ansible_step, command_step
 from ..registry import Action, Check, Guard, Param, Step, T, register
@@ -33,6 +34,8 @@ def _sources(v, ctx):
 
 def _dest_dir(v, ctx):
     v = V.abs_path(v, "dest_dir")
+    if policy.touches_lac_data(v, ctx):
+        raise V.ValidationError("dest_dir", f"{v} is LAC's own data; choose another folder")
     if not ctx.executor.is_dir(v):
         raise V.ValidationError("dest_dir", "folder does not exist")
     if not ctx.executor.access(v, "w"):

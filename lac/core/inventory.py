@@ -176,7 +176,8 @@ class Inventory:
             if moved or d["user"] != old["user"]:
                 # a different address means a different machine until proven otherwise: trust and status start over
                 c.execute("UPDATE servers SET status='new', status_detail='', become='unknown', ansible='unknown'"
-                          + (", host_keys=''" if moved else "") + " WHERE id=?", (old["id"],))
+                          + (", host_keys='', facts='', facts_at=NULL, last_ok_at=NULL, checked_at=NULL" if moved else "")
+                          + " WHERE id=?", (old["id"],))
         self.write_files()
         return self.get(sid)
 

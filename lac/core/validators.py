@@ -32,7 +32,7 @@ def name(v: str, field: str = "name") -> str:
 
 def gecos(v: str, field: str = "comment") -> str:
     v = str(v)
-    if not GECOS_RE.match(v):
+    if not GECOS_RE.fullmatch(v):
         raise ValidationError(field, "must not contain ':', ',' or newlines (max 100)")
     return v
 
@@ -101,7 +101,7 @@ def iface(v: str, field: str = "interface") -> str:
 
 def conn_name(v: str, field: str = "connection") -> str:
     v = str(v)
-    if not CONN_RE.match(v) or v.startswith("-"):
+    if not CONN_RE.fullmatch(v) or v.startswith("-"):
         raise ValidationError(field, "invalid connection name")
     return v
 
@@ -151,7 +151,7 @@ def choice(v, options, field: str):
 
 def safe_text(v: str, field: str, max_len: int = 1000) -> str:
     v = str(v)
-    if len(v) > max_len or not SAFE_TEXT_RE.match(v):
+    if len(v) > max_len or not SAFE_TEXT_RE.fullmatch(v):
         raise ValidationError(field, f"single line, max {max_len} characters")
     return v
 

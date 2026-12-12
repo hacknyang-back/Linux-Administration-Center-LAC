@@ -30,7 +30,10 @@ class RemoteError(ExecError):
 
 
 def classify_ssh(r: ExecResult) -> str | None:
-    """Exit 255 + an ssh client message = the connection failed. Anything else is the remote command's own result."""
+    """Exit 255 + an ssh client message = the connection failed; so does the manager's own time limit on the ssh process.
+    Anything else is the remote command's own result. A connection that broke is never read as an empty answer."""
+    if r.returncode == 124 and (r.stderr or "").rstrip().endswith("s") and "timeout after " in (r.stderr or ""):
+        return "timeout"          # connected but no answer in time: shown as "timed out", never as an empty result
     if r.returncode != 255:
         return None
     e = r.stderr
@@ -41,7 +44,8 @@ def classify_ssh(r: ExecResult) -> str | None:
     if "Permission denied" in e or "Too many authentication failures" in e or "no such identity" in e:
         return "auth_failed"
     if any(x in e for x in ("Connection refused", "timed out", "No route to host", "Could not resolve",
-                            "Network is unreachable", "Connection reset", "Connection closed by", "kex_exchange")):
+                            "Network is unreachable", "Connection reset", "Connection closed by", "kex_exchange",
+                            "not responding", "closed by remote host", "Shared connection to", "Broken pipe")):
         return "unreachable"
     if e.lstrip().startswith("ssh:") or "ssh_" in e or "mux_client" in e:
         return "ssh_error"
@@ -162,19 +166,23 @@ class SSHExecutor:
         return self._stat_line(r.stdout.rstrip("\n"))
 
     def list_dir(self, path: str) -> list[dict]:
-        r = self.run(["find", path, "-mindepth", "1", "-maxdepth", "1", "-printf",
-                      "%s|%T@|%U|%G|%u|%g|%m|%M|%i|%n|%y|%Y|%p|%l\\0"])
+        # -H: a folder given as a symbolic link (/bin, /lib on Ubuntu) is listed, not taken as an empty link.
+        # The access of the SSH account to each entry comes from the same call (r/w or -), not from one ssh per entry.
+        r = self.run(["find", "-H", path, "-mindepth", "1", "-maxdepth", "1", "(", "-readable", "-printf", "r", "-o", "-printf", "-", ")",
+                      "(", "-writable", "-printf", "w", "-o", "-printf", "-", ")", "-printf",
+                      "|%s|%T@|%U|%G|%u|%g|%m|%M|%i|%n|%y|%Y|%p|%l\\0"])
         if r.returncode and not r.stdout:
             self._fail(r, path)
         out = []
         for rec in r.stdout.split("\0"):
             if not rec:
                 continue
-            size, mtime, uid, gid, owner, group, mode, sym, ino, nlink, y, target_y, rest = rec.split("|", 12)
+            acc, size, mtime, uid, gid, owner, group, mode, sym, ino, nlink, y, target_y, rest = rec.split("|", 13)
             p, _, link = rest.rpartition("|") if y == "l" else (rest.rsplit("|", 1)[0], "", "")
             d = {"path": p, "name": p.rsplit("/", 1)[-1], "type": _FTYPE.get(y, "special"), "size": int(size),
                  "mtime": int(float(mtime)), "uid": int(uid), "gid": int(gid), "owner": owner, "group": group,
-                 "mode_octal": format(int(mode, 8), "04o"), "mode_symbolic": sym, "inode": int(ino), "nlink": int(nlink)}
+                 "mode_octal": format(int(mode, 8), "04o"), "mode_symbolic": sym, "inode": int(ino), "nlink": int(nlink),
+                 "access": {"r": acc[:1] == "r", "w": acc[1:2] == "w"}}
             if y == "l":
                 d["link_target"] = link
                 d["link_is_dir"] = target_y == "d"
@@ -195,13 +203,27 @@ class SSHExecutor:
 
 
 # -------------------------------------------------------------------- Ansible
+def _data(value):
+    """Module arguments as data only. Ansible templates every string argument on the MANAGER (Jinja2, lookups included),
+    and LAC's arguments carry text that comes from the managed server or from a form: file names, a user's crontab, old
+    file content, comments. '{{ lookup("pipe", …) }}' in any of them would run a command here, as the LAC account.
+    {"__ansible_unsafe": s} is Ansible's JSON form of !unsafe: the string is passed to the module as it is."""
+    if isinstance(value, str):
+        return {"__ansible_unsafe": value}
+    if isinstance(value, dict):
+        return {k: _data(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_data(v) for v in value]
+    return value
+
+
 def ansible_step(ctx, module: str, args: dict, become: bool = False, timeout: float = 600) -> Step:
     """One Ansible ad-hoc module run against the selected server (ctx.executor is its SSHExecutor)."""
     ex = ctx.executor
     inv = ex.inv
     argv = [inv.ansible_bin or "ansible", ex.target, "-i", str(inv.inventory_file), "-m", module]
     if args:      # ansible rejects an empty '-a {}' as "extra params"
-        argv += ["-a", json.dumps(args, ensure_ascii=False, separators=(", ", ": "))]
+        argv += ["-a", json.dumps(_data(args), ensure_ascii=False, separators=(", ", ": "))]
     argv += ["--become"] if become else []
     note = T(f"Runs on the manager with ANSIBLE_CONFIG={inv.ansible_cfg}; Ansible connects over SSH to {ex.address}"
              + (" and uses sudo (--become) there." if become else "."),

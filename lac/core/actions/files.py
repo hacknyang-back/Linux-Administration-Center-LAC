@@ -14,8 +14,9 @@ from .common import absent_check, check_contains, exists_check
 
 def _remote_chmod(a, ctx):
     if a["recursive"]:   # ansible file recurse= only applies to state=directory; run the same chmod -R as locally
-        return [command_step(ctx, ["chmod", "-R", "--", a["mode"], a["path"]], become=_needs_priv_change(a, ctx))]
-    return [ansible_step(ctx, "ansible.builtin.file", {"path": a["path"], "mode": a["mode"]}, become=_needs_priv_change(a, ctx))]
+        return [command_step(ctx, ["chmod", "-R", "--", _exact(a["mode"]), a["path"]], become=_needs_priv_change(a, ctx))]
+    return [ansible_step(ctx, "ansible.builtin.file", {"path": a["path"], "mode": _exact(a["mode"]) if a["mode"].isdigit() else a["mode"]},
+                         become=_needs_priv_change(a, ctx))]
 
 
 def _tree_check(a, test: list[str], what: str, privileged=True):
@@ -47,9 +48,19 @@ def _existing(v, ctx):
     return v
 
 
-def _owned_by_app(ctx, path) -> bool:
+def _existing_target(v, ctx):
+    """chmod/chown/chgrp/setfacl change what a symbolic link points to: a link to nothing is not a valid path for them."""
+    v = _existing(v, ctx)
     try:
-        return ctx.executor.stat(path)["owner"] == ctx.app_user
+        ctx.executor.stat(v, follow=True)
+    except OSError:
+        raise V.ValidationError("path", "is a symbolic link to something that does not exist") from None
+    return v
+
+
+def _owned_by_app(ctx, path) -> bool:
+    try:      # chmod/chown/setfacl change what a symbolic link points to
+        return ctx.executor.stat(path, follow=True)["owner"] == ctx.app_user
     except OSError:
         return False
 
@@ -69,7 +80,7 @@ def _needs_priv_change(a, ctx) -> bool:
 
 
 def _hard(path, ctx=None, follow=True):
-    if policy.hard_denied(path, ctx and ctx.executor, follow):
+    if policy.hard_denied(path, ctx and ctx.executor, follow, ctx):
         real = policy.resolved(path, ctx and ctx.executor, follow)
         shown = f"{path} (→ {real[0]})" if real else path
         return [Guard("deny", T(f"{shown} is protected by LAC.", f"{shown} 는 LAC 보호 경로입니다."))]
@@ -93,15 +104,43 @@ def _stat_check(path, expect_octal: str | None = None, expect_owner: str | None 
                                             f"owner {expect_owner}" if expect_owner else "",
                                             f"group {expect_group}" if expect_group else ""] if x)
     return Check(T(desc, desc.replace("mode", "권한").replace("owner", "소유자").replace("group", "그룹")),
-                 ["stat", "-c", "%a %A %U:%G %n", path], expect)
+                 ["stat", "-L", "-c", "%a %A %U:%G %n", path], expect)       # -L: what chmod/chown changed, not the link
+
+
+def _exact(mode: str) -> str:
+    """GNU chmod keeps SetUID/SetGID of a DIRECTORY for a 3-4 digit mode (chmod 0755 on a 2755 folder leaves 2755);
+    a fifth leading 0 makes it exact. LAC shows and verifies a numeric mode as exact, so it sends 5 digits."""
+    return mode.zfill(5) if mode.isdigit() else mode
+
+
+def _exact_note(a):
+    if not a["mode"].isdigit():
+        return None
+    return T(f"{_exact(a['mode'])} = exactly {a['mode'].zfill(4)}: on a folder, 'chmod {a['mode']}' would keep SetUID/SetGID bits.",
+             f"{_exact(a['mode'])} 는 정확히 {a['mode'].zfill(4)} 입니다. 폴더에 'chmod {a['mode']}' 만 쓰면 SetUID/SetGID 비트가 남습니다.")
+
+
+def _clears_setgid(a, ctx) -> list:
+    """A numeric mode without 2xxx is sent exact (5 digits): a SetGID folder (shared group folder) at or below the path loses
+    the bit, which GNU chmod would otherwise have kept. Say so before it runs."""
+    m = a["mode"]
+    if not m.isdigit() or (len(m) >= 4 and int(m[-4]) & 2):
+        return []
+    argv = ["find", a["path"], *([] if a["recursive"] else ["-maxdepth", "0"]), "-type", "d", "-perm", "-2000", "-print", "-quit"]
+    try:
+        hit = ctx.executor.run(argv).stdout.strip()
+    except Exception:  # noqa: BLE001 — not read: no claim either way
+        return []
+    return [Guard("warn", T(f"{hit} has SetGID (new files get its group). The exact mode {m} clears it; use {('2' + m.zfill(4)[-3:])} to keep it.",
+                            f"{hit} 에 SetGID 가 있습니다(새 파일이 폴더의 그룹을 받음). 정확한 모드 {m} 는 이 비트를 지웁니다. 유지하려면 {('2' + m.zfill(4)[-3:])} 를 쓰세요."))] if hit else []
 
 
 def _setid_guards(a, ctx):
     m = a["mode"]
-    g = []
-    special = (len(m) == 4 and m[0] in "4567" and m[0] != "1") or ("s" in m and "+" in m) or ("s" in m and "=" in m)
+    g = _clears_setgid(a, ctx)
+    special = (len(m) >= 4 and m.isdigit() and int(m[-4]) & 6) or ("s" in m and "+" in m) or ("s" in m and "=" in m)
     if special:
-        st = ctx.executor.stat(a["path"])
+        st = ctx.executor.stat(a["path"], follow=True)
         if st["uid"] == 0 and st["type"] != "dir":
             g.append(Guard("deny", T("Setting SetUID/SetGID on a root-owned file creates a root backdoor; LAC refuses this.",
                                      "root 소유 파일에 SetUID/SetGID 를 설정하면 root 권한 통로가 되므로 LAC 는 거부합니다.")))
@@ -116,18 +155,18 @@ register(Action(
     privileged=_needs_priv_change, helper=True, commands=["chmod", "stat", "ls"],
     summary=T("chmod sets read/write/execute bits for user, group, others, plus SetUID(4)/SetGID(2)/Sticky(1).",
               "chmod 는 사용자·그룹·기타의 읽기/쓰기/실행 비트와 SetUID(4)/SetGID(2)/Sticky(1)를 설정합니다."),
-    params=[Param("path", kind="path", required=True, validate=_existing),
+    params=[Param("path", kind="path", required=True, validate=_existing_target),
             Param("mode", required=True, validate=lambda v, c: V.mode(v)),
             Param("recursive", kind="bool", default=False)],
-    plan=lambda a, ctx: [Step(["chmod"] + (["-R"] if a["recursive"] else []) + ["--", a["mode"], a["path"]])],
+    plan=lambda a, ctx: [Step(["chmod"] + (["-R"] if a["recursive"] else []) + ["--", _exact(a["mode"]), a["path"]], note=_exact_note(a))],
     verify=lambda a, ctx: [_stat_check(a["path"], a["mode"] if a["mode"].isdigit() else None),
                            Check(T("ls -ld view", "ls -ld 확인"), ["ls", "-ld", "--", a["path"]])]
     + ([_tree_check(a, ["!", "-perm", a["mode"].zfill(4)], "mode", _needs_priv_change(a, ctx))] if a["recursive"] and a["mode"].isdigit() else []),
-    guards=lambda a, ctx: _hard(a["path"], ctx) or (policy.path_guards(a["path"], T("Changing permissions of", "권한을 변경하면"), a["recursive"], ctx.executor)
+    guards=lambda a, ctx: _hard(a["path"], ctx) or (policy.path_guards(a["path"], T("Changing permissions of", "권한을 변경하면"), a["recursive"], ctx.executor, ctx=ctx)
                                                + _setid_guards(a, ctx)),
     precheck=lambda a, ctx: (T("Mode is already " + a["mode"], "이미 권한이 " + a["mode"] + " 입니다.")
                              if a["mode"].isdigit() and not a["recursive"]
-                             and int(ctx.executor.stat(a["path"])["mode_octal"], 8) == int(a["mode"], 8) else None),
+                             and int(ctx.executor.stat(a["path"], follow=True)["mode_octal"], 8) == int(a["mode"], 8) else None),
     remote=_remote_chmod,
 ))
 
@@ -156,14 +195,14 @@ register(Action(
     privileged=True, commands=["chown", "stat"],
     summary=T("chown changes the owning user (and optionally group). Only root may give files away.",
               "chown 은 소유 사용자(및 그룹)를 바꿉니다. 파일 소유권 양도는 root 만 가능합니다."),
-    params=[Param("path", kind="path", required=True, validate=_existing),
+    params=[Param("path", kind="path", required=True, validate=_existing_target),
             Param("owner", required=True, validate=_owner),
             Param("group", validate=_group),
             Param("recursive", kind="bool", default=False)],
     plan=_chown_plan, remote=_remote_file("owner"),
     verify=lambda a, ctx: [_stat_check(a["path"], None, a["owner"], a["group"])]
     + ([_tree_check(a, ["(", "!", "-user", a["owner"], *(["-o", "!", "-group", a["group"]] if a["group"] else []), ")"], "owner")] if a["recursive"] else []),
-    guards=lambda a, ctx: _hard(a["path"], ctx) or policy.path_guards(a["path"], T("Changing ownership of", "소유자를 변경하면"), a["recursive"], ctx.executor),
+    guards=lambda a, ctx: _hard(a["path"], ctx) or policy.path_guards(a["path"], T("Changing ownership of", "소유자를 변경하면"), a["recursive"], ctx.executor, ctx=ctx),
 ))
 
 
@@ -179,14 +218,14 @@ register(Action(
     privileged=_chgrp_priv, helper=True, commands=["chgrp", "stat"],
     summary=T("chgrp changes the owning group. An owner may choose any group they belong to.",
               "chgrp 은 소유 그룹을 바꿉니다. 소유자는 자신이 속한 그룹으로만 바꿀 수 있습니다."),
-    params=[Param("path", kind="path", required=True, validate=_existing),
+    params=[Param("path", kind="path", required=True, validate=_existing_target),
             Param("group", required=True, validate=_group),
             Param("recursive", kind="bool", default=False)],
     plan=lambda a, ctx: [Step(["chgrp"] + (["-R"] if a["recursive"] else []) + ["--", a["group"], a["path"]])],
     remote=_remote_file("group"),
     verify=lambda a, ctx: [_stat_check(a["path"], None, None, a["group"])]
     + ([_tree_check(a, ["!", "-group", a["group"]], "group", _chgrp_priv(a, ctx))] if a["recursive"] else []),
-    guards=lambda a, ctx: _hard(a["path"], ctx) or policy.path_guards(a["path"], T("Changing the group of", "그룹을 변경하면"), a["recursive"], ctx.executor),
+    guards=lambda a, ctx: _hard(a["path"], ctx) or policy.path_guards(a["path"], T("Changing the group of", "그룹을 변경하면"), a["recursive"], ctx.executor, ctx=ctx),
 ))
 
 
@@ -215,7 +254,7 @@ register(Action(
     remote=lambda a, ctx: [ansible_step(ctx, "ansible.builtin.file", {"path": a["path"], "state": "directory"},
                                         become=_parent_writable_priv(a, ctx))],
     verify=lambda a, ctx: [exists_check(a["path"])],
-    guards=lambda a, ctx: _hard(a["path"], ctx) or policy.path_guards(a["path"], T("Creating files in", "파일을 생성하면"), ex=ctx.executor)
+    guards=lambda a, ctx: _hard(a["path"], ctx) or policy.path_guards(a["path"], T("Creating files in", "파일을 생성하면"), ex=ctx.executor, ctx=ctx)
     if _parent_writable_priv(a, ctx) else [],
 ))
 
@@ -228,7 +267,7 @@ register(Action(
     plan=lambda a, ctx: [Step(["touch", "--", a["path"]])],
     remote=same_argv(lambda a, ctx: [Step(["touch", "--", a["path"]])], become=_parent_writable_priv),
     verify=lambda a, ctx: [exists_check(a["path"])],
-    guards=lambda a, ctx: _hard(a["path"], ctx) or policy.path_guards(a["path"], T("Creating files in", "파일을 생성하면"), ex=ctx.executor)
+    guards=lambda a, ctx: _hard(a["path"], ctx) or policy.path_guards(a["path"], T("Creating files in", "파일을 생성하면"), ex=ctx.executor, ctx=ctx)
     if _parent_writable_priv(a, ctx) else [],
 ))
 
@@ -252,7 +291,9 @@ register(Action(
     remote=same_argv(lambda a, ctx: [Step(["mv", "-n", "-T", "--", a["path"], a["target"]])],
                      become=lambda a, ctx: not ctx.executor.access(os.path.dirname(a["path"]), "w") or not ctx.executor.access(os.path.dirname(a["target"]), "w")),
     verify=lambda a, ctx: [exists_check(a["target"]), absent_check(a["path"])],
-    guards=lambda a, ctx: _hard(a["path"], ctx, False) or _hard(a["target"], ctx, False) or policy.path_guards(a["path"], T("Moving", "이동하면"), ex=ctx.executor, follow=False),
+    guards=lambda a, ctx: _hard(a["path"], ctx, False) or _hard(a["target"], ctx, False) or (
+        policy.path_guards(a["path"], T("Moving", "이동하면"), ex=ctx.executor, follow=False, ctx=ctx)
+        + policy.path_guards(a["target"], T("Moving a file into", "다음 위치로 옮기면"), ex=ctx.executor, follow=False, ctx=ctx)),
 ))
 
 
@@ -265,7 +306,7 @@ def _del_guards(a, ctx):
     u = Q.user(ctx.executor, ctx.app_user)
     if u and p == u["home"]:
         return [Guard("deny", T("Deleting the LAC account's home is not allowed.", "LAC 실행 계정의 홈은 삭제할 수 없습니다."))]
-    g = policy.path_guards(p, T("Deleting", "삭제하면"), ex=ctx.executor, follow=False)
+    g = policy.path_guards(p, T("Deleting", "삭제하면"), ex=ctx.executor, follow=False, ctx=ctx)
     if not g:
         is_dir = ctx.executor.stat(p)["type"] == "dir"
         g.append(Guard("retype" if is_dir else "confirm",

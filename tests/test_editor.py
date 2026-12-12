@@ -473,6 +473,31 @@ def test_remote_read_and_ansible_save_over_real_ssh(client, sshd, tmp_path):
     assert op(client, "/etc/shadow", h)["error"] == "protected"
 
 
+def test_remote_save_rechecks_the_file_right_before_replacing_it(client, sshd, tmp_path, monkeypatch):
+    """The version is compared when the run starts; a change on the server while the backup is made must still stop the copy."""
+    if not ANSIBLE.exists():
+        pytest.skip("ansible-core not installed (.venv-ansible)")
+    from lac.core.actions import editor as E
+    client.app.state.lac.inventory.ansible_bin = str(ANSIBLE)
+    h = _remote_server(client, sshd)
+    f = tmp_path / "late.conf"
+    f.write_text("a = 1\n")
+    d = op(client, f, h)
+    real, made = E._new_bytes, []
+
+    def racing(a, ctx):                         # runs inside the first step, after the version check
+        if not made:
+            made.append(1)
+            f.write_text("a = 2  # changed by someone else\n")
+        return real(a, ctx)
+    monkeypatch.setattr(E, "_new_bytes", racing)
+    r = save(client, d, "a = 3\n", h)
+    assert r["status"] != "success" and f.read_text() == "a = 2  # changed by someone else\n", r
+    assert "CONFLICT" in (r["message"] or ""), r["message"]          # editor.js opens the compare view on /CONFLICT/ in the message
+    for b in (Path.home() / ".cache/lac-editor-backups").glob("late.conf.*.bak"):
+        b.unlink()
+
+
 # ------------------------------------------------------------------ attack surface (v1.1 security review)
 def test_content_with_nul_or_oversized_is_invalid_and_file_untouched(client, tmp_path):
     f = tmp_path / "a.conf"
@@ -521,3 +546,13 @@ def test_audit_row_never_holds_content_or_diff(client, tmp_path):
     db = Path(client.lac_data) / "lac.db"
     dump = "\n".join(str(r) for r in sqlite3.connect(db).execute("select * from audit"))
     assert "SECRET" not in dump and "content not recorded" in dump
+
+
+def test_service_check_is_offered_only_where_it_parses_the_file(client):
+    """exportfs -v, timedatectl show and mariadb-admin ping do not read the edited file: they are not a syntax check of it.
+    A unit that cannot reload is not offered a reload."""
+    t = client.get("/api/editor/open", params={"path": "/etc/systemd/timesyncd.conf"}).json()
+    assert t["service"]["id"] == "time" and t["service"]["check_action"] is None
+    assert t["service"]["can_reload"].get("systemd-timesyncd.service") is False      # systemctl show -p CanReload
+    s = client.get("/api/editor/open", params={"path": "/etc/ssh/sshd_config"}).json()
+    assert s["service"]["check_action"] == "ssh"

@@ -53,16 +53,18 @@ class AuditLog:
             "cli": json.dumps(d["cli_equivalent"], ensure_ascii=False),
         }
         # Defence in depth: scrub any secret value that might have slipped into output.
+        # The JSON columns hold the secret in its escaped form (a quote, backslash or tab inside it): scrub that form too.
+        forms = {f for s in secrets if s and len(s) >= 3 for f in (s, json.dumps(s, ensure_ascii=False)[1:-1], json.dumps(s)[1:-1])}
         for k in ("args", "steps", "checks", "message", "cli"):
-            for s in secrets:
-                if s and len(s) >= 3 and row[k]:
-                    row[k] = row[k].replace(s, "********")
+            for f in sorted(forms, key=len, reverse=True):
+                if row[k]:
+                    row[k] = row[k].replace(f, "********")
         with _lock, self._conn() as c:
             cur = c.execute(f"INSERT INTO audit ({','.join(row)}) VALUES ({','.join('?' * len(row))})", list(row.values()))
             return cur.lastrowid
 
     def query(self, limit: int = 200, offset: int = 0, area: str | None = None, status: str | None = None,
-              q: str | None = None, since: float | None = None) -> list[dict]:
+              q: str | None = None, since: float | None = None, target: str | None = None) -> list[dict]:
         sql, params = "SELECT * FROM audit WHERE 1=1", []
         if area:
             sql += " AND area = ?"
@@ -73,6 +75,9 @@ class AuditLog:
         if since:
             sql += " AND ts >= ?"
             params.append(since)
+        if target:
+            sql += " AND target = ?"
+            params.append(target)
         if q:
             sql += " AND (title LIKE ? OR action LIKE ? OR args LIKE ? OR steps LIKE ?)"
             params += [f"%{q}%"] * 4

@@ -6,8 +6,8 @@ The background check runs every ~10 s, so verification waits for the folder and 
 """
 from __future__ import annotations
 
+import json
 import re
-import xml.etree.ElementTree as ET
 
 from .. import validators as V
 from ..registry import Action, Check, Guard, Param, Step, T, register
@@ -67,26 +67,43 @@ def _deploy_plan(a, ctx):
 
 
 SERVER_XML = "/etc/tomcat9/server.xml"
-# password and secret attributes are blanked by the command itself, so they never leave the privileged side
-_REDACT = r"""s/([A-Za-z]*([Pp]ass|PASS|[Ss]ecret|SECRET)[A-Za-z]*[[:space:]]*=[[:space:]]*)("[^"]*"|'[^']*')/\1"***"/g"""
+# server.xml holds secrets under many names (keystorePass, encryptionKey, url="jdbc:…password=…", <Environment value=…>,
+# the shutdown word …). Blanking a list of names always misses one, so the privileged side parses the file itself and
+# prints only the connector fields the console shows, as JSON. Nothing else of the file leaves the helper (or sudo -n).
+CONNECTORS = r"""
+import json, sys
+import xml.etree.ElementTree as ET
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except ET.ParseError as e:
+    print(json.dumps({"error": "server.xml: " + str(e)}))
+    sys.exit(0)
+print(json.dumps({"connectors": [{"port": c.get("port"), "protocol": c.get("protocol") or "HTTP/1.1", "address": c.get("address"),
+                                  "redirect_port": c.get("redirectPort"), "tls": (c.get("SSLEnabled") or "").lower() == "true"}
+                                 for c in root.iter("Connector")]}))
+"""
 
 
-def parse_connectors(xml_text: str) -> list[dict]:
-    """The <Connector> elements of server.xml (commented-out ones are not read). ValueError if it is not well-formed."""
+def connectors(output: str) -> list[dict]:
+    """The output of tomcat.read: the <Connector> elements (commented-out ones are not read). ValueError if server.xml is
+    not well-formed or the output is not what the read prints."""
     try:
-        root = ET.fromstring(xml_text)
-    except ET.ParseError as e:
-        raise ValueError(f"server.xml: {e}")
-    return [{"port": c.get("port"), "protocol": c.get("protocol") or "HTTP/1.1", "address": c.get("address"),
-             "redirect_port": c.get("redirectPort"), "tls": (c.get("SSLEnabled") or "").lower() == "true"} for c in root.iter("Connector")]
+        d = json.loads(output)
+    except ValueError:
+        raise ValueError("tomcat.read: unexpected output")
+    if "error" in d:
+        raise ValueError(str(d["error"]))
+    return [{k: c.get(k) for k in ("port", "protocol", "address", "redirect_port", "tls")} for c in d["connectors"]]
 
 
 register(Action(
     id="tomcat.read", area="services", title=T("Read Tomcat connectors", "Tomcat 커넥터 조회"), risk="read", privileged=True,
-    readonly=True, commands=["sed"],
-    summary=T("Reads /etc/tomcat9/server.xml (readable by root and tomcat only) with password and secret values blanked.",
-              "/etc/tomcat9/server.xml(root·tomcat 만 읽기 가능)을 비밀번호·secret 값을 가린 채 읽습니다."),
-    params=[], plan=lambda a, ctx: [Step(["sed", "-z", "-E", _REDACT, SERVER_XML])],
+    readonly=True, commands=["python3"],
+    summary=T("Parses /etc/tomcat9/server.xml (readable by root and tomcat only) as root and returns only the connectors' port, "
+              "protocol, address, redirectPort and SSLEnabled — no other attribute, so no password or key leaves the server.",
+              "/etc/tomcat9/server.xml(root·tomcat 만 읽기 가능)을 root 로 해석해 커넥터의 port, protocol, address, redirectPort, "
+              "SSLEnabled 만 돌려줍니다. 다른 속성은 내보내지 않으므로 비밀번호·키가 서버 밖으로 나가지 않습니다."),
+    params=[], plan=lambda a, ctx: [Step(["python3", "-I", "-c", CONNECTORS, SERVER_XML])],
 ))
 
 register(Action(

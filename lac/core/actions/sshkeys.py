@@ -86,38 +86,91 @@ def files(ctx, user):
     return info, f"{info.pw_dir}/.ssh", f"{info.pw_dir}/.ssh/authorized_keys"
 
 
-def _owner(info) -> str:
-    return f"{info.pw_uid}:{info.pw_gid}"
+# The key file is written by USER, never by root: ~USER/.ssh is the user's own directory, and root following a link the
+# user placed there (authorized_keys, .lac-new, .lac-bak, .ssh itself) would write, chmod or chown any file on the system.
+# The same script runs locally (helper, as root -> runuser) and remotely (Ansible command, become -> runuser); argv only.
+AS_USER = r"""
+import os, re, sys
+d, f, mid, block, mode = sys.argv[1:6]
+os.umask(0o077)
+def stop(what, e):
+    # a clear one-line reason instead of a traceback (no home, a ~/.ssh the user does not own, ...)
+    print(f"{what}: {e.strerror or e} (as uid {os.getuid()}; the account must own its home and ~/.ssh)", file=sys.stderr)
+    sys.exit(1)
+try:
+    if not os.path.isdir(d):
+        os.mkdir(d, 0o700)
+    if os.stat(d).st_mode & 0o077:
+        os.chmod(d, 0o700)
+except OSError as e:
+    stop(d, e)
+try:
+    old = open(f).read()
+except FileNotFoundError:
+    old = None
+except OSError as e:
+    stop(f, e)
+text, b, e = old or "", "# BEGIN LAC " + mid, "# END LAC " + mid
+pat = re.compile("^" + re.escape(b) + "\n.*?^" + re.escape(e) + "\n?", re.S | re.M)
+new = "" if mode == "remove" else b + "\n" + block.rstrip() + "\n" + e + "\n"
+if pat.search(text):
+    out = pat.sub(lambda _: new, text, count=1)
+else:
+    out = text if mode == "remove" else text + ("" if not text or text.endswith("\n") else "\n") + new
+if out == text and old is not None:
+    print(f + ": block " + mid + " already as requested (unchanged)")
+    sys.exit(0)
+
+def put(path, content):
+    if os.path.lexists(path):
+        os.unlink(path)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w") as w:
+        w.write(content)
+
+try:
+    if old is not None:
+        put(f + ".lac-bak", old)
+    put(f + ".lac-new", out)
+    os.replace(f + ".lac-new", f)
+except OSError as e:
+    stop(f, e)
+print(f + ": block " + mid + (" removed" if mode == "remove" else " written") + " as " + str(os.getuid()) + ", mode 0600")
+"""
+
+
+def as_user(ctx, user: str, argv: list[str]) -> list[str]:
+    """argv run as USER: runuser locally (the helper is root) and on a remote target (under --become / sudo -n)."""
+    return ["runuser", "-u", user, "--", *argv]
 
 
 def _plan(a, ctx, block):
-    info, d, f = files(ctx, a["user"])
+    _, d, f = files(ctx, a["user"])
     m = mid(fingerprint(a["key"].split()[1]) if block else a["fingerprint"])
+    argv = as_user(ctx, a["user"], ["python3", "-I", "-c", AS_USER, d, f, m, block or "", "write" if block else "remove"])
+    note = T(f"Runs as {a['user']}: ~/.ssh 0700 and authorized_keys 0600 belong to the user (sshd StrictModes), and root never "
+             "writes inside a directory the user controls.",
+             f"{a['user']} 계정으로 실행: ~/.ssh(0700) 와 authorized_keys(0600) 는 사용자 소유여야 하고(sshd StrictModes), "
+             "사용자가 관리하는 디렉터리 안에서는 root 가 쓰지 않습니다.")
     if getattr(ctx.executor, "remote", False):
-        return ([command_step(ctx, ["install", "-d", "-m", "700", "-o", str(info.pw_uid), "-g", str(info.pw_gid), "--", d], become=True)] if block else []) + [
-            managed.remote_step(ctx, f, m, block, backup=False, mode="0600"),
-            command_step(ctx, ["chown", _owner(info), "--", f], become=True)]
-    return ([Step(["install", "-d", "-m", "700", "-o", str(info.pw_uid), "-g", str(info.pw_gid), "--", d],
-                  note=T("~/.ssh must belong to the user, mode 700 (sshd StrictModes)", "~/.ssh 는 사용자 소유, 권한 700 이어야 합니다 (sshd StrictModes)"))] if block else []) + [
-        Step(api=managed.root_api(lambda: managed.apply_local(ctx.executor, f, m, block, None, mode=0o600)),
-             api_label=f"{'write' if block else 'remove'} LAC block '{m}' in {f} (mode 0600)"),
-        Step(["chown", _owner(info), "--", f])]
+        return [command_step(ctx, argv, become=True)]
+    return [Step(argv, note=note)]
 
 
 def _has(a, ctx, fp, present=True):
     _, _, f = files(ctx, a["user"])
     return Check(T(f"ssh-keygen -lf {f}: {fp} {'listed' if present else 'gone'}", f"ssh-keygen -lf {f}: {fp} {'있음' if present else '없음'}"),
-                 ["ssh-keygen", "-lf", f], lambda r: (fp in r.stdout) == present, privileged=True)
+                 as_user(ctx, a["user"], ["ssh-keygen", "-lf", f]), lambda r: (fp in r.stdout) == present, privileged=True)
 
 
 def _read_plan(a, ctx):
     _, _, f = files(ctx, a["user"])
-    return [Step(["cat", "--", f], ok_codes=(0, 1))]
+    return [Step(as_user(ctx, a["user"], ["cat", "--", f]), ok_codes=(0, 1))]
 
 
 register(Action(
     id="sshkey.read", area="users", title=T("SSH keys (authorized_keys)", "SSH 키 (authorized_keys)"), risk="read", privileged=True,
-    readonly=True, commands=["cat"], summary=T("~USER/.ssh/authorized_keys: the public keys that may log in as USER.",
+    readonly=True, commands=["runuser", "cat"], summary=T("~USER/.ssh/authorized_keys: the public keys that may log in as USER.",
                                               "~사용자/.ssh/authorized_keys: 그 사용자로 로그인할 수 있는 공개 키 목록."),
     params=[Param("user", required=True, validate=_user)], plan=_read_plan,
 ))
@@ -128,7 +181,10 @@ def _current(ctx, user) -> list[dict] | None:
     running as root, re-evaluates the guards with the real content and its deny is final)."""
     _, _, f = files(ctx, user)
     remote = getattr(ctx.executor, "remote", False)
-    r = ctx.executor.run((["sudo", "-n"] if remote else []) + ["cat", "--", f])
+    argv = ["cat", "--", f]
+    if remote or getattr(ctx, "in_helper", False):          # as the user, never root through the user's links
+        argv = (["sudo", "-n"] if remote else []) + as_user(ctx, user, argv)
+    r = ctx.executor.run(argv)
     if r.returncode == 0:
         return parse(r.stdout)
     return [] if remote or getattr(ctx, "in_helper", False) else None
@@ -136,7 +192,7 @@ def _current(ctx, user) -> list[dict] | None:
 
 register(Action(
     id="sshkey.add", area="users", title=T("Add SSH key", "SSH 키 추가"), risk="medium", privileged=True, helper=True,
-    commands=["install", "chown", "ssh-keygen"],
+    commands=["runuser", "python3", "ssh-keygen"],
     summary=T("Adds one public key line (the content of id_ed25519.pub) to ~USER/.ssh/authorized_keys; whoever holds the matching "
               "private key can then log in as USER without a password.",
               "공개 키 한 줄 (id_ed25519.pub 내용) 을 ~사용자/.ssh/authorized_keys 에 추가합니다. 짝이 되는 개인 키를 가진 사람은 "
@@ -178,7 +234,7 @@ def _remove_guards(a, ctx):
 
 register(Action(
     id="sshkey.remove", area="users", title=T("Remove SSH key", "SSH 키 삭제"), risk="medium", privileged=True, helper=True,
-    commands=["chown", "ssh-keygen"], summary=T("Removes a key LAC added from ~USER/.ssh/authorized_keys.",
+    commands=["runuser", "python3", "ssh-keygen"], summary=T("Removes a key LAC added from ~USER/.ssh/authorized_keys.",
                                                 "LAC 가 추가한 키를 ~사용자/.ssh/authorized_keys 에서 지웁니다."),
     params=[Param("user", required=True, validate=_user), Param("fingerprint", required=True, validate=_remove_fp)],
     guards=_remove_guards,
