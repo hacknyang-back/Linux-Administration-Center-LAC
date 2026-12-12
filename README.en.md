@@ -35,7 +35,7 @@ The goal is that **Linux CLI ↔ real system state ↔ LAC GUI ↔ structure dia
 
 ![Editing an nginx site file in Files & permissions](docs/screenshots/v1.1/editor.webp)
 
-![Live topology of one server](docs/screenshots/v1.1/topology.webp)
+![Live topology of one server: the LAC manager itself, OpenSSH, timesyncd and an apt-installed Apache owning 80/tcp](docs/screenshots/v1.1/topology.webp)
 
 ## Features
 

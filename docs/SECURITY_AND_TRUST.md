@@ -120,7 +120,7 @@ PASS 는 "정의된 검사 범위에서 기준을 충족했고 증거가 있다"
 | SAST·SCA·비밀정보 | Bandit, Semgrep(레지스트리 + LAC 규칙), pip-audit, Gitleaks(이력 포함) 전체 재실행 | 신규 코드 실제 결함 0. ansible-core CVE-2026-11332 는 `ansible-galaxy` 전용(LAC 미사용) — 도달 불가 |
 | 편집기 공격면 | 자동 테스트 56개: 보호 경로, 상대·잘못된·초장 경로, 마지막/상위 심볼릭 링크와 저장 직전 바꿔치기, 하드 링크, FIFO·장치, 버전·경로 위조, CSRF·로그인, NUL·초대형 내용, 감사 로그 무내용, 헬퍼의 허용 목록·`/etc/shadow` 거부 | PASS. 긴 경로 500 오류 1건 발견·수정 |
 | 토폴로지 | 읽기 전용 명령만 실행하는지 테스트, 원격 대상의 명령이 모두 ssh 로 실행되는지 테스트 | PASS |
-| root 헬퍼 실기 (편집기·서비스·패키지) | v1.1 헬퍼 설치 후 시스템 설정 저장·검사·reload·충돌·버전 불일치 거부, 보호 경로 거부(미리보기 가드) | PASS (VERIFICATION.md "Real services and root helper") — 최종 코드 기준 `verify_privileged.py` 전체 회귀는 헬퍼 재설치 후 |
+| root 헬퍼 실기 (편집기·서비스·패키지) | v1.1 헬퍼 설치 후 시스템 설정 저장·검사·reload·충돌·버전 불일치 거부, 보호 경로 거부(미리보기 가드) | PASS (VERIFICATION.md "Real services and root helper"). 최종 코드·헬퍼 `3d45585d` 로 `verify_privileged.py` 181/181 |
 | DAST·악성코드·트래픽·strace | **재실행하지 않음** | v1.1 게시 전 재평가 필요 (§8) |
 
 새 잔여 위험: 원격 저장의 사전 검사–Ansible copy 사이 짧은 TOCTOU 창(대상 서버에 쓰기 권한이 있는 다른 계정이 그 사이 파일을 바꾸는 경우; copy 의 checksum 비교와 대상 백업이 완화).

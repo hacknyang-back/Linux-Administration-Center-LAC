@@ -53,8 +53,20 @@ sequentially (one web server at a time); SSH (22) and LAC (8041) stayed reachabl
 
 Final VM state: apache2 active + enabled (80), nginx installed, **stopped + disabled** (no boot race on 80), mariadb active
 (127.0.0.1:3306), ssh unchanged, all edited files byte-identical to before. Evidence (real host name, kept outside the
-repository): `~/lac-v1.1-evidence/scenarios/`. The three fixes change `lac/core`, so the helper must be reinstalled once more
-before the privileged regression (`scripts/verify_privileged.py`) runs on the final code.
+repository): `~/lac-v1.1-evidence/scenarios/`.
+
+### Final code, helper reinstalled (2026-12-12, helper `3d45585d11a3c1a4` = app, `current: True`)
+
+The three fixes changed `lac/core`, so the owner reinstalled the helper once more. On the final code (commit `88ec4dc` + docs):
+
+| Check | Result |
+|---|---|
+| The three fixes on the real system | Apache running + Nginx stopped → "also wanted" only for 80, no 443 warning ✅; MariaDB `port = 3307` → card `running`, 3307/tcp owned, labelled "not the default port", no "other listener" (screenshot `topo-4-mariadb-3307`), restored to 3306 byte-identical ✅; save preview of `/etc/ssh/sshd_config` names `/var/backups/lac-editor`, of an own file the LAC data directory ✅ |
+| **Privileged regression** `scripts/verify_privileged.py` (all sections: users, services, network dummy, firewall test port, storage, LUKS, RAID/LVM, ACL, quota, infra, auto-rollback) | **181/181 checks OK**, no leftover lac-test accounts, directories, md/loop devices or NM profiles (`~/lac-v1.1-evidence/regression/verify_privileged-v1.1.txt`) |
+| pytest / i18n | 228 passed / 1229 keys, 0 missing |
+| Browser regression | editor save, conflict, navigation guard, protected/symlink/read-only/helper badges, Ctrl/Shift selection + bulk chmod on exactly the selected files — PASS, 0 JS errors |
+| Screen matrix for the pages changed last (topology, infra, dashboard, permissions) | 96 shots (light/dark × ko/en × 6 viewports): 0 JS errors, 0 page overflow; reviewed by eye |
+| SAST/SCA/secrets after the fixes | Bandit High 3 / Medium 58 / Low 113 — the one new Medium is B108 on the `/tmp/lac-demo` display constant in `scripts/readme_shots.py` (nothing written); Semgrep 6 + LAC rules 7 (unchanged); Gitleaks: xterm.js false positive; pip-audit: unchanged (ansible-core CVE-2026-11332, ansible-galaxy only) |
 
 ## v1.0.x and earlier
 

@@ -34,7 +34,8 @@ DB 스키마 변경 없음. **`lac/core` 변경 → root 헬퍼 재설치 필요
 | 실제 서비스 (개발 VM, v1.1 헬퍼) | Apache 설치·실행·중지, Nginx 80 충돌(순차), MariaDB, 설정 포트 변경 — 토폴로지 = CLI. 헬퍼 경유 저장: 유닛 파일, Apache·Nginx·MariaDB 설정, `sshd_config`(브라우저) — 검사 실패는 reload 안 함, 모두 원본으로 복원. 역할 기반 연결 테스트 HTTP 200 / MariaDB 인사 |
 | 브라우저 | 96장 — 0 JS 오류, 0 페이지 가로 넘침 (light/dark, ko/en, 1366·1440·1920 @100/110%, 390) + Before/After 비교 |
 | SAST·SCA·비밀정보 | Bandit/Semgrep/Gitleaks/pip-audit 재실행 — 신규 코드의 실제 결함 0, ansible-core CVE-2026-11332(ansible-galaxy 전용, LAC 미사용) 기록 |
-| **BLOCKED / NOT VERIFIED** | 최종 코드 기준 root 권한 회귀(`verify_privileged.py`, 헬퍼 재설치 후), 별도 원격 서버, Juice-1 디자인(OAuth 대기) |
+| root 권한 회귀 | 최종 코드·헬퍼 `3d45585d` 로 `verify_privileged.py` **181/181** (잔여물 없음) |
+| **BLOCKED / NOT VERIFIED** | 별도 원격 서버, Juice-1 디자인(OAuth 대기), DAST·트래픽·strace 재평가(게시 전) |
 
 ## [1.0.1] — 2026-12-11 — 배포·설치 패키징
 

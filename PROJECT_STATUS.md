@@ -3,8 +3,8 @@
 **In development: v1.1.0 (branch `feature/lac-v1.1-experience`, not tagged, not pushed, not released).** GUI config editor,
 resizable explorer workspace, live auto-discovered topology, official Prompt brand — see CHANGELOG [1.1.0] and VERIFICATION
 "v1.1". Real Apache/Nginx/MariaDB topology scenarios and privileged editor saves were verified on the dev VM with the v1.1 helper
-(2026-12-12). Open items before a release: helper reinstall for the final core + `verify_privileged.py` regression, a separate
-remote server, Juice-1 design pass (OAuth). The VM is now a dedicated v1.1 dev node: the v1.0.1 install (files, data) is
+(2026-12-12). The helper was reinstalled for the final core (`3d45585d`) and the privileged regression passed 181/181. Open items before a
+release: a separate remote server, Juice-1 design pass (OAuth), re-running DAST/traffic/strace for the Trust Center. The VM is now a dedicated v1.1 dev node: the v1.0.1 install (files, data) is
 kept but its service is stopped.
 
 **Current release: v1.0.1 — packaging (2026-12-11, tag `v1.0.1`, local only, not pushed)** on top of v1.0.0 Stable Baseline.

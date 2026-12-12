@@ -64,7 +64,7 @@ LAC는 Cockpit이나 Windows Admin Center처럼 브라우저에서 Linux를 관�
 
 **실시간 토폴로지** — 선택한 서버의 패키지 → 유닛 → PID → LISTEN → 설정을 그 서버에서 직접 읽습니다. LISTEN 은 외부 접속 성공이 아니므로 초록 연결선을 그리지 않고, root 없이 소켓 소유자를 모르면 그대로 "소유자 모름"으로 표시합니다 — [토폴로지 의미](docs/TOPOLOGY.md).
 
-![실시간 토폴로지: LAC 관리 서버 자신, OpenSSH(포트 소유자 모름)와 timesyncd(클라이언트) 카드](docs/screenshots/v1.1/topology.webp)
+![실시간 토폴로지: LAC 관리 서버 자신, OpenSSH, timesyncd(클라이언트), apt 로 설치한 Apache 가 80/tcp 를 소유한 카드와 Nginx 와 80 포트를 함께 원한다는 안내](docs/screenshots/v1.1/topology.webp)
 
 **탐색기 작업 영역** — 드래그·키보드로 조절하는 분할선, 탐색기 전체/분할/패널 넓게, 선택 전 패널 최소화, 열 우선순위(이름·권한·소유자 유지). 1366×768 · 110% 확대에서 비교:
 
