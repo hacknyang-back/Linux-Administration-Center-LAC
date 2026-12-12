@@ -258,11 +258,53 @@ def web_checks(open_page, settle, check, out, text):
         pg.close()
 
 
+def tomcat(known=True):
+    body = {"installed": True, "active": "active", "webapps": [{"name": "ROOT", "war": False, "unpacked": True}, {"name": "lac-test-app", "war": True, "unpacked": True}],
+            "connectors": [{"port": "8080", "protocol": "HTTP/1.1", "address": None, "redirect_port": "8443", "tls": False}] if known else None, "_source": SRC}
+    if not known:
+        body["error"] = {"status": "permission_required", "message": "server.xml needs root"}
+    return [_svc("tomcat", "running", "tomcat9", "tomcat9", "8080/tcp"), (re.compile(r"/api/infra/tomcat$"), body),
+            (re.compile(r"/api/infra/http"), {"ok": True, "code": 200, "seconds": 0.02, "connected": "127.0.0.1:8080", "server": None, "error": "", "_source": SRC})]
+
+
+def mariadb(known=True):
+    k = lambda v: v if known else None
+    body = {"installed": True, "version": k("10.6.18-MariaDB"), "databases": k(["mysql", "lac_test_app"]),
+            "users": k([{"user": "root", "host": "localhost"}, {"user": "lac_test_app", "host": "192.0.2.%"}]),
+            "variables": k({"bind_address": "127.0.0.1", "port": "3306", "wsrep_on": "OFF"}), "status": k({"Uptime": "3600", "Threads_connected": "2"}),
+            "grants": k([{"user": "lac_test_app", "host": "192.0.2.%", "db": "lac_test_app", "level": "readwrite"}]),
+            "processlist": k([{"id": "7", "user": "lac_test_app", "host": "192.0.2.5:51000", "db": "lac_test_app", "command": "Sleep", "time": "12", "state": None}]),
+            "replica": None, "replica_error": None if known else "mariadb exit 1", "_source": SRC}
+    if not known:
+        body["error"] = {"status": "permission_required", "message": "mariadb needs root"}
+    return [_svc("mariadb", "running", "mariadb-server", "mariadb", "3306/tcp"), (re.compile(r"/api/infra/mariadb$"), body)]
+
+
+def app_checks(open_page, settle, check, out, text):
+    pg = open_page("#/svc/tomcat/apps", tomcat())
+    check("fixture tomcat: an application is not said to answer before a request", "lac-test-app" in text(pg) and "HTTP 200" not in text(pg), text(pg)[:400])
+    pg.locator(".main tr", has_text="lac-test-app").locator("button", has_text="HTTP 확인").click()
+    settle(pg)
+    check("fixture tomcat: request result", "HTTP 200" in text(pg), text(pg)[:400])
+    pg.close()
+    pg = open_page("#/svc/tomcat/connectors", tomcat(known=False))
+    check("fixture tomcat: unreadable connectors are unknown", "알 수 없음" in text(pg) and "선언된 커넥터가 없습니다" not in text(pg), text(pg)[:400])
+    pg.close()
+    pg = open_page("#/svc/mariadb/replication", mariadb())
+    check("fixture mariadb: no replica is 'not configured', not OK", "구성되어 있지 않" in text(pg), text(pg)[:400])
+    pg.close()
+    pg = open_page("#/svc/mariadb/connections", mariadb(known=False))
+    check("fixture mariadb: unreadable connections are unknown, not none", "권한이 필요" in text(pg) and "표시할 연결이 없습니다" not in text(pg), text(pg)[:400])
+    pg.close()
+
+
 # (label, path, routes) of every console page the layout sweep visits
 def extra_pages():
     return [("nfs-exports", "#/svc/nfs/exports", nfs()), ("nfs-conns", "#/svc/nfs/conns", nfs()),
             ("samba-shares", "#/svc/samba/shares", samba()), ("samba-sessions", "#/svc/samba/sessions", samba()),
-            ("nginx-sites", "#/svc/nginx/sites", web("nginx")), ("apache-probe", "#/svc/apache/probe", web("apache"))]
+            ("nginx-sites", "#/svc/nginx/sites", web("nginx")), ("apache-probe", "#/svc/apache/probe", web("apache")),
+            ("tomcat-apps", "#/svc/tomcat/apps", tomcat()), ("mariadb-accounts", "#/svc/mariadb/accounts", mariadb()),
+            ("mariadb-connections", "#/svc/mariadb/connections", mariadb())]
 
 
 def nfs_checks(open_page, settle, check, out, text):
@@ -278,4 +320,4 @@ def nfs_checks(open_page, settle, check, out, text):
     pg.close()
 
 
-CHECKS = [nfs_checks, samba_checks, web_checks]
+CHECKS = [nfs_checks, samba_checks, web_checks, app_checks]

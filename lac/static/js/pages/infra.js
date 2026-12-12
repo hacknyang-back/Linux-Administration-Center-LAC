@@ -7,7 +7,6 @@ import { h, clear, icon, pageHead, card, loading, sourceLine } from '../ui.js';
 import { runAction } from '../actions.js';
 import { svcState, svcBadge, svcChain, svcConfigs, svcButtons, loadedUnits } from '../svc/summary.js';
 import { CONSOLES } from '../svc/catalog.js';
-import { httpBox } from '../svc/common.js';
 
 addStrings({
   'inf.desc': ['Network services on the selected server, read live: package (dpkg-query) → systemd unit (systemctl show) → processes → listening ports (ss -p as root). A port counts as the service\'s only when one of the unit\'s processes owns the socket.',
@@ -20,23 +19,9 @@ addStrings({
   'inf.time_client_only': ['client only (timesyncd cannot serve time)', '클라이언트 전용 (timesyncd 는 시간 제공 불가)'], 'inf.time_src_add': ['Add NTP source', 'NTP 소스 추가'],
   'inf.time_host': ['NTP server (host or IP)', 'NTP 서버 (호스트 또는 IP)'], 'inf.time_allow_add': ['Serve a network', '네트워크에 시간 제공'], 'inf.time_net': ['Network (e.g. 192.168.111.0/24)', '네트워크 (예: 192.168.111.0/24)'],
   'inf.time_install_chrony': ['Install chrony (replaces timesyncd)', 'chrony 설치 (timesyncd 대체)'],
-  'inf.mdb': ['MariaDB', 'MariaDB'], 'inf.mdb_desc': ['As root over the unix socket: version, bind address/port, connections, databases, accounts and — when wsrep is on — the Galera cluster state (Primary, size, local state).',
-    'root 로 unix 소켓 접속: 버전, bind 주소/포트, 연결 수, 데이터베이스, 계정, 그리고 wsrep 가 켜져 있으면 Galera 클러스터 상태(Primary, 노드 수, 로컬 상태).'],
-  'inf.mdb_conns': ['connections', '연결'], 'inf.mdb_nodes': ['nodes', '노드'], 'inf.mdb_dbs': ['Databases', '데이터베이스'], 'inf.mdb_users': ['Accounts', '계정'],
-  'inf.tc': ['Tomcat webapps', 'Tomcat 웹앱'], 'inf.tc_desc': ['Deployed applications in /var/lib/tomcat9/webapps (ROOT = /). Use the HTTP request to see what Tomcat really answers.', '/var/lib/tomcat9/webapps 에 배포된 앱 (ROOT = /). HTTP 요청으로 Tomcat 의 실제 응답을 확인하세요.'],
   'inf.sftp_set': ['SFTP-only group', 'SFTP 전용 그룹'], 'inf.sftp_group': ['Group (members: SFTP only)', '그룹 (멤버: SFTP 만 허용)'],
   'inf.sftp_chroot_help': ['%u = user name. The folder and every parent must be root-owned and not group/other-writable (checked below); give the user a writable subfolder, e.g. /srv/sftp/%u/upload.',
     '%u = 사용자 이름. 폴더와 모든 상위 폴더는 root 소유이며 그룹/기타 쓰기 권한이 없어야 합니다(아래에서 검사). 사용자에게는 /srv/sftp/%u/upload 같은 쓰기 가능한 하위 폴더를 주세요.'],
-  'inf.mdb_grants': ['Database grants (mysql.db)', '데이터베이스 권한 (mysql.db)'], 'inf.mdb_revoke': ['Revoke', '회수'],
-  'inf.mdb_db_add': ['Create database', '데이터베이스 생성'], 'inf.mdb_user_add': ['Account / password', '계정 / 비밀번호'], 'inf.mdb_grant': ['Grant', '권한 부여'],
-  'inf.mdb_user': ['Account (user)', '계정 (사용자)'], 'inf.mdb_host': ['From host', '접속 허용 호스트'], 'inf.mdb_privs': ['Privileges', '권한'],
-  'inf.mdb_host_help': ["localhost = this server only; an IP or a pattern like 192.168.111.% = the WAS server(s) that connect over the network. The account is 'user'@'host': the same user name from another host is a different account.",
-    "localhost = 이 서버에서만, IP 나 192.168.111.% 같은 패턴 = 네트워크로 접속하는 WAS 서버. 계정은 '사용자'@'호스트' 이며, 같은 이름이라도 호스트가 다르면 다른 계정입니다."],
-  'inf.tc_deploy': ['Deploy .war', '.war 배포'], 'inf.tc_undeploy': ['Undeploy', '배포 해제'], 'inf.tc_unpacked': ['unpacked', '압축 해제됨'],
-  'inf.tc_pending': ['not unpacked yet', '아직 압축 해제 전'], 'inf.tc_none': ['tomcat9 is not installed on this server (Packages → tomcat9).', '이 서버에 tomcat9 가 설치되어 있지 않습니다 (패키지 → tomcat9).'],
-  'inf.tc_war': ['.war file on the selected server', '선택한 서버의 .war 파일'], 'inf.tc_app': ['Context name', '컨텍스트 이름'],
-  'inf.tc_war_help': ['Absolute path of a .war already on that server (copy it with SFTP or the file manager first).', '그 서버에 이미 있는 .war 의 절대 경로 (SFTP 나 파일 관리로 먼저 복사).'],
-  'inf.tc_app_help': ['NAME → served at /NAME/; ROOT → served at /.', 'NAME → /NAME/ 으로 제공, ROOT → / 로 제공.'],
   'inf.ssh_set': ['Change sshd setting', 'sshd 설정 변경'], 'inf.ssh_key': ['Setting', '설정 항목'], 'inf.ssh_value': ['Value', '값'],
   'inf.ssh_change': ['Change', '변경'], 'inf.ssh_reset': ['Reset', '되돌리기'],
   'inf.ssh_value_help': ['Allowed: {v}. Written to /etc/ssh/sshd_config.d/10-lac.conf; the table shows what sshd -T reports afterwards.', '허용 값: {v}. /etc/ssh/sshd_config.d/10-lac.conf 에 기록되며, 표에는 그 뒤 sshd -T 결과가 표시됩니다.'],
@@ -76,9 +61,7 @@ export async function render(root, ctx) {
         svcButtons(s, run),
         units.length ? h('a.btn.sm', { href: `#/logs?unit=${units[0].unit}.service` }, icon('logs', 'sm'), t('inf.logs')) : null,
         s.id === 'ssh' && installed ? h('button.btn.sm', { onclick: () => ssh('') }, icon('key', 'sm'), t('inf.ssh')) : null,
-        s.id === 'time' ? h('button.btn.sm', { onclick: time }, icon('clock', 'sm'), t('inf.time')) : null,
-        s.id === 'mariadb' && installed ? h('button.btn.sm', { onclick: mariadb }, icon('database', 'sm'), t('inf.mdb')) : null,
-        s.id === 'tomcat' && installed ? h('button.btn.sm', { onclick: tomcat }, icon('server', 'sm'), t('inf.tc')) : null)),
+        s.id === 'time' ? h('button.btn.sm', { onclick: time }, icon('clock', 'sm'), t('inf.time')) : null)),
       { iconName: 'server', actions: [h('span.badge', { class: cls }, t(key))], cls: `svc-${s.id}` });
   }
 
@@ -116,61 +99,6 @@ export async function render(root, ctx) {
         d.chrony_installed ? h('button.btn.sm', { onclick: () => runAction({ action: 'time.allow_add', title: t('inf.time_allow_add'), iconName: 'plus', values: { network: '' },
           fields: [{ name: 'network', label: t('inf.time_net'), required: true }] }).then(time) }, icon('plus', 'sm'), t('inf.time_allow_add')) : h('button.btn.sm', { onclick: () => runAction({ action: 'package.install', title: 'chrony', iconName: 'package', fixed: { packages: ['chrony'] } }).then(time) }, icon('package', 'sm'), t('inf.time_install_chrony'))),
       sourceLine(d._source)), { iconName: 'clock' }));
-    sshBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
-  async function mariadb() {
-    const SYS_DB = new Set(['mysql', 'information_schema', 'performance_schema', 'sys']), SYS_USER = new Set(['root', 'mariadb.sys', 'mysql', 'debian-sys-maint']);
-    const run = (action, title, o) => runAction({ action, title, iconName: 'database', ...o }).then(mariadb);
-    clear(sshBox, loading());
-    const d = await api.get('/api/infra/mariadb');
-    const v = d.variables || {}, st = d.status || {};
-    const galera = v.wsrep_on === 'ON';
-    clear(sshBox, card(t('inf.mdb'), h('div.stack', { style: { gap: '10px' } },
-      h('p.small.muted', t('inf.mdb_desc')),
-      d.error ? h('div.guard.deny', icon('alert'), h('div', `${d.error.status}: ${d.error.message || ''}`)) : null,
-      d.version ? h('div.row', { style: { gap: '8px', flexWrap: 'wrap' } }, h('span.badge.ok', d.version), h('span.mono.small', `bind ${v.bind_address || '?'}:${v.port || '?'}`),
-        h('span.muted.small', `uptime ${st.Uptime || '?'} s · ${st.Threads_connected || 0} ${t('inf.mdb_conns')}`)) : null,
-      galera ? h('div.vol-raid', h('div.row', { style: { gap: '8px', flexWrap: 'wrap', alignItems: 'center' } }, h('b', 'Galera'), h('span.mono.small', v.wsrep_cluster_name || ''),
-          h('span.badge', { class: st.wsrep_cluster_status === 'Primary' ? 'ok' : 'err' }, st.wsrep_cluster_status || '?'), h('span.badge', { class: st.wsrep_ready === 'ON' ? 'ok' : 'warn' }, `ready ${st.wsrep_ready || '?'}`),
-          h('span.badge', `${t('inf.mdb_nodes')} ${st.wsrep_cluster_size || '?'}`), h('span.badge', st.wsrep_local_state_comment || '?')),
-        h('div.tiny.muted.mono', `wsrep_cluster_address ${v.wsrep_cluster_address || ''} · incoming ${st.wsrep_incoming_addresses || ''}`)) : v.wsrep_on ? h('div.small.muted', 'Galera (wsrep) off') : null,
-      d.databases ? h('div', h('div.vol-h', t('inf.mdb_dbs')), h('div.row', { style: { gap: '6px', flexWrap: 'wrap' } }, d.databases.map(x => SYS_DB.has(x)
-        ? h('span.badge', h('span.mono', x)) : h('span.badge', h('span.mono', x), h('button.btn.ghost.icon.sm', { title: t('inf.nfs_remove'), onclick: () => run('db.mariadb_db_drop', `${t('inf.nfs_remove')}: ${x}`, { fixed: { database: x } }) }, icon('x', 'sm')))))) : null,
-      d.users ? h('div', h('div.vol-h', t('inf.mdb_users')), h('div.row', { style: { gap: '6px', flexWrap: 'wrap' } }, d.users.map(u => SYS_USER.has(u.user)
-        ? h('span.badge', h('span.mono', `'${u.user}'@'${u.host}'`))
-        : h('span.badge', h('span.mono', `'${u.user}'@'${u.host}'`), h('button.btn.ghost.icon.sm', { title: t('inf.nfs_remove'), onclick: () => run('db.mariadb_user_drop', `${t('inf.nfs_remove')}: '${u.user}'@'${u.host}'`, { fixed: { user: u.user, host: u.host } }) }, icon('x', 'sm')))))) : null,
-      d.grants ? h('div', h('div.vol-h', t('inf.mdb_grants')), d.grants.length ? h('div.stack', { style: { gap: '4px' } }, d.grants.map(g => h('div.row', { style: { gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
-          h('span.mono.small', `'${g.user}'@'${g.host}'`), h('span.infra-arrow', '→'), h('span.badge', h('span.mono', g.db)), h('span.badge', { class: g.level === 'all' ? 'warn' : 'info' }, g.level),
-          h('button.btn.ghost.sm', { onclick: () => run('db.mariadb_revoke', `REVOKE: ${g.db}`, { fixed: { user: g.user, host: g.host, database: g.db } }) }, t('inf.mdb_revoke')))))
-        : h('div.muted.small', '—')) : null,
-      sourceLine(d._source)), { iconName: 'database', actions: d.version ? [
-        h('button.btn.sm', { onclick: () => run('db.mariadb_db_create', t('inf.mdb_db_add'), { values: { database: 'lac_test_app' }, fields: [{ name: 'database', label: t('inf.mdb_dbs'), required: true }] }) }, icon('plus', 'sm'), t('inf.mdb_db_add')),
-        h('button.btn.sm', { onclick: () => run('db.mariadb_user_set', t('inf.mdb_user_add'), { values: { user: 'lac_test_app', host: 'localhost' }, fields: [{ name: 'user', label: t('inf.mdb_user'), required: true },
-          { name: 'host', label: t('inf.mdb_host'), help: t('inf.mdb_host_help'), full: true }, { name: 'password', label: t('password'), type: 'password', required: true }] }) }, icon('plus', 'sm'), t('inf.mdb_user_add')),
-        h('button.btn.sm.primary', { onclick: () => run('db.mariadb_grant', t('inf.mdb_grant'), { values: { host: 'localhost', privileges: 'readwrite' }, fields: [{ name: 'user', label: t('inf.mdb_user'), required: true },
-          { name: 'host', label: t('inf.mdb_host') }, { name: 'database', label: t('inf.mdb_dbs'), required: true },
-          { name: 'privileges', label: t('inf.mdb_privs'), type: 'select', options: [{ value: 'readwrite', label: 'SELECT, INSERT, UPDATE, DELETE' }, { value: 'read', label: 'SELECT' }, { value: 'all', label: 'ALL PRIVILEGES' }] }] }) }, t('inf.mdb_grant'))] : null }));
-    sshBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
-  async function tomcat() {
-    clear(sshBox, loading());
-    const d = await api.get('/api/infra/tomcat');
-    const run = (action, title, o) => runAction({ action, title, iconName: 'server', ...o }).then(tomcat);
-    const path = n => `/${n === 'ROOT' ? '' : n + '/'}`;
-    clear(sshBox, card(t('inf.tc'), h('div.stack', { style: { gap: '10px' } },
-      h('p.small.muted', t('inf.tc_desc')),
-      !d.installed ? h('div.muted.small', t('inf.tc_none'))
-        : h('div.row', { style: { gap: '8px', alignItems: 'center' } }, h('span.small', 'tomcat9.service'), h('span.badge', { class: d.active === 'active' ? 'ok' : 'err' }, d.active || '—')),
-      d.webapps.length ? h('table.acl', h('tbody', d.webapps.map(w => h('tr',
-        h('td.mono', path(w.name)),
-        h('td', w.war ? h('span.badge', h('span.mono', `${w.name}.war`)) : null, ' ', w.unpacked ? h('span.badge.ok', t('inf.tc_unpacked')) : h('span.badge.warn', t('inf.tc_pending'))),
-        h('td', { style: { textAlign: 'right' } }, w.war ? h('button.btn.ghost.sm', { onclick: () => run('tomcat.undeploy', `${t('inf.tc_undeploy')}: ${path(w.name)}`, { fixed: { app: w.name } }) }, t('inf.tc_undeploy')) : null)))))
-        : h('span.muted.small', '—'),
-      httpBox({ get: (u, p) => api.get(u, p) }, 'http://127.0.0.1:8080/'), sourceLine(d._source)), { iconName: 'server', actions: d.installed ? [
-        h('button.btn.sm.primary', { onclick: () => run('tomcat.deploy', t('inf.tc_deploy'), { fields: [{ name: 'war', label: t('inf.tc_war'), required: true, full: true, help: t('inf.tc_war_help') },
-          { name: 'app', label: t('inf.tc_app'), required: true, help: t('inf.tc_app_help') }] }) }, icon('plus', 'sm'), t('inf.tc_deploy'))] : null }));
     sshBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 

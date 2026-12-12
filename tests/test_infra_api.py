@@ -488,3 +488,37 @@ def test_apache_vhost_reads_its_own_block(client, monkeypatch):
     a, b = client.get("/api/infra/apache").json()["vhosts"]
     assert a["root"] == "/srv/a" and a["proxy"] == [] and a["tls"] is None and a["logs"]["access"] == "/var/log/apache2/a.log"
     assert b["root"] is None and b["proxy"] == ["http://127.0.0.1:9000/"] and b["tls"]["days_left"] == 10
+
+
+def _mariadb_rows(rc=0, replica=""):
+    rows = ["10.6.18-MariaDB\n", "mysql\nlab\n", "app\tlocalhost\n", "port\t3306\n", "Uptime\t5\n", "app\tlocalhost\tlab\treadwrite\n",
+            "7\tapp\tlocalhost\tlab\tQuery\t1\tNULL\n"]
+    return [(rc, r if not rc else "") for r in rows] + [(rc, replica)]
+
+
+def test_mariadb_replica_not_configured_is_none(client, monkeypatch):
+    _installed(monkeypatch)
+    _read_answers(monkeypatch, {"db.mariadb_read": _mariadb_rows()})
+    d = client.get("/api/infra/mariadb").json()
+    assert d["replica"] is None and d["replica_error"] is None and d["processlist"][0]["command"] == "Query"
+    assert "info" not in d["processlist"][0] and d["databases"] == ["mysql", "lab"]
+
+
+def test_mariadb_failed_statements_are_unknown_not_empty(client, monkeypatch):
+    _installed(monkeypatch)
+    _read_answers(monkeypatch, {"db.mariadb_read": _mariadb_rows(rc=1)})          # mariadb exits 1: nothing was read
+    d = client.get("/api/infra/mariadb").json()
+    assert [d.get(k) for k in ("databases", "users", "grants", "processlist", "version")] == [None] * 5
+    assert d["error"]["status"] == "failed"
+
+
+def test_tomcat_unreadable_webapps_is_unknown(client, monkeypatch):
+    _installed(monkeypatch)
+    real = LocalExecutor.list_dir
+
+    def list_dir(self, path):
+        if path == "/var/lib/tomcat9/webapps":
+            raise PermissionError(path)
+        return real(self, path)
+    monkeypatch.setattr(LocalExecutor, "list_dir", list_dir)
+    assert client.get("/api/infra/tomcat").json()["webapps"] is None

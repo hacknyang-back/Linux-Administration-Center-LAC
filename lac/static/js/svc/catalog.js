@@ -8,6 +8,6 @@ addStrings({
 
 export const GROUPS = [['svc.g.access', ['ssh']], ['svc.g.net', ['dns', 'dhcp', 'time']], ['svc.g.files', ['nfs', 'samba']], ['svc.g.web', ['nginx', 'apache', 'tomcat', 'mariadb']]];
 export const SERVICES = GROUPS.flatMap(([, ids]) => ids);
-export const CONSOLES = ['dns', 'dhcp', 'nfs', 'samba', 'nginx', 'apache'];
+export const CONSOLES = ['dns', 'dhcp', 'nfs', 'samba', 'nginx', 'apache', 'tomcat', 'mariadb'];
 const NAMES = { ssh: 'SSH/SFTP', dns: 'DNS', dhcp: 'DHCP', nfs: 'NFS', samba: 'Samba', nginx: 'Nginx', apache: 'Apache', tomcat: 'Tomcat', mariadb: 'MariaDB' };
 export const serviceName = id => id === 'time' ? t('svc.time') : NAMES[id] || id;

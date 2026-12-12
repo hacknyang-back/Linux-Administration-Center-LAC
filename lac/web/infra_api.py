@@ -520,20 +520,30 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         out = {"installed": ex.which("mariadb") is not None}
         if out["installed"]:
             r = runner_for(request).read("db.mariadb_read", {}, lang)
-            rows = [[ln.split("\t") for ln in st_.stdout.splitlines() if ln] for st_ in r.steps]
-            if r.status == "success" and len(rows) == len(WB.MARIADB_SQL) + 1:      # the last step is the replica status
-                out.update({"version": rows[0][0][0] if rows[0] else None, "databases": [x[0] for x in rows[1]],
-                            "users": [{"user": x[0], "host": x[1]} for x in rows[2] if len(x) > 1],
-                            "variables": {x[0]: x[1] for x in rows[3] if len(x) > 1}, "status": {x[0]: x[1] for x in rows[4] if len(x) > 1},
-                            "grants": [{"user": x[0], "host": x[1], "db": x[2], "level": x[3]} for x in rows[5] if len(x) > 3]})
-                listed, repl = r.steps[6], r.steps[-1]
-                out["processlist"] = None if listed.returncode else [
-                    {k: None if v == "NULL" else v for k, v in zip(("id", "user", "host", "db", "command", "time", "state"), x)}
-                    for x in rows[6] if len(x) == 7]
+            want = len(WB.MARIADB_SQL) + 1                          # the last step is the replica status
+            complete = r.status in ("success", "failed") and len(r.steps) == want
+            # per statement: None = that statement did not answer (mariadb exit 1), never an empty result
+            rows = [None if st_.returncode else [ln.split("\t") for ln in st_.stdout.splitlines() if ln]
+                    for st_ in r.steps[:-1]] if complete else [None] * (want - 1)
+            table = lambda n, keys: None if rows[n] is None else [dict(zip(keys, x)) for x in rows[n] if len(x) >= len(keys)]
+            pairs = lambda n: None if rows[n] is None else {x[0]: x[1] for x in rows[n] if len(x) > 1}
+            out.update({"version": rows[0][0][0] if rows[0] else None,
+                        "databases": None if rows[1] is None else [x[0] for x in rows[1]],
+                        "users": table(2, ("user", "host")), "variables": pairs(3), "status": pairs(4),
+                        "grants": table(5, ("user", "host", "db", "level")),
+                        "processlist": None if rows[6] is None else [
+                            {k: None if v == "NULL" else v for k, v in zip(("id", "user", "host", "db", "command", "time", "state"), x)}
+                            for x in rows[6] if len(x) == 7],
+                        "replica": None, "replica_error": None})
+            if complete:
+                repl = r.steps[-1]
                 out["replica"] = None if repl.returncode else WB.parse_replica(repl.stdout)
                 out["replica_error"] = (repl.stderr.strip()[-300:] or f"SHOW REPLICA STATUS: exit {repl.returncode}") if repl.returncode else None
             else:
-                out["error"] = {"status": r.status, "message": r.message or next((st_.stderr for st_ in r.steps if st_.returncode), "")}
+                out["replica_error"] = r.message or "not read"
+            if not complete or r.status != "success" or any(x is None for x in rows):
+                failed = next((st_.stderr for st_ in r.steps if st_.returncode), "")
+                out["error"] = {"status": r.status if r.status != "success" else "failed", "message": r.message or failed}
             out["_source"] = [st_.display for st_ in r.steps]
         return out
 
@@ -543,12 +553,16 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         from ..core.actions import tomcat as TC
         ex = ex_for(request)
         with trace() as calls:
-            names = set(_listdir(ex, "/var/lib/tomcat9/webapps"))
             installed = ex.exists("/var/lib/tomcat9")
+            try:
+                names = {e["name"] for e in ex.list_dir("/var/lib/tomcat9/webapps")} if installed else set()
+                listed = True
+            except OSError:
+                names, listed = set(), False
             active = ex.run(["systemctl", "is-active", "tomcat9"]).stdout.strip() if installed else None
         apps = sorted({n[:-4] if n.endswith(".war") else n for n in names})
         out = {"installed": installed, "active": active, "connectors": None,
-               "webapps": [{"name": n, "war": f"{n}.war" in names, "unpacked": n in names} for n in apps]}
+               "webapps": [{"name": n, "war": f"{n}.war" in names, "unpacked": n in names} for n in apps] if listed else None}
         if installed:
             r = runner_for(request).read("tomcat.read", {}, lang_of(request))
             calls += [st_.display for st_ in r.steps]
