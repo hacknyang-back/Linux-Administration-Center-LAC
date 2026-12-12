@@ -9,6 +9,7 @@ import { t, addStrings } from '../i18n.js';
 import { h, clear, icon, pageHead, card, fmt, loading, cmdLine, tabs, sourceLine } from '../ui.js';
 import { openEditorModal } from '../editor.js';
 import { CONSOLES } from '../svc/catalog.js';
+import { STATE_TONE } from '../svc/summary.js';
 
 addStrings({
   'topo.desc': ['Live: every service discovered on the selected server, from its own package, systemd, process and socket tables. Roles: the WEB → WAS → DB chain of the registered servers, with real connection tests.',
@@ -38,10 +39,6 @@ addStrings({
   'lv.owners_unknown': ['Socket owners are unknown: reading them needs root (ss -p), and the root helper refused ({s}). Ports in use are shown as "in use, owner unknown", never as the service\'s own.',
     '소켓 소유 프로그램을 알 수 없습니다: root 권한(ss -p)이 필요한데 root 헬퍼가 거부했습니다 ({s}). 사용 중인 포트는 "사용 중, 소유자 모름"으로 표시하며 서비스 소유로 단정하지 않습니다.'],
   'lv.error': ['The server could not be read: {e}', '서버를 읽을 수 없습니다: {e}'],
-  'lv.s.running': ['Running · port owned', '실행 중 · 포트 소유'], 'lv.s.running_noport': ['Running · not listening', '실행 중 · LISTEN 없음'], 'lv.s.running_client': ['Running (client, no port)', '실행 중 (클라이언트, 포트 없음)'],
-  'lv.s.port_conflict': ['Port conflict', '포트 충돌'], 'lv.s.owner_unknown': ['Running · port owner unknown', '실행 중 · 포트 소유자 모름'], 'lv.s.failed': ['Failed', '실패'],
-  'lv.s.stopped': ['Installed · stopped', '설치됨 · 중지'], 'lv.s.config_only': ['Config only (package removed)', '설정만 남음 (패키지 제거)'], 'lv.s.not_installed': ['Not installed', '미설치'],
-  'lv.s.not_checked': ['Not checked', '확인 안 됨'],
   'lv.p.listening': ['LISTEN (owned)', 'LISTEN (소유)'], 'lv.p.unknown': ['in use, owner unknown', '사용 중, 소유자 모름'], 'lv.p.other': ['held by {p}', '{p} 가 사용 중'], 'lv.p.closed': ['not listening', 'LISTEN 없음'],
   'lv.p.unread': ['not read', '읽지 못함'],
   'lv.unread': ['Part of this server could not be read ({e}): services that depend on it are "Not checked", not absent or stopped.', '이 서버의 일부를 읽지 못했습니다 ({e}): 그 정보가 필요한 서비스는 없음·중지가 아니라 "확인 안 됨"으로 표시합니다.'],
@@ -60,7 +57,7 @@ const ST = { configured: ['info', 'info'], ok: ['ok', 'check'], fail: ['err', 'x
 // 'ok' (green) needs both the TCP connect and the application answer; a skipped or missing application check is not green
 const edgeState = e => e.state !== 'ok' ? (e.state || 'configured') : e.app?.state === 'ok' ? 'ok' : e.app?.state === 'fail' ? 'appfail' : 'appskip';
 const badge = s => h('span.badge', { class: ST[s][0] }, icon(ST[s][1], 'sm'), t('topo.st.' + s));
-const LV = { running: 'ok', running_client: 'ok', running_noport: 'warn', owner_unknown: 'info', port_conflict: 'err', failed: 'err', stopped: '', config_only: 'warn', not_installed: '', not_checked: 'warn' };
+const LV = STATE_TONE;      // shared with the consoles (svc/summary.js)
 const ACTIVE = new Set(['running', 'running_client', 'running_noport', 'owner_unknown', 'port_conflict', 'failed', 'not_checked']);
 
 export async function render(root, ctx) {

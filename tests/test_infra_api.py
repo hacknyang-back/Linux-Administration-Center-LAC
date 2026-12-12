@@ -772,3 +772,13 @@ def test_samba_probe_lists_announced_shares_or_says_refused(client, monkeypatch)
     _server(monkeypatch, cmds={"smbclient": (1, "session setup failed: NT_STATUS_ACCESS_DENIED\n")}, which=("smbclient",))
     d = client.get("/api/infra/samba/probe").json()
     assert d["shares"] == [] and "NT_STATUS_ACCESS_DENIED" in d["error"]
+
+
+def test_infra_status_carries_the_topology_state(client):
+    """B13: the console and the topology call a service by the same state (discovery.classify), not two vocabularies."""
+    inf = {s["id"]: s for s in client.get("/api/infra").json()["services"]}
+    topo = {s["id"]: s["state"] for s in client.get("/api/discovery").json()["services"]}
+    assert inf and all("discovered" in s for s in inf.values())
+    assert {k: inf[k]["discovered"] for k in topo if k in inf} == {k: v for k, v in topo.items() if k in inf}
+    one = client.get("/api/infra", params={"only": "ssh"}).json()["services"]
+    assert len(one) == 1 and one[0]["discovered"] == topo["ssh"]

@@ -101,6 +101,14 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         out = traced(IN.status, ex, ss_text)
         if only:                                       # a console asks about one service: same reads, smaller answer
             out["services"] = [x for x in out["services"] if x["id"] == only]
+        # the state the topology shows for the same service (same function, same reads): one vocabulary on both pages
+        from ..core.queries import discovery as DS
+        with trace() as calls:
+            dpkg = DS._dpkg_states(ex, sorted({p for s in out["services"] for p in s["packages"]}))
+            have = DS._existing(ex, sorted({c for s in out["services"] for c in s["configs"]}))
+        for s in out["services"]:
+            s["discovered"] = DS.classify(s, dpkg, have, ss_text is not None)["state"]
+        out["_source"] = out.get("_source", []) + calls
         out["_source"] = [st_.display for st_ in r.steps] + out.get("_source", [])
         return out
 

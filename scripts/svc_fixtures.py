@@ -5,6 +5,7 @@ ranges (192.0.2.0/24, 198.51.100.0/24). The shapes follow lac/web/infra_api.py; 
 """
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -906,4 +907,16 @@ def flow_checks(open_page, settle, check, out, text):
     pg.close()
 
 
-CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks, editor_apply_checks, entry_checks, dns_flag_checks, time_sync_checks, mariadb_rights_checks, tomcat_ops_checks, dhcp_overview_checks, samba_access_checks, flow_checks]
+def state_word_checks(open_page, settle, check, out, text):
+    """B13: the console names a service's state with the topology's words (discovery.classify, field `discovered`)."""
+    routes = web("nginx")
+    pat, body = routes[0]
+    body = json.loads(json.dumps(body))
+    body["services"][0]["discovered"] = "running_noport"
+    pg = open_page("#/svc/nginx/overview", [(pat, body)] + routes[1:])
+    s = pg.locator(".svc-summary").inner_text()
+    check("console state uses the topology vocabulary", "LISTEN 없음" in s, s[:300])
+    pg.close()
+
+
+CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks, editor_apply_checks, entry_checks, dns_flag_checks, time_sync_checks, mariadb_rights_checks, tomcat_ops_checks, dhcp_overview_checks, samba_access_checks, flow_checks, state_word_checks]

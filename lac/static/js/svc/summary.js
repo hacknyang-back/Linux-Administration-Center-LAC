@@ -44,7 +44,16 @@ export function svcState(s) {
   const u = mainUnit(s);
   return u?.ActiveState === 'active' ? 'running' : u?.ActiveState === 'failed' ? 'failed' : 'stopped';
 }
-export const svcBadge = s => ({ not_checked: ['warn', 'inf.not_checked'], not_installed: ['', 'inf.not_installed'], running: ['ok', 'inf.running'], failed: ['err', 'inf.failed'], stopped: ['warn', 'inf.stopped'] })[svcState(s)];
+// one vocabulary for a service's state on the consoles, the services page and the topology (discovery.classify on the
+// server, field `discovered`); the coarse state below remains for older answers and for 'is it running' decisions
+addStrings({
+  'lv.s.running': ['Running · port owned', '실행 중 · 포트 소유'], 'lv.s.running_noport': ['Running · not listening', '실행 중 · LISTEN 없음'], 'lv.s.running_client': ['Running (client, no port)', '실행 중 (클라이언트, 포트 없음)'],
+  'lv.s.port_conflict': ['Port conflict', '포트 충돌'], 'lv.s.owner_unknown': ['Running · port owner unknown', '실행 중 · 포트 소유자 모름'], 'lv.s.failed': ['Failed', '실패'],
+  'lv.s.stopped': ['Installed · stopped', '설치됨 · 중지'], 'lv.s.config_only': ['Config only (package removed)', '설정만 남음 (패키지 제거)'], 'lv.s.not_installed': ['Not installed', '미설치'],
+  'lv.s.not_checked': ['Not checked', '확인 안 됨'],
+});
+export const STATE_TONE = { running: 'ok', running_client: 'ok', running_noport: 'warn', owner_unknown: 'info', port_conflict: 'err', failed: 'err', stopped: '', config_only: 'warn', not_installed: '', not_checked: 'warn' };
+export const svcBadge = s => s?.discovered ? [STATE_TONE[s.discovered] ?? '', `lv.s.${s.discovered}`] : ({ not_checked: ['warn', 'inf.not_checked'], not_installed: ['', 'inf.not_installed'], running: ['ok', 'inf.running'], failed: ['err', 'inf.failed'], stopped: ['warn', 'inf.stopped'] })[svcState(s)];
 
 export function svcChain(s) {
   const portBadge = p => h('span.badge', { class: p.state === 'listening' ? 'ok' : p.state === 'closed' ? '' : 'warn', title: p.addrs.join(', '), style: { height: 'auto', minHeight: '22px', flexWrap: 'wrap', whiteSpace: 'normal', padding: '3px 8px', rowGap: '2px' } },
