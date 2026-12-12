@@ -1,28 +1,30 @@
 import { api } from '../api.js';
 import { t, addStrings } from '../i18n.js';
-import { h, clear, pageHead, tabs, dataTable, card, loading, kv, sourceLine } from '../ui.js';
+import { h, clear, pageHead, dataTable, loading, sourceLine } from '../ui.js';
 import { runAction } from '../actions.js';
 
 addStrings({
-  'sc.desc': ['Kernel parameters (sysctl: live value in /proc/sys and the files that set it at boot) and the time zone (timedatectl).',
-    '커널 파라미터 (sysctl: /proc/sys 의 현재 값과 부팅 시 설정하는 파일) 와 시간대 (timedatectl) 입니다.'],
-  'sc.sysctl': ['Kernel parameters', '커널 파라미터'], 'sc.time': ['Time zone', '시간대'], 'sc.key': ['Parameter', '파라미터'], 'sc.live': ['Now (/proc/sys)', '현재 값 (/proc/sys)'],
+  'sc.desc': ['Every kernel parameter: the live value in /proc/sys and the files that set it at boot. The common ones are also on the screens they belong to.',
+    '모든 커널 파라미터: /proc/sys 의 현재 값과 부팅 시 설정하는 파일입니다. 자주 쓰는 값은 관련 화면에서도 볼 수 있습니다.'],
+  'sc.related': ['Related screens', '관련 화면'], 'sc.r_routing': ['Forwarding → Network: routes', '패킷 전달 → 네트워크: 라우팅'], 'sc.r_tcp': ['TCP → Network: advanced', 'TCP → 네트워크: 고급'],
+  'sc.r_swap': ['Swap and memory → Storage', '스왑·메모리 → 저장소'], 'sc.r_time': ['Time zone → Time synchronisation console', '시간대 → 시간 동기화 콘솔'],
+  'sc.sysctl': ['Kernel parameters', '커널 파라미터'], 'sc.key': ['Parameter', '파라미터'], 'sc.live': ['Now (/proc/sys)', '현재 값 (/proc/sys)'],
   'sc.boot': ['At boot (sysctl.d)', '부팅 시 (sysctl.d)'], 'sc.set': ['Set', '설정'], 'sc.persist': ['Also at boot (LAC file in /etc/sysctl.d)', '부팅 시에도 (/etc/sysctl.d 의 LAC 파일)'],
   'sc.unpersist': ['Remove from boot', '부팅 설정 삭제'], 'sc.search': ['Search all parameters (sysctl -a), e.g. ip_forward', '전체 파라미터 검색 (sysctl -a), 예: ip_forward'],
   'sc.differs': ['differs from the boot value', '부팅 값과 다름'], 'sc.winner': ['applied last at boot (wins)', '부팅 시 마지막 적용 (최종 값)'],
   'sc.help': ['Files are applied in file-name order across /usr/lib, /run and /etc/sysctl.d; the last one that sets a key wins. LAC writes /etc/sysctl.d/99-zz-lac.conf, which sorts last. sysctl -w alone is lost at reboot.',
     '파일은 /usr/lib, /run, /etc/sysctl.d 를 통틀어 파일 이름 순서로 적용되고, 같은 키는 마지막 파일이 이깁니다. LAC 는 맨 마지막에 오는 /etc/sysctl.d/99-zz-lac.conf 에 씁니다. sysctl -w 만 하면 재부팅 때 사라집니다.'],
-  'sc.zone': ['Time zone', '시간대'], 'sc.local': ['Local time', '지역 시간'], 'sc.utc': ['UTC', 'UTC'], 'sc.rtc': ['RTC in local time', 'RTC 지역 시간 사용'], 'sc.ntp': ['NTP sync', 'NTP 동기화'],
-  'sc.change_zone': ['Change time zone', '시간대 변경'],
-  'sc.tz_help': ['The system clock runs in UTC; the time zone only changes how local time is shown (and logged). /etc/localtime is a link to /usr/share/zoneinfo/ZONE.',
-    '시스템 시계는 UTC 로 동작하고, 시간대는 지역 시간 표시 (와 로그) 만 바꿉니다. /etc/localtime 은 /usr/share/zoneinfo/시간대 로의 링크입니다.'],
 });
 
 export async function render(root, ctx) {
   const body = h('div');
-  let tab = 'sysctl', q = '';
-  const tb = tabs([{ id: 'sysctl', label: t('sc.sysctl'), icon: 'sliders' }, { id: 'time', label: t('sc.time'), icon: 'clock' }], id => { tab = id; load(); });
-  root.append(pageHead('sliders', t('nav.sysconf'), t('sc.desc')), tb, body);
+  // the time zone moved to the time console; old links keep working
+  if (ctx.params.tab === 'time') { location.replace('#/svc/time/clock'); return {}; }
+  let q = '';
+  const related = h('div.row', { style: { gap: '6px', flexWrap: 'wrap', marginBottom: '12px' } }, h('span.small.muted', t('sc.related')),
+    [['#/network?tab=routes', 'sc.r_routing'], ['#/network?tab=advanced', 'sc.r_tcp'], ['#/storage?tab=swap', 'sc.r_swap'], ['#/svc/time/clock', 'sc.r_time']]
+      .map(([href, key]) => h('a.btn.sm', { href }, t(key))));
+  root.append(pageHead('sliders', t('nav.sysconf'), t('sc.desc')), related, body);
 
   const setP = r => runAction({ action: 'sysctl.set', title: `sysctl: ${r.key}`, iconName: 'sliders', fixed: { key: r.key },
     values: { value: r.value ?? '', persist: r.boot.some(b => b.lac) }, fields: [{ name: 'value', label: 'VALUE', required: true }, { name: 'persist', label: t('sc.persist'), type: 'checkbox' }] }).then(load);
@@ -46,18 +48,7 @@ export async function render(root, ctx) {
       h('div.muted.small', t('sc.help')), sourceLine(d._source)));
   }
 
-  async function time() {
-    const d = await api.get('/api/sysconf/time');
-    const change = () => runAction({ action: 'timezone.set', title: t('sc.change_zone'), iconName: 'clock', values: { timezone: d.timezone },
-      fields: [{ name: 'timezone', label: t('sc.zone'), type: 'select', full: true, options: d.zones.map(z => ({ value: z, label: z })) }] }).then(load);
-    clear(body, h('div.stack', { style: { gap: '12px' } },
-      card(t('sc.time'), kv([[t('sc.zone'), h('b.mono', d.timezone || '—')], [t('sc.local'), h('span.mono', d.now)], [t('sc.utc'), h('span.mono', d.utc)],
-        [t('sc.rtc'), d.local_rtc], [t('sc.ntp'), `${d.ntp} (synchronized: ${d.synced})`]]),
-        { iconName: 'clock', actions: [h('button.btn.sm.primary', { onclick: change }, t('sc.change_zone'))] }),
-      h('div.muted.small', t('sc.tz_help')), sourceLine(d._source)));
-  }
-
-  async function load() { clear(body, loading()); tab === 'sysctl' ? await sysctl() : await time(); }
+  async function load() { clear(body, loading()); await sysctl(); }
   await load();
   return { refresh: load };
 }

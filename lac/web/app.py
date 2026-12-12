@@ -605,9 +605,21 @@ def create_app(s: Settings | None = None) -> FastAPI:
         return traced(aptsrc.sources, ex_for(request))
 
     @app.get("/api/sysconf/sysctl")
-    def sysconf_sysctl(request: Request, sess=Depends(require), q: str = ""):
-        """Live kernel parameters (/proc/sys) with every boot-time file that sets them (sysctl.d order); q searches sysctl -a -N."""
+    def sysconf_sysctl(request: Request, sess=Depends(require), q: str = "", keys: str = ""):
+        """Live kernel parameters (/proc/sys) with every boot-time file that sets them (sysctl.d order); q searches sysctl -a -N.
+        keys=a,b reads exactly those parameters (at most 20), for the screens that show a few of them."""
         from ..core.actions import sysconf as SC
+        if keys:
+            want = [SC.norm(k) for k in keys.split(",") if k.strip()]
+            if len(want) > 20 or not all(SC.KEY_RE.fullmatch(k) and ".." not in k for k in want):
+                raise HTTPException(400, "bad keys")
+            ex = ex_for(request)
+
+            def exact():
+                conf = SC.settings(ex)
+                return {"rows": [{"key": k, "value": SC.live(ex, k), "boot": [c for c in conf if c["key"] == k]} for k in want],
+                        "lac_file": SC.LAC_FILE}
+            return traced(exact)
         if q and not SC.KEY_RE.fullmatch(q.replace("/", ".")):
             raise HTTPException(400, "bad query")
         return traced(SC.state, ex_for(request), q.replace("/", "."))

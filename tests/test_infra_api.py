@@ -564,3 +564,13 @@ def test_time_failed_chronyc_is_unknown(client, monkeypatch):
                                "systemctl": (0, "active\n")}, which=("chronyc",))
     d = client.get("/api/infra/time").json()
     assert d["daemon"] == "chrony" and d["sources"] is None and d["tracking"] is None
+
+
+def test_sysctl_exact_keys(client, monkeypatch):
+    """Task D10: a related screen reads exactly the keys it shows, at most 20, never an arbitrary path."""
+    files = {"/proc/sys/net/ipv4/ip_forward": "1\n", "/proc/sys/net/ipv4/tcp_syncookies": "1\n"}
+    _server(monkeypatch, files=files)
+    d = client.get("/api/sysconf/sysctl", params={"keys": "net.ipv4.ip_forward,net.ipv4.tcp_syncookies,net.ipv4.nope"}).json()
+    assert [(r["key"], r["value"]) for r in d["rows"]] == [("net.ipv4.ip_forward", "1"), ("net.ipv4.tcp_syncookies", "1"), ("net.ipv4.nope", None)]
+    assert client.get("/api/sysconf/sysctl", params={"keys": "../../etc/shadow"}).status_code == 400
+    assert client.get("/api/sysconf/sysctl", params={"keys": ",".join(["vm.swappiness"] * 21)}).status_code == 400

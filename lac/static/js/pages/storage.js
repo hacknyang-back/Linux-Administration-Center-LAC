@@ -3,8 +3,10 @@ import { t, addStrings } from '../i18n.js';
 import { h, clear, icon, pageHead, card, loading, sourceLine, fmt, bar, tabs, dataTable } from '../ui.js';
 import { runAction } from '../actions.js';
 import { pickPath } from '../files.js';
+import { sysctlCard } from '../sysctl-card.js';
 
 addStrings({
+  'sto.vm_params': ['Memory parameters (sysctl)', '메모리 파라미터 (sysctl)'],
   'sto.swap': ['Swap', '스왑'], 'sto.swap_new': ['Create swap file', '스왑 파일 만들기'], 'sto.swap_persist': ['Also at boot (/etc/fstab)', '부팅 시에도 (/etc/fstab)'],
   'sto.swap_mem': ['Memory and swap (/proc/meminfo)', '메모리와 스왑 (/proc/meminfo)'], 'sto.swap_on': ['on', '사용 중'], 'sto.swap_off': ['off', '꺼짐'],
   'sto.swap_boot': ['at boot', '부팅 시 켜짐'], 'sto.swap_noboot': ['not in fstab', 'fstab 에 없음'], 'sto.swap_used': ['Used / size', '사용 / 크기'],
@@ -62,11 +64,12 @@ addStrings({
 
 export async function render(root, ctx) {
   const body = h('div');
-  let tab = 'tree', d = null, showSnap = false, quota = null;
+  let tab = ['tree', 'mounts', 'loops', 'vol', 'quota', 'swap'].includes(ctx.params.tab) ? ctx.params.tab : 'tree', d = null, showSnap = false, quota = null;
   const st = { virt: false };
   const isSnap = x => x.type === 'loop' && (x.fstype === 'squashfs' || /^\/snap\//.test(x.mountpoint || ''));
   const userMount = mp => /^\/(mnt|media|tmp|srv)\//.test(mp || '');
-  const tb = tabs([{ id: 'tree', label: t('sto.tree'), icon: 'disk' }, { id: 'mounts', label: t('sto.mounts'), icon: 'folder' }, { id: 'loops', label: t('sto.loops'), icon: 'layers' }, { id: 'vol', label: t('sto.vol'), icon: 'database' }, { id: 'quota', label: t('sto.quota'), icon: 'user' }, { id: 'swap', label: t('sto.swap'), icon: 'memory' }], id => { tab = id; draw(); });
+  const tb = tabs([{ id: 'tree', label: t('sto.tree'), icon: 'disk' }, { id: 'mounts', label: t('sto.mounts'), icon: 'folder' }, { id: 'loops', label: t('sto.loops'), icon: 'layers' }, { id: 'vol', label: t('sto.vol'), icon: 'database' }, { id: 'quota', label: t('sto.quota'), icon: 'user' }, { id: 'swap', label: t('sto.swap'), icon: 'memory' }], id => { tab = id; draw(); }, tab);
+  tb.classList.add('svc-tabs');   // six tabs wrap on a narrow screen instead of hiding off the edge
   root.append(pageHead('disk', t('nav.storage'), t('sto.desc'), [h('button.btn', { onclick: load }, icon('refresh', 'sm'), t('refresh')),
     h('button.btn.primary', { onclick: createImage }, icon('plus', 'sm'), t('sto.image'))]), tb, body);
 
@@ -190,6 +193,7 @@ export async function render(root, ctx) {
             r.on ? btn('swap.off', r.name, t('sto.swap_turn_off'), 'stop') : btn('swap.on', r.name, t('sto.swap_turn_on'), 'play'),
             !r.on && /\/lac-[^/]*$/.test(r.name) ? btn('swap.file_remove', r.name, t('delete'), 'trash', '.danger') : null) }],
         toolbar: [h('button.btn.sm.primary', { onclick: create }, icon('plus', 'sm'), t('sto.swap_new'))] }).el),
+      sysctlCard(['vm.swappiness', 'vm.dirty_ratio'], t('sto.vm_params')),
       h('div.muted.small', t('sto.swap_explain')));
   }
   // ------------------------------------------------------------ RAID & LVM (state from /proc/mdstat, pvs/vgs/lvs, lsblk)

@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import { t, addStrings } from '../i18n.js';
 import { h, clear, icon, card, pageHead, sourceLine, dataTable, tabs, loading, kv } from '../ui.js';
 import { runAction } from '../actions.js';
+import { sysctlCard } from '../sysctl-card.js';
 
 addStrings({
   'net.static_routes': ['Static routes (ipv4.routes)', '고정 경로 (ipv4.routes)'],
@@ -27,14 +28,18 @@ addStrings({
   'net.p_onlink': ['on-link (no gateway)', '직접 연결 (게이트웨이 없음)'],
   'net.p_none': ['No IPv4 default route: this server cannot reach other networks (ip route has no "default").', 'IPv4 기본 경로가 없습니다: 다른 네트워크로 나갈 수 없습니다 (ip route 에 "default" 없음).'],
   'net.p_note': ['From the kernel tables (ip -j addr / ip -j route) and resolver config (resolv.conf, resolvectl dns). This shows the configured path; whether the gateway and DNS servers answer is not tested here (ping / dig in the terminal).', '커널 표(ip -j addr / ip -j route)와 리졸버 설정(resolv.conf, resolvectl dns)에서 그린 구성 경로입니다. 게이트웨이와 DNS 서버가 실제로 응답하는지는 여기서 검사하지 않습니다 (터미널에서 ping / dig).'],
+  'net.advanced': ['Advanced', '고급'], 'net.forwarding': ['Packet forwarding (sysctl)', '패킷 전달 (sysctl)'], 'net.tcp': ['TCP and ICMP parameters (sysctl)', 'TCP·ICMP 파라미터 (sysctl)'],
   'net.ifname': ['Interface name', '인터페이스 이름'], 'net.conn_type': ['Connection type', '연결 유형'], 'net.profile_name': ['Profile name', '프로필 이름'],
 });
 
 export async function render(root, ctx) {
   const body = h('div');
-  let data = null, tab = 'interfaces';
+  const TABS = ['interfaces', 'profiles', 'routes', 'dns', 'hosts', 'advanced'];
+  let data = null, tab = TABS.includes(ctx.params.tab) ? ctx.params.tab : 'interfaces';
   const tb = tabs([{ id: 'interfaces', label: t('net.interfaces'), icon: 'cable' }, { id: 'profiles', label: t('net.profiles'), icon: 'layers' },
-    { id: 'routes', label: t('net.routes'), icon: 'arrowright' }, { id: 'dns', label: t('net.dns'), icon: 'globe' }, { id: 'hosts', label: t('net.hosts'), icon: 'server' }], id => { tab = id; draw(); });
+    { id: 'routes', label: t('net.routes'), icon: 'arrowright' }, { id: 'dns', label: t('net.dns'), icon: 'globe' }, { id: 'hosts', label: t('net.hosts'), icon: 'server' },
+    { id: 'advanced', label: t('net.advanced'), icon: 'sliders' }], id => { tab = id; draw(); }, tab);
+  tb.classList.add('svc-tabs');   // six tabs wrap on a narrow screen instead of hiding off the edge
   root.append(pageHead('network', t('nav.network'), t('net.desc'), [
     h('button.btn', { onclick: load }, icon('refresh', 'sm'), t('refresh')),
     h('button.btn.primary', { onclick: addDummy }, icon('plus', 'sm'), t('net.add_dummy'))]), tb, body);
@@ -95,7 +100,10 @@ export async function render(root, ctx) {
         { key: 'dst', label: t('net.routes'), sort: true, render: r => h('span.mono', r.dst === 'default' ? h('b', 'default') : r.dst) },
         { key: 'gateway', label: t('net.gateway'), render: r => h('span.mono', r.gateway || '—') }, { key: 'dev', label: t('device'), sort: true },
         { key: 'protocol', label: 'proto' }, { key: 'metric', label: 'metric', num: true, sort: true }, { key: 'prefsrc', label: 'src', render: r => h('span.mono.small', r.prefsrc || '') },
-        { key: 'fam', label: '', sort: true }] }).el), sourceLine(['ip -j route show', 'ip -j -6 route show']));
+        { key: 'fam', label: '', sort: true }] }).el), sourceLine(['ip -j route show', 'ip -j -6 route show']),
+        h('div', { style: { marginTop: '12px' } }, sysctlCard(['net.ipv4.ip_forward', 'net.ipv6.conf.all.forwarding'], t('net.forwarding'))));
+    } else if (tab === 'advanced') {
+      clear(body, sysctlCard(['net.ipv4.tcp_syncookies', 'net.core.somaxconn', 'net.ipv4.ip_local_port_range', 'net.ipv4.conf.all.rp_filter', 'net.ipv4.icmp_echo_ignore_all'], t('net.tcp')));
     } else if (tab === 'hosts') {
       const setName = () => runAction({ action: 'network.hostname', title: t('net.hostname_change'), iconName: 'server', values: { hostname: data.hostname },
         fields: [{ name: 'hostname', label: 'hostnamectl set-hostname', full: true }] }).then(load);

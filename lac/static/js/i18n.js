@@ -37,7 +37,7 @@ add({
   'nav.s.overview': ['Overview', '개요'], 'nav.s.identity': ['Identity & Access', '계정과 권한'], 'nav.s.network': ['Network', '네트워크'],
   'nav.s.system': ['System', '시스템'], 'nav.s.data': ['Storage & Data', '저장소와 데이터'], 'nav.s.learn': ['Learn & Audit', '학습과 감사'], 'nav.s.tools': ['Tools', '도구'],
   'nav.fleet': ['Fleet Overview', '통합 대시보드'], 'nav.dashboard': ['Server Dashboard', '서버 대시보드'], 'nav.servers': ['Servers', '서버'], 'nav.topology': ['Topology', '토폴로지'], 'nav.infra': ['Infrastructure', '인프라 서비스'], 'nav.users': ['Users', '사용자'], 'nav.groups': ['Groups', '그룹'], 'nav.permissions': ['Files & Permissions', '파일과 권한'],
-  'nav.network': ['Network', '네트워크'], 'nav.firewall': ['Firewall', '방화벽'], 'nav.processes': ['Processes & Ports', '프로세스와 포트'], 'nav.services': ['Services', '서비스'], 'nav.sysconf': ['Kernel & time', '커널과 시간'],
+  'nav.network': ['Network', '네트워크'], 'nav.firewall': ['Firewall', '방화벽'], 'nav.processes': ['Processes & Ports', '프로세스와 포트'], 'nav.services': ['Services', '서비스'], 'nav.sysconf': ['Kernel parameters (advanced)', '커널 파라미터 (고급)'],
   'nav.logs': ['Logs', '로그'], 'nav.packages': ['Packages', '패키지'], 'nav.scheduler': ['Scheduler', '작업 스케줄러'], 'nav.storage': ['Storage', '스토리지'],
   'nav.encryption': ['Encryption', '암호화'], 'nav.compression': ['Compression', '압축'], 'nav.backup': ['Backup', '백업'], 'nav.integrity': ['Integrity', '무결성'],
   'nav.guide': ['Command Guide', '명령어 가이드'], 'nav.audit': ['Audit & History', '감사 이력'], 'nav.security': ['Security & Trust', '보안·신뢰'], 'nav.terminal': ['Web Terminal', '웹 터미널'], 'nav.settings': ['Settings', '설정'],

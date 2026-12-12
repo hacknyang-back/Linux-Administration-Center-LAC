@@ -352,6 +352,30 @@ def access_checks(open_page, settle, check, out, text):
     pg.close()
 
 
+def sysctl():
+    rows = [{"key": "net.ipv4.tcp_syncookies", "value": "1", "boot": [{"file": "/etc/sysctl.d/10-network-security.conf", "key": "net.ipv4.tcp_syncookies", "value": "1", "lac": False}]},
+            {"key": "net.core.somaxconn", "value": None, "boot": []}]
+    return [(re.compile(r"/api/sysconf/sysctl\?keys="), {"rows": rows, "lac_file": "/etc/sysctl.d/99-zz-lac.conf", "_source": SRC})]
+
+
+def kernel_checks(open_page, settle, check, out, text):
+    pg = open_page("#/network?tab=advanced", sysctl())
+    check("kernel: TCP parameters sit on the network screen, unread ones are unknown", "net.ipv4.tcp_syncookies" in text(pg) and "알 수 없음" in text(pg), text(pg)[:400])
+    pg.screenshot(path=out / "fixture-network-advanced.png", full_page=True)
+    pg.close()
+    pg = open_page("#/network?tab=routes", sysctl())
+    check("kernel: forwarding sits under the routes", "패킷 전달" in text(pg), text(pg)[:400])
+    pg.close()
+    pg = open_page("#/storage?tab=swap", sysctl())
+    check("kernel: swappiness sits on the swap tab", "메모리 파라미터" in text(pg), text(pg)[:400])
+    pg.close()
+    pg = open_page("#/sysconf?tab=time", [])
+    pg.wait_for_url(re.compile(r"#/svc/time/clock"))
+    settle(pg)
+    check("kernel: the old time zone link leads to the time console", "#/svc/time/clock" in pg.url and "시간대" in text(pg), pg.url)
+    pg.close()
+
+
 # (label, path, routes) of every console page the layout sweep visits
 def extra_pages():
     return [("nfs-exports", "#/svc/nfs/exports", nfs()), ("nfs-conns", "#/svc/nfs/conns", nfs()),
@@ -359,7 +383,7 @@ def extra_pages():
             ("nginx-sites", "#/svc/nginx/sites", web("nginx")), ("apache-probe", "#/svc/apache/probe", web("apache")),
             ("tomcat-apps", "#/svc/tomcat/apps", tomcat()), ("mariadb-accounts", "#/svc/mariadb/accounts", mariadb()),
             ("mariadb-connections", "#/svc/mariadb/connections", mariadb()), ("ssh-settings", "#/svc/ssh/settings", ssh()),
-            ("ssh-logins", "#/svc/ssh/logins", ssh()), ("time-sources", "#/svc/time/sources", timesync()), ("time-clock", "#/svc/time/clock", timesync())]
+            ("ssh-logins", "#/svc/ssh/logins", ssh()), ("network-advanced", "#/network?tab=advanced", sysctl()), ("time-sources", "#/svc/time/sources", timesync()), ("time-clock", "#/svc/time/clock", timesync())]
 
 
 def nfs_checks(open_page, settle, check, out, text):
@@ -375,4 +399,4 @@ def nfs_checks(open_page, settle, check, out, text):
     pg.close()
 
 
-CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks]
+CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks]
