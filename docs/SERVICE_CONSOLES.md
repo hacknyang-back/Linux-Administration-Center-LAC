@@ -124,3 +124,4 @@ root 작업이 `permission_required` 로 거부된다. 콘솔 D3 이후 작업�
   (Nginx 사이트 이름, MariaDB 데이터베이스 목록 — 직접 명령에 root 필요).
 * `scripts/verify_dns.py`·`verify_dhcp.py`·`verify_nfs.py` 끝에 콘솔 확인 단계를 추가했으나 **테스트 노드가 없어 실행하지 않았다**.
 * `scripts/verify_privileged.py --only infra` 는 관리 서버의 서비스를 바꾸므로 실행하지 않았다.
+* 최종 결과(2026-12-12, `b480eda`): `pytest` 357 passed, `e2e_consoles.py` 407/407, `e2e_fleet.py` 34/34, `ui_audit.py` 322개 화면 문제 0.
