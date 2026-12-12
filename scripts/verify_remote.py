@@ -20,6 +20,32 @@ from remote_harness import (AUDITED, FX, NAME, REAL, RESULTS, S, add_server, c, 
                             tmp)
 
 
+def management_cut(t) -> bool:
+    """Enable UFW without an SSH rule and let the node's own timer restore it. False = rollback not armed."""
+    print("\n== management cut + self-recovery: enable UFW (default deny incoming, no SSH rule), do NOT confirm")
+    fresh = lambda: FX.local.run(FX.ssh_argv()[:1] + ["-o", "ControlPath=none", "-o", "ConnectTimeout=5"] + FX.ssh_argv()[1:]  # noqa: E731
+                                 + ["true"], timeout=20).returncode
+    # the verification itself may not get through any more (that is the point): success or failed, but armed either way
+    r = do(t, "firewall.enable", {}, ("success", "failed"), confirm=True, label="(cuts new SSH)")
+    armed = bool(r.get("data", {}).get("rollback"))
+    print(f"   rollback armed on the node although the manager lost it: {armed}")
+    RESULTS.append(armed)
+    if not armed:
+        return False
+    ck = (r.get("checks") or [{}])[0]
+    print(f"   verification over SSH right after the change: rc={ck.get('returncode')} {ck.get('output', '').strip()[-160:]!r}")
+    left = r["data"]["rollback"]["deadline"] - time.time()
+    during = fresh() if left > 8 else None
+    print(f"   new SSH connection during the window ({left:.0f}s before the node's deadline): rc={during} "
+          f"({'not measured: window already over' if during is None else 'blocked' if during else 'still open'})")
+    time.sleep(r["data"]["rollback"]["seconds"] + 8)
+    after = fresh()
+    status = FX.run(["sudo", "-n", "--", "ufw", "status"]).stdout.strip()
+    print(f"   after the deadline: new SSH rc={after}, {status} (restored by the node's own timer)")
+    RESULTS.extend([during is None or during != 0, after == 0, "inactive" in status])
+    return True
+
+
 def main():
     t = add_server(NAME, srv["user"])
     r = c.post(f"/api/servers/{t}/test").json()
@@ -49,7 +75,8 @@ def main():
     do(t, "file.chmod", {"path": D, "mode": "0750"}, "no_change", label="(again → Ansible changed=false)")
     do(t, "file.chgrp", {"path": D, "group": "lac-test-g3"}, "success", label="(not a member → --become)")
     do(t, "file.chown", {"path": D, "owner": "lac-test-u1"}, "success")
-    do(t, "file.chown", {"path": D, "owner": "lac-test-u1", "recursive": True}, "invalid", confirm=True, label="(recursive → refused)")
+    do(t, "file.chown", {"path": D, "owner": "lac-test-u1", "recursive": True}, ("success", "no_change"), confirm=True,
+       label="(recursive, guarded)")
 
     print("\n== services (harmless unit lac-test-sleep.service)")
     fixture(["sh", "-c", "printf '[Unit]\\nDescription=LAC test service (harmless: sleeps as nobody)\\n[Service]\\nUser=nobody\\n"
@@ -144,27 +171,11 @@ def main():
     RESULTS.append(c.post(f"/api/rollbacks/{r['data']['rollback']['id']}/confirm").json()["ok"])
     do(t, "firewall.nft_table_delete", {}, "success")
 
-    print("\n== management cut + self-recovery: enable UFW (default deny incoming, no SSH rule), do NOT confirm")
-    fresh = lambda: FX.local.run(FX.ssh_argv()[:1] + ["-o", "ControlPath=none", "-o", "ConnectTimeout=5"] + FX.ssh_argv()[1:]  # noqa: E731
-                                 + ["true"], timeout=20).returncode
-    # the verification itself may not get through any more (that is the point): success or failed, but armed either way
-    r = do(t, "firewall.enable", {}, ("success", "failed"), confirm=True, label="(cuts new SSH)")
-    armed = bool(r.get("data", {}).get("rollback"))
-    print(f"   rollback armed on the node although the manager lost it: {armed}")
-    RESULTS.append(armed)
-    if not armed:
+    # This step really cuts new SSH sessions and relies on the node's rollback timer: only on an isolated node with console access.
+    if os.environ.get("LAC_VERIFY_CUT_SSH") != "1":
+        print("\n== SKIP management cut + self-recovery (set LAC_VERIFY_CUT_SSH=1 on an isolated node) — not verified")
+    elif not management_cut(t):
         return
-    ck = (r.get("checks") or [{}])[0]
-    print(f"   verification over SSH right after the change: rc={ck.get('returncode')} {ck.get('output', '').strip()[-160:]!r}")
-    left = r["data"]["rollback"]["deadline"] - time.time()
-    during = fresh() if left > 8 else None
-    print(f"   new SSH connection during the window ({left:.0f}s before the node's deadline): rc={during} "
-          f"({'not measured: window already over' if during is None else 'blocked' if during else 'still open'})")
-    time.sleep(r["data"]["rollback"]["seconds"] + 8)
-    after = fresh()
-    status = FX.run(["sudo", "-n", "--", "ufw", "status"]).stdout.strip()
-    print(f"   after the deadline: new SSH rc={after}, {status} (restored by the node's own timer)")
-    RESULTS.extend([during is None or during != 0, after == 0, "inactive" in status])
 
     print("\n== network with ON-TARGET auto-rollback (dummy profile lac-test-dummy0 only; ens32/default route untouched)")
     addr = lambda: FX.run(["ip", "-4", "-o", "addr", "show", "dev", "lac-test-d0"]).stdout  # noqa: E731

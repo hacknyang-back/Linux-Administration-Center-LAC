@@ -28,3 +28,12 @@ def test_console_site_names_use_the_keys_of_each_server():
     nginx = [{"server_name": ["a.lab", "_"], "file": "/x"}, {"server_name": [], "file": "/y"}]
     apache = [{"name": "127.0.1.1", "aliases": [], "addr": "*:80"}]
     assert C.console_names(nginx) == {"a.lab"} and C.console_names(apache) == {"127.0.1.1"}
+
+
+def test_listening_ports_from_ss_and_names_from_the_config_tools():
+    ss = "LISTEN 0 4096 127.0.0.53%lo:53 0.0.0.0:*\nLISTEN 0 511 *:80 *:*\nLISTEN 0 128 [::]:22 [::]:*\n"
+    assert C.listening_ports(ss) == {"53", "80", "22"}
+    assert C.smb_shares("[global]\n\tworkgroup = X\n[lac-lab]\n\tpath = /srv/x\n[printers]\n") == {"lac-lab", "printers"}
+    assert C.export_paths("/srv/nfs/a  192.168.0.0/24(sync,rw)\n/srv/nfs/b  *(ro)\n") == {"/srv/nfs/a", "/srv/nfs/b"}
+    assert C.zone_names("lab.test IN master\n127.in-addr.arpa IN master\n. IN hint\n") == {"lab.test", "127.in-addr.arpa", "."}
+    assert C.dhcp_subnets("# subnet 1.1.1.0 netmask 255.0.0.0 {\nsubnet 10.199.0.0 netmask 255.255.255.0 {\n}\n") == {"10.199.0.0/24"}

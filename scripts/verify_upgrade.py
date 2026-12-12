@@ -48,15 +48,20 @@ def main():
     r = do(T, "package.upgrade", {"packages": ["nano"]}, "failed", label="(held, by name)")
     check("warned before, apt refused, version unchanged", any("Held" in (g.get("message") or "") or "고정" in (g.get("message") or "") for g in r.get("guards", []))
           and ver() == OLD, (r.get("message") or "")[:120])
-    do(T, "package.upgrade", {}, "no_change", confirm=True, label="(all, only nano upgradable and held)")
-    check("upgrade all kept nano back", ver() == OLD, ver())
+    others = upgradable() - {"nano"}      # "upgrade all" would really upgrade these too: never do that to a node with pending updates
+    if others:
+        print(f"SKIP upgrade all (held and not held): {len(others)} other packages are upgradable on this node — not verified")
+    else:
+        do(T, "package.upgrade", {}, "no_change", confirm=True, label="(all, only nano upgradable and held)")
+        check("upgrade all kept nano back", ver() == OLD, ver())
     do(T, "package.unhold", {"package": "nano"}, "success")
     do(T, "package.upgrade", {"packages": ["nano"]}, "success")
     check("candidate installed, not upgradable", ver() == cand and "nano" not in upgradable(), ver())
     do(T, "package.upgrade", {"packages": ["nano"]}, "no_change", label="(again)")
-    downgrade()
-    do(T, "package.upgrade", {}, "success", confirm=True, label="(all)")
-    check("upgrade all installed the candidate", ver() == cand, ver())
+    if not others:
+        downgrade()
+        do(T, "package.upgrade", {}, "success", confirm=True, label="(all)")
+        check("upgrade all installed the candidate", ver() == cand, ver())
 
 
 def cleanup():

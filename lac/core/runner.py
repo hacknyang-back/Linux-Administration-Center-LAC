@@ -6,6 +6,7 @@ so what the GUI previews is exactly what runs.
 from __future__ import annotations
 
 import hashlib
+import re
 import dataclasses
 import time
 from pathlib import Path
@@ -50,6 +51,15 @@ def assert_no_secret_in_argv(steps, secrets):
             for s in secrets:
                 if s and s in a:
                     raise SecretLeak("a secret value would appear on a command line; refusing")
+
+
+# sudo's refusals (the SSH command runs with LC_ALL=C.UTF-8). "sudo: X: command not found" or "unable to resolve host"
+# also start with "sudo:" but mean something else: they must not read as missing permission.
+SUDO_REFUSAL = re.compile(r"^sudo: a (password|terminal) is required|is not in the sudoers file|is not allowed to (execute|run sudo)", re.M)
+
+
+def sudo_refused(stderr: str) -> bool:
+    return bool(SUDO_REFUSAL.search(stderr or ""))
 
 
 def execute_steps(steps, executor, privileged: bool = False) -> tuple[list[ExecResult], bool]:
@@ -274,10 +284,10 @@ class Runner:
                 # `sudo -n` refused on the target exits 1 — for nginx -T / apache2ctl -S an accepted "configuration error" code.
                 # sudo's own refusal is the only stderr that starts with "sudo:": nothing ran, so nothing is known.
                 refused = [r for st, r in zip(steps, results) if (st.argv or [])[:2] == ["sudo", "-n"] and r.returncode == 1
-                           and r.stderr.lstrip().startswith("sudo:")]
+                           and sudo_refused(r.stderr)]
                 for r in refused:
                     r.stderr = r.stderr.replace("\n(exit code 1 accepted)", "").strip()
-                if refused or (not ok and "sudo" in results[-1].stderr and "password" in results[-1].stderr):
+                if refused or (not ok and sudo_refused(results[-1].stderr)):
                     ok = False
                     res.status = "permission_required"
                     res.message = tr(R.T(f"{self.executor.target}: the account '{self.executor.user}' has no passwordless sudo, "

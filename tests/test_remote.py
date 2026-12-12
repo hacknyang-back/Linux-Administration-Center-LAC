@@ -428,3 +428,17 @@ def test_a_refused_remote_sudo_is_never_read_as_a_result(client, sshd, tmp_path)
     if shutil.which("mariadb"):
         m = c.get("/api/infra/mariadb", headers=h).json()
         assert m["error"]["status"] == "permission_required" and m["databases"] is None
+
+
+@pytest.mark.parametrize("stderr,refused", [
+    ("sudo: a password is required", True),
+    ("sudo: a terminal is required to read the password; either use the -S option to read from standard input", True),
+    ("Sorry, user guru is not allowed to execute '/usr/sbin/nginx -T' as root on fac.", True),
+    ("guru is not in the sudoers file.  This incident will be reported.", True),
+    ("sudo: mariadb-admin: command not found", False),                     # seen on the real node: sudo ran, the tool is missing
+    ("nginx: [emerg] unknown directive \"x\" in /etc/nginx/nginx.conf:1", False),
+    ("sudo: unable to resolve host web-01: Name or service not known\nnginx: [emerg] bad", False),
+])
+def test_only_sudos_own_refusal_counts_as_missing_permission(stderr, refused):
+    from lac.core.runner import sudo_refused
+    assert sudo_refused(stderr) is refused
