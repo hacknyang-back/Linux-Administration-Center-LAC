@@ -97,6 +97,22 @@ def classify(svc: dict, dpkg: dict, have: set[str], owners_known: bool) -> dict:
             "conflicts": [{"port": p["port"], "held_by": p["others"]} for p in held]}
 
 
+def local_links(ss_text: str, serving: dict[str, str]) -> list[dict]:
+    """Established TCP connections with BOTH ends on this server, grouped by the catalog service that listens on the server
+    end. `ss -tnH state established` lists such a connection twice (once from each end), so a line whose mirror is also
+    there is local; one from another machine has no mirror. Columns: Recv-Q Send-Q Local:Port Peer:Port."""
+    pairs = [(p[2], p[3]) for p in (ln.split() for ln in ss_text.splitlines()) if len(p) >= 4]
+    seen, out = set(pairs), {}
+    for loc, peer in pairs:
+        port = loc.rsplit(":", 1)[-1]
+        if (peer, loc) not in seen or port not in serving:
+            continue
+        g = out.setdefault(port, {"to": serving[port], "port": f"{port}/tcp", "count": 0, "clients": set()})
+        g["count"] += 1
+        g["clients"].add(peer.rsplit(":", 1)[0].strip("[]"))
+    return [{**g, "clients": sorted(g["clients"])} for _, g in sorted(out.items(), key=lambda kv: int(kv[0]))]
+
+
 def discover(ex, ss_root: str | None, *, manager: dict | None = None, remote: bool = False) -> dict:
     """ss_root: `ss -ltnupH` run as root on the target (socket owners), or None when that was refused."""
     t0 = time.time()
@@ -147,7 +163,12 @@ def discover(ex, ss_root: str | None, *, manager: dict | None = None, remote: bo
         m["addrs"].append(o["addr"])
         m["procs"] = sorted(set(m["procs"]) | set(o["procs"]))
         m["loopback"] = m["loopback"] and o["loopback"]
-    return {"services": services, "other_listeners": sorted(merged.values(), key=lambda o: (int(o["port"].split("/")[0]), o["port"])),
+    # observed connections between services inside this server (no root: addresses only, the client process stays unknown)
+    serving = {p["port"].split("/")[0]: s["id"] for s in services if s["state"] in ("running", "owner_unknown", "port_conflict")
+               for p in s["ports"] if p["port"].endswith("/tcp") and p["state"] in ("listening", "unknown")}
+    re_ = ex.run(["ss", "-tnH", "state", "established"])
+    links = None if re_.returncode else local_links(re_.stdout, serving)
+    return {"services": services, "local_links": links, "other_listeners": sorted(merged.values(), key=lambda o: (int(o["port"].split("/")[0]), o["port"])),
             "owners_known": owners_known, "manager": manager, "remote": remote, "unread": st.get("unread", []),
             "sockets_unread": bool(st.get("sockets_unread")), "checked_at": time.time(), "ms": int((time.time() - t0) * 1000),
             "_source": st.get("_source", [])}

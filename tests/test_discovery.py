@@ -9,7 +9,8 @@ from lac.core.queries import discovery as QD
 class FakeEx:
     """Answers the exact read-only commands discovery runs, from a scenario."""
 
-    def __init__(self, pkgs=None, units=None, socks=None, files=(), cgroups=None, fail=()):
+    def __init__(self, pkgs=None, units=None, socks=None, files=(), cgroups=None, fail=(), est=""):
+        self.est = est                    # `ss -tnH state established` text; None = that read fails
         self.fail = set(fail)             # commands that fail as a whole (no systemd, dpkg lock, ss missing)
         self.pkgs = pkgs or {}            # name -> (abbrev, version)
         self.units = units or {}          # unit -> (ActiveState, SubState, MainPID)
@@ -45,6 +46,8 @@ class FakeEx:
                     else:
                         blocks.append(f"Id={a}\nLoadState=not-found\nActiveState=inactive\nSubState=dead\nMainPID=0\nControlGroup=")
             return self._r(argv, "\n\n".join(blocks) + "\n")
+        if argv[0] == "ss" and "established" in argv:
+            return self._r(argv, "", 1) if self.est is None else self._r(argv, self.est)
         if argv[0] == "ss":
             with_p = "p" in argv[1]
             return self._r(argv, self.ss_text(with_p))
@@ -263,3 +266,24 @@ def test_dpkg_query_exit_1_for_absent_packages_is_a_normal_answer():
             return r
     d = QD.discover(Partial(**APACHE_RUNNING), None)
     assert by_id(d)["nginx"]["state"] == "not_installed" and by_id(d)["apache"]["state"] != "not_checked"
+
+
+EST = ("0 0 127.0.0.1:51000 127.0.0.1:3306\n0 0 127.0.0.1:3306 127.0.0.1:51000\n"
+       "0 0 [::1]:8080 [::1]:40000\n0 0 [::1]:40000 [::1]:8080\n"
+       "0 0 192.0.2.5:22 203.0.113.9:50000\n"                                   # from another machine: not inside this server
+       "0 0 127.0.0.1:44000 127.0.0.1:9999\n0 0 127.0.0.1:9999 127.0.0.1:44000\n")   # no catalog service listens on 9999
+
+
+def test_local_links_pair_both_ends_and_name_the_service_that_listens():
+    links = QD.local_links(EST, {"3306": "mariadb", "8080": "tomcat"})
+    assert links == [{"to": "mariadb", "port": "3306/tcp", "count": 1, "clients": ["127.0.0.1"]},
+                     {"to": "tomcat", "port": "8080/tcp", "count": 1, "clients": ["::1"]}]
+
+
+def test_discover_reports_local_links_and_unknown_when_ss_fails():
+    sc = dict(pkgs={"mariadb-server": ("ii", "10.6")}, units={"mariadb": ("active", "running", 300)}, cgroups={"mariadb": [300]},
+              socks=[("tcp", "127.0.0.1", 3306, [("mariadbd", 300)])])
+    ex = FakeEx(**sc, est=EST)
+    assert QD.discover(ex, ex.ss_text())["local_links"] == [{"to": "mariadb", "port": "3306/tcp", "count": 1, "clients": ["127.0.0.1"]}]
+    ex = FakeEx(**sc, est=None)
+    assert QD.discover(ex, ex.ss_text())["local_links"] is None          # not read: unknown, never "no connections"

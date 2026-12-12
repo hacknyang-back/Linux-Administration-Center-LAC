@@ -10,6 +10,7 @@ import { h, clear, icon, pageHead, card, fmt, loading, cmdLine, tabs, sourceLine
 import { openEditorModal } from '../editor.js';
 import { CONSOLES } from '../svc/catalog.js';
 import { STATE_TONE } from '../svc/summary.js';
+import { prov } from '../svc/prov.js';
 
 addStrings({
   'topo.desc': ['Live: every service discovered on the selected server, from its own package, systemd, process and socket tables. Roles: the WEB → WAS → DB chain of the registered servers, with real connection tests.',
@@ -51,6 +52,14 @@ addStrings({
   'lv.legend': ['LISTEN means a program waits on that port ON this server. It does not prove that another machine can reach it (firewall, bind address, routing): test that in the Roles tab or with Processes & ports. Green appears only for a socket owned by the service\'s own process.',
     'LISTEN 은 이 서버에서 프로그램이 그 포트를 기다린다는 뜻입니다. 다른 컴퓨터에서 접속할 수 있다는 증거는 아닙니다(방화벽, 바인드 주소, 라우팅): 역할 기반 탭이나 프로세스와 포트 화면에서 시험하세요. 초록은 서비스 자신의 프로세스가 가진 소켓에만 표시합니다.'],
   'lv.none': ['none', '없음'],
+  'lv.empty_p': ['No catalog service runs on this server yet. Try it: sudo apt install apache2 → sudo systemctl start apache2 → ss -lntp shows 80 LISTEN → Refresh here: the service appears with its unit, process and port.',
+    '이 서버에서 실행 중인 카탈로그 서비스가 아직 없습니다. 실습: sudo apt install apache2 → sudo systemctl start apache2 → ss -lntp 에 80 LISTEN 확인 → 여기서 새로고침하면 유닛·프로세스·포트와 함께 서비스가 나타납니다.'],
+  'lv.links': ['Connections between services inside this server', '이 서버 안의 서비스 간 연결'],
+  'lv.links_p': ['Observed just now with ss -tn state established: TCP connections whose both ends are on this server, grouped by the service that listens. Without root the connecting program is not named, only its address. A connection is visible only while it is open (a connection pool keeps it open; a single request may be gone already).',
+    'ss -tn state established 로 방금 관찰한 연결: 양 끝이 모두 이 서버인 TCP 연결을, 받는 쪽 서비스별로 묶었습니다. root 없이 읽어 접속한 프로그램 이름은 모르고 주소만 압니다. 연결은 열려 있는 동안만 보입니다(연결 풀은 계속 열려 있고, 한 번의 요청은 이미 끝났을 수 있음).'],
+  'lv.links_none': ['No open connection between services right now.', '지금 서비스 사이에 열린 연결이 없습니다.'],
+  'lv.links_unknown': ['unknown: the connection table could not be read', '알 수 없음: 연결 표를 읽지 못했습니다'],
+  'lv.link_row': ['{n} connection(s) from {c}', '{c} 에서 연결 {n}개'], 'lv.local_proc': ['a local program', '이 서버의 프로그램'],
 });
 
 const ST = { configured: ['info', 'info'], ok: ['ok', 'check'], fail: ['err', 'x'], untested: ['warn', 'alert'], appfail: ['warn', 'alert'], appskip: ['info', 'info'] };
@@ -108,12 +117,25 @@ export async function render(root, ctx) {
             n.role ? h('span.badge.outline', n.role) : null),
           mgr,
           h('div.lv-sec', h('span', t('lv.active')), h('span.badge', String(act.length))),
-          h('div.lv-grid', act.length ? act.map(svc) : h('div.small.muted', t('lv.none'))),
+          h('div.lv-grid', act.length ? act.map(svc) : h('div.lv-empty.small', icon('info', 'sm'), h('span', t('lv.empty_p')))),
+          act.length ? links(d) : null,
           d.other_listeners.length ? [h('div.lv-sec', h('span', t('lv.others')), h('span.badge', String(d.other_listeners.length))), h('p.tiny.muted', t('lv.others_p')),
             h('div.lv-others', d.other_listeners.map(other))] : null,
           h('details.lv-rest', h('summary.lv-sec', h('span', t('lv.inactive')), h('span.badge', String(rest.length))), h('div.lv-grid.compact', rest.map(svc))))),
       h('p.small.muted', icon('info', 'sm'), ' ', t('lv.legend')),
       sourceLine(d._source));
+  }
+
+  // what connects to what inside this server, as observed (solid: runtime), never inferred from a configuration
+  function links(d) {
+    const title = id => d.services.find(s => s.id === id)?.title || id;
+    const body = d.local_links === null || d.local_links === undefined ? h('div.small.muted', t('lv.links_unknown'))
+      : d.local_links.length ? h('div.stack', { style: { gap: '6px' } }, d.local_links.map(l => h('div.lv-link',
+          h('span.small', t('lv.local_proc')), h('span.lv-link-line', { 'aria-hidden': 'true' }),
+          h('b', title(l.to)), h('span.lv-port.listening', h('b.mono', l.port)),
+          h('span.small.muted', t('lv.link_row', { n: l.count, c: l.clients.join(', ') })))))
+        : h('div.small.muted', t('lv.links_none'));
+    return h('div.lv-links', h('div.lv-sec', h('span', t('lv.links')), prov('runtime')), body, h('p.tiny.muted', t('lv.links_p')));
   }
 
   function svc(s) {

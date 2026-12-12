@@ -919,4 +919,36 @@ def state_word_checks(open_page, settle, check, out, text):
     pg.close()
 
 
-CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks, editor_apply_checks, entry_checks, dns_flag_checks, time_sync_checks, mariadb_rights_checks, tomcat_ops_checks, dhcp_overview_checks, samba_access_checks, flow_checks, state_word_checks]
+def topology_inside_checks(open_page, settle, check, out, text):
+    """v1.1 PART 4: one server with several services is drawn as a topology of its own — the connections observed
+    between them (ss, both ends local) — and an empty server explains how to make a service appear (B16)."""
+    node = {"name": "dev-linux-01", "address": "127.0.0.1", "remote": False, "role": None, "status": "ok", "port": None, "last_ok_at": None}
+    base = {"node": node, "services": [], "other_listeners": [], "owners_known": True, "manager": None, "remote": False,
+            "checked_at": 1797000000, "ms": 40, "cached": False, "age": 0, "_source": [], "local_links": []}
+    pg = open_page("#/topology?view=live", [("**/api/discovery*", base)])
+    pg.wait_for_selector(".lv-node")
+    tx = text(pg)
+    check("topology live: an empty server explains how a service appears", "apt install" in tx and "ss -lntp" in tx, tx[:700])
+    pg.close()
+    def svc(sid, title, port):
+        return {"id": sid, "title": title, "state": "running", "packages": {sid: "1.0"}, "removed_packages": [], "aliases": [sid],
+                "units": [{"unit": sid, "LoadState": "loaded", "ActiveState": "active", "SubState": "running", "UnitFileState": "enabled", "MainPID": "9"}],
+                "pids": [9], "ports": [{"port": f"{port}/tcp", "state": "listening", "addrs": ["127.0.0.1"], "others": []}],
+                "configs_present": [], "conflicts": [], "shares_port_with": {}}
+    two = {**base, "services": [svc("tomcat", "Tomcat", 8080), svc("mariadb", "MariaDB", 3306)],
+           "local_links": [{"to": "mariadb", "port": "3306/tcp", "count": 3, "clients": ["127.0.0.1"]}]}
+    pg = open_page("#/topology?view=live", [("**/api/discovery*", two)])
+    pg.wait_for_selector(".lv-node")
+    box = pg.locator(".lv-links")
+    tx = box.inner_text() if box.count() else ""
+    check("topology live: connections between services inside the server are drawn (observed)", "MariaDB" in tx and "3306/tcp" in tx and "3" in tx, tx)
+    pg.screenshot(path=out / "fixture-topology-inside.png", full_page=True)
+    pg.close()
+    pg = open_page("#/topology?view=live", [("**/api/discovery*", {**two, "local_links": None})])
+    pg.wait_for_selector(".lv-node")
+    tx = pg.locator(".lv-links").inner_text() if pg.locator(".lv-links").count() else ""
+    check("topology live: unread connections are unknown, not 'none'", "알 수 없음" in tx, tx)
+    pg.close()
+
+
+CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks, editor_apply_checks, entry_checks, dns_flag_checks, time_sync_checks, mariadb_rights_checks, tomcat_ops_checks, dhcp_overview_checks, samba_access_checks, flow_checks, state_word_checks, topology_inside_checks]
