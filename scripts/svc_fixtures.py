@@ -30,12 +30,12 @@ def _rr(name, type_, value, ttl=3600):
 
 def _zone(name, **kw):
     z = {"zone": name, "type": "primary", "file": f"/etc/bind/db.lac.{name}", "view": None, "kind": "forward", "builtin": False,
-         "lac": False, "lac_records": [], "soa": None, "records": [], "check": {"ok": True, "output": ""}}
+         "lac": False, "lac_records": [], "soa": None, "dynamic": False, "signed": False, "records": [], "check": {"ok": True, "output": ""}}
     z.update(kw)
     return z
 
 
-def dns(state="running"):
+def dns(state="running", views=True):
     soa = {"mname": "ns.lab.test.", "rname": "admin.lab.test.", "serial": 2026121201, "refresh": 3600, "retry": 900,
            "expire": 604800, "minimum": 300}
     zones = [
@@ -49,10 +49,13 @@ def dns(state="running"):
         _zone("split.test", view="external", file="/etc/bind/db.split-out", records=[_rr("split.test.", "A", "198.51.100.20")]),
         _zone(".", type="hint", file="/usr/share/dns/root.hints", builtin=True),
     ]
+    if not views:          # a server without views, with a dynamic zone
+        zones = [z for z in zones if not z["view"]] + [_zone("dyn.test", file="/var/lib/bind/db.dyn", dynamic=True,
+                                                             lac_records=["a A 192.0.2.30"], records=[_rr("a.dyn.test.", "A", "192.0.2.30")])]
     stopped = state != "running"
     return [
         _summary("dns", "DNS server (BIND9)", "bind9", "named", "53/udp", "/etc/bind/named.conf", "named-checkconf -z", state),
-        (re.compile(r"/api/infra/dns$"), {"installed": True, "zones": zones, "views": ["internal", "external"], "error": None,
+        (re.compile(r"/api/infra/dns$"), {"installed": True, "zones": zones, "views": ["internal", "external"] if views else [], "error": None,
                                           "active": "inactive" if stopped else "active", "_source": SRC}),
         (re.compile(r"/api/infra/dns/compare"), {"zone": "lab.test", "name": "www.lab.test.", "type": "A", "file": ["192.0.2.10"],
                                                  "answer": {"status": "NOERROR", "values": ["192.0.2.10"], "server": "127.0.0.1"},
@@ -71,6 +74,7 @@ def leases(n):
 
 
 def dhcp(state="running", events="ok", many=0):
+    """events: ok | permission | cut (only the newest lines of the period were read)."""
     subnets = [
         {"subnet": "192.0.2.0/24", "range": ["192.0.2.100", "192.0.2.200"], "ranges": [["192.0.2.100", "192.0.2.200"]], "pools": [],
          "routers": "192.0.2.1", "dns": "192.0.2.1", "lease_time": "600", "max_lease_time": "7200", "shared_network": None,
@@ -93,6 +97,8 @@ def dhcp(state="running", events="ok", many=0):
             "default_ifaces": ["ens32"], "check": {"ok": True, "output": ""}, "time_basis": "UTC", "now": NOW, "others": [], "_source": SRC}
     ev = {"items": [{"ts": NOW - 60, "type": "DHCPACK", "ip": "192.0.2.101", "mac": "02:aa:00:00:00:01",
                      "message": "DHCPACK on 192.0.2.101 to 02:aa:00:00:00:01 (lab-pc) via lac-test-veth0"}], "_source": SRC}
+    if events == "cut":
+        ev.update(truncated=True, lines=1000, oldest_ts=NOW - 300)
     if events == "permission":
         ev = {"items": [], "error": {"status": "permission_required", "message": "journal of isc-dhcp-server is not readable"}, "_source": SRC}
     return [
@@ -122,6 +128,24 @@ def console_checks(open_page, settle, check, out):
     pg = open_page("#/svc/dns/records?zone=split.test&view=external", dns())
     check("fixture dns: a view zone shows its own records", "198.51.100.20" in text(pg) and "192.0.2.20" not in text(pg), text(pg)[:400])
     check("fixture dns: no record editing inside a view", pg.locator(".main button", has_text="레코드 추가").count() == 0)
+    pg.close()
+    add = lambda pg: pg.locator(".main button", has_text="영역 추가").count()
+    for tab in ("", "/zones"):
+        pg = open_page("#/svc/dns" + tab, dns())
+        check(f"fixture dns: no add-zone button with views {tab or '/overview'}", add(pg) == 0)
+        pg.close()
+        pg = open_page("#/svc/dns" + tab, dns(views=False))
+        check(f"fixture dns: add-zone button without views {tab or '/overview'}", add(pg) == 1)
+        pg.close()
+    pg = open_page("#/svc/dns/records?zone=dyn.test", dns(views=False))
+    check("fixture dns: dynamic zone is marked as a file view", "동적" in text(pg) and "저널" in text(pg), text(pg)[:400])
+    check("fixture dns: no record editing in a dynamic zone", pg.locator(".main button", has_text="레코드 추가").count() == 0
+          and pg.locator(".main tr button", has_text="삭제").count() == 0)
+    pg.screenshot(path=out / "fixture-dns-dynamic.png", full_page=True)
+    pg.close()
+    pg = open_page("#/svc/dhcp/logs", dhcp(events="cut"))
+    settle(pg)
+    check("fixture dhcp: a cut period is announced", "최신 1000줄" in text(pg), text(pg)[:400])
     pg.close()
     # ------------------------------------------------------------- DHCP
     pg = open_page("#/svc/dhcp/pools", dhcp())

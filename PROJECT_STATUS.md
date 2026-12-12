@@ -83,6 +83,8 @@ auto-rollback) + 9/9 (storage, LUKS).
 | C1~C3 `infra_api.py` 분리 · `#/svc` 경로 · 공통 작업 공간·출처 칩 | ✅ | ✅ pytest + 브라우저 |
 | D0 파서·root 조회 확장 | ✅ | 🟡 손으로 작성한 fixture. 갱신한 헬퍼에서는 미실행 |
 | D1 DNS 콘솔 · D2 DHCP 콘솔 | ✅ | 🟡 API·화면은 fixture. 실제 BIND/dhcpd 없음 |
+| 브랜치 전체 리뷰 (새 컨텍스트) | 5건 수정 (임대 파일 잘림, view 영역 추가, 동적·서명 영역, 로그 잘림, `;` 누락) | ✅ pytest 321 passed · `e2e_consoles.py` 62/0 (전체 화면 감사 227개·0건은 수정 전 실행) |
+| 남은 경미한 사항 | 따옴표 속 `}` 가 있는 임대의 호스트명 누락 · abandoned 임대가 "만료 전" 수에 포함 · smbstatus byte-range lock 이 열린 파일로 계산(화면 없음) · 권한 때문에 못 읽은 영역 파일이 "검사 실패" · `file` 없는 primary 의 라벨 · 임대 끝 시각 정렬에서 "만료 없음" 이 앞 · `infra.js` 빈 줄 | ⬜ |
 | D3~D10 (NFS, Samba, 웹·WAS·DB, 시간, SSH, sysctl 배치), E1, F, G1 | ⬜ | — |
 
 다음 단계: 헬퍼 재설치·확인 → DB-01 등록 후 조회 검증 → D3 이후 (계획 [docs/SERVICE_CONSOLES_PLAN.md](docs/SERVICE_CONSOLES_PLAN.md)).

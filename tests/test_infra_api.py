@@ -142,13 +142,13 @@ DUMP = ("lab.test.\t3600\tIN SOA\tns.lab.test. admin.lab.test. 7 3600 900 604800
         "lab.test.\t3600\tIN MX\t10 Mail.LAB.test.\n")
 
 
-def _named(monkeypatch, answers=None, checkzone_rc=0):
+def _named(monkeypatch, answers=None, checkzone_rc=0, conf=None):
     """A server with BIND: named-checkconf, named-checkzone and dig answer from here (fixture data). Returns the argv log."""
     seen = []
     real_which, real_run = LocalExecutor.which, LocalExecutor.run
 
     def run(self, argv, **kw):
-        out = {"named-checkconf": (0, ZONES), "named-checkzone": (checkzone_rc, DUMP if not checkzone_rc else "")}.get(argv[0])
+        out = {"named-checkconf": (0, conf or ZONES), "named-checkzone": (checkzone_rc, DUMP if not checkzone_rc else "")}.get(argv[0])
         if argv[0] == "dig":
             name, type_ = argv[2], argv[3]
             vals = (answers or {}).get((name, type_), [])
@@ -222,12 +222,12 @@ def _dhcpd(monkeypatch, conf=SUBNET, leases=None, journal=None, journal_err=""):
              "/var/lib/dhcp/dhcpd.leases": _fx("dhcpd.leases") if leases is None else leases}
     real_which, real_run, real_read = LocalExecutor.which, LocalExecutor.run, LocalExecutor.read_text
 
-    def read_text(self, path, *a, **kw):
+    def read_text(self, path, max_bytes=2_000_000):
         if path not in files:
-            return real_read(self, path, *a, **kw)
+            return real_read(self, path, max_bytes)
         if isinstance(files[path], Exception):
             raise files[path]
-        return files[path]
+        return files[path][:max_bytes]                    # like both executors: cut without saying so
 
     def run(self, argv, **kw):
         out = {"date": (0, f"{NOW}\n", ""), "dhcpd": (0, "", ""), "systemctl": (0, "active\n", ""),
@@ -295,6 +295,42 @@ def test_dhcp_events_permission_required_is_not_empty(client, monkeypatch):
     _dhcpd(monkeypatch, journal=[], journal_err="Hint: You are currently not seeing messages from other users and the system.")
     d = client.get("/api/infra/dhcp/events").json()
     assert d["items"] == [] and d["error"]["status"] == "permission_required"
+
+
+def test_dhcp_large_lease_file_keeps_the_newest_state(client, monkeypatch):
+    """dhcpd.leases is append-only between rewrites: the current state of an address is at the END of a large file."""
+    held = "lease 192.0.2.101 {\n  ends never;\n  binding state active;\n}\n"
+    released = "lease 192.0.2.101 {\n  ends never;\n  binding state free;\n}\n"
+    _dhcpd(monkeypatch, leases=held + "#" * 2_500_000 + "\n" + released)
+    d = client.get("/api/infra/dhcp").json()
+    assert [x["state"] for x in d["leases"]] == ["free"] and d["leases_error"] is None
+
+
+def test_dhcp_lease_file_over_the_read_limit_is_not_shown_as_current(client, monkeypatch):
+    from lac.web import infra_api
+    monkeypatch.setattr(infra_api, "READ_MAX", 100)
+    _dhcpd(monkeypatch)
+    d = client.get("/api/infra/dhcp").json()
+    assert d["leases"] is None and "larger than" in d["leases_error"] and "larger than" in d["conf_error"]
+    assert not d["leases_missing"] and all(sn["stats"] is None for sn in d["subnets"])
+
+
+@pytest.mark.parametrize("lines,truncated", [(999, False), (1000, True)])
+def test_dhcp_events_say_when_the_period_is_cut(client, monkeypatch, lines, truncated):
+    _dhcpd(monkeypatch, journal=[JOURNAL[1]] * lines)
+    d = client.get("/api/infra/dhcp/events", params={"since": "-7d"}).json()
+    assert d["truncated"] is truncated and len(d["items"]) == lines
+
+
+def test_dns_dynamic_zone_is_read_with_its_journal_and_marked(client, monkeypatch):
+    seen = _named(monkeypatch, answers={("www.lab.test.", "A"): ["192.0.2.99"]},
+                  conf=ZONES.replace("type master;", "type master; update-policy local;", 1))
+    d = client.get("/api/infra/dns").json()
+    z = d["zones"][0]
+    assert z["dynamic"] is True and z["signed"] is False and d["views"] == []
+    assert "-j" in next(a for a in seen if a[0] == "named-checkzone")          # the journal holds the dynamic updates
+    c = client.get("/api/infra/dns/compare", params={"zone": "lab.test", "name": "www.lab.test.", "type": "A"}).json()
+    assert c["dynamic"] is True and c["signed"] is False and c["match"] == "differs"
 
 
 def test_dns_and_dhcp_routes_over_real_ssh(client, sshd):  # noqa: F811

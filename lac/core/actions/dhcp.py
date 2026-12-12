@@ -58,8 +58,8 @@ def _host(name: str, kids: list) -> dict:
 def parse_conf(text: str) -> dict:
     """dhcpd.conf read by brace depth. `unparsed` lists what LAC does not understand (include, failover, class, if, …):
     while it is not empty the result is only part of what dhcpd serves."""
-    tree, balanced = confblocks.parse(text)
-    out: dict = {"globals": {}, "subnets": [], "hosts": [], "unparsed": [] if balanced else ["unbalanced braces"]}
+    tree, problems = confblocks.parse(text)
+    out: dict = {"globals": {}, "subnets": [], "hosts": [], "unparsed": problems}
 
     def subnet(head: str, kids: list, shared: str | None, outer: list[str]) -> None:
         w = head.split()

@@ -28,6 +28,12 @@ def _read(ex, path):
         return ""
 
 
+READ_MAX = 32_000_000     # one configuration or lease file, read whole or not at all
+
+
+EVENT_LINES = 1000        # journal lines read for the DHCP message list
+
+
 def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
     @app.get("/api/infra")
     def infra_status(request: Request, sess=Depends(require), only: str = ""):
@@ -130,7 +136,8 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
 
     def _zone_dump(ex, z, directory):
         """named-checkzone -D: the records as BIND loads them (-w: relative file and $INCLUDE names are in BIND's directory)."""
-        return ex.run(["named-checkzone", *(["-w", directory] if directory else []), "-D", "-o", "-", z["zone"], z["file"]])
+        journal = ["-j"] if z["dynamic"] else []       # dynamic updates are in the .jnl until BIND writes the file
+        return ex.run(["named-checkzone", *journal, *(["-w", directory] if directory else []), "-D", "-o", "-", z["zone"], z["file"]])
 
     def _bind_conf(ex):
         """(result of named-checkconf -p, its zones, the options directory)."""
@@ -182,7 +189,8 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                     z["lac_records"] = [k[3:] for k in MG.blocks(ex.read_text(z["path"]), ";") if k.startswith("rr ")]
                 except OSError:
                     z["lac_records"] = []
-        return {"installed": installed, "zones": zones, "views": sorted({z["view"] for z in zones if z["view"]}),
+        views = DN.view_names(r.stdout) if r is not None and not r.returncode else []
+        return {"installed": installed, "zones": zones, "views": views,
                 "error": (r.stderr or r.stdout).strip()[-400:] if r is not None and r.returncode else None, "_source": calls}
 
     @app.get("/api/infra/dns/query")
@@ -223,6 +231,7 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                  "no_answer" if answer["status"] != "NOERROR" or not values else
                  "same" if {norm(v) for v in in_file} == {norm(v) for v in values} else "differs")
         return {"zone": zone, "view": z["view"], "name": name, "type": type, "file": in_file, "match": match,
+                "dynamic": z["dynamic"], "signed": z["signed"],
                 "answer": {"status": answer["status"], "values": values, "server": server}, "_source": calls}
 
     @app.get("/api/infra/time")
@@ -251,9 +260,13 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         return out
 
     def _file(ex, path):
-        """(text, None) | (None, "missing") | (None, why it could not be read) — unreadable must never look empty."""
+        """(text, None) | (None, "missing") | (None, why it could not be read) — unreadable must never look empty.
+        A file over READ_MAX counts as unreadable: its end (the newest entries of a lease file) would be cut off."""
         try:
-            return ex.read_text(path), None
+            text = ex.read_text(path, READ_MAX + 1)
+            if len(text) > READ_MAX:
+                return None, f"{path}: larger than {READ_MAX} bytes, not read"
+            return text, None
         except FileNotFoundError:
             return None, "missing"
         except OSError as e:
@@ -334,7 +347,7 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         if not QO.SINCE_RE.match(since):
             raise HTTPException(400, "use today, yesterday, -1h, -30min, YYYY-MM-DD [HH:MM]")
         with trace() as calls:
-            j = QO.journal(ex_for(request), "isc-dhcp-server.service", since=since, lines=1000)
+            j = QO.journal(ex_for(request), "isc-dhcp-server.service", since=since, lines=EVENT_LINES)
         items = []
         for e in j["entries"]:
             m = re.match(r"(DHCP(?:DISCOVER|OFFER|REQUEST|ACK|NAK|RELEASE|DECLINE|INFORM))\b(.*)", e["message"])
@@ -347,7 +360,9 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         denied = bool(re.search(r"insufficient permissions|not seeing messages", j["stderr"], re.I))
         error = ({"status": "permission_required", "message": j["stderr"]} if denied and not items else
                  {"status": "failed", "message": j["stderr"]} if j["returncode"] and not items else None)
-        return {"items": items, "partial": denied and bool(items), "error": error, "_source": calls}
+        return {"items": items, "partial": denied and bool(items), "error": error, "_source": calls,
+                "lines": EVENT_LINES, "truncated": len(j["entries"]) >= EVENT_LINES,     # journalctl -n keeps the newest
+                "oldest_ts": j["entries"][-1]["ts"] if j["entries"] else None}
 
     @app.get("/api/infra/nginx")
     def infra_nginx(request: Request, sess=Depends(require)):

@@ -21,6 +21,7 @@ addStrings({
   'svc.no_runtime': ['Cannot check: the service is not running.', '서비스가 실행 중이 아니라 확인할 수 없습니다.'],
   'svc.perm': ['Permission needed', '권한이 필요합니다'], 'svc.perm_partial': ['Only part of the log is readable with this account.', '이 계정으로는 로그의 일부만 읽을 수 있습니다.'],
   'svc.no_logs': ['No log lines in this period.', '이 기간의 로그가 없습니다.'],
+  'svc.logs_cut': ['Only the newest {n} lines of the period are shown.', '이 기간에서 최신 {n}줄만 표시합니다.'],
   'svc.unreachable': ['This server could not be read. Nothing is shown rather than old data.', '이 서버를 읽지 못했습니다. 이전 데이터를 보여 주지 않고 비워 둡니다.'],
   'svc.history': ['Change history of this console', '이 콘솔의 작업 기록'], 'svc.overview': ['All services', '전체 서비스'],
 });
@@ -73,11 +74,13 @@ export function workspace(root, { mod, ctx }) {
     async logs(el, { unit, match = '', since = '-1h' }) {
       const box = h('div', loading()), my = seq;
       el.append(box);
-      const r = await get('/api/logs', { unit, since, q: match, lines: 200 });
+      const lines = 200;
+      const r = await get('/api/logs', { unit, since, q: match, lines });
       if (gone || my !== seq) return;
       const denied = /insufficient permissions|not seeing messages/i.test(r.stderr || '');
       clear(box, denied ? blocked({ status: 'permission_required', message: r.entries.length ? t('svc.perm_partial') : r.stderr }) : null,
         r.entries.length ? h('pre.code.plain.small', r.entries.map(e => `${fmt.time(e.ts)}  ${e.message}`).join('\n')) : denied ? null : h('div.muted.small', t('svc.no_logs')),
+        r.entries.length >= lines ? h('div.guard.warn', icon('info'), h('div', t('svc.logs_cut', { n: lines }))) : null,
         sourceLine([r.command.join(' ')]));
     },
   };

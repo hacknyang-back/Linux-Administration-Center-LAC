@@ -33,21 +33,56 @@ def parse_zones(conf: str) -> list[dict]:
     """named-checkconf -p: zone "x" [IN] { type primary; file "/etc/bind/db.x"; … }; — also inside view "v" { … };"""
     out = []
 
-    def walk(nodes, view):
+    def walk(nodes, view, inherited):
         for head, kids in nodes:
             words = head.split()
             if kids is None or not words:
                 continue
             if words[0] == "view" and len(words) > 1:
-                walk(kids, words[1].strip('"'))
+                walk(kids, words[1].strip('"'), [kids, *inherited])
             elif words[0] == "zone" and len(words) > 1:
-                opt = {h.split(None, 1)[0]: h.split(None, 1)[1] for h, sub in kids if sub is None and " " in h}
+                opt = _statements(kids)
                 name = words[1].strip('"').rstrip(".") or "."
                 out.append({"zone": name, "type": opt.get("type", ""), "file": opt["file"].strip('"') if "file" in opt else None,
-                            "view": view, "kind": "reverse" if name.endswith((".in-addr.arpa", ".ip6.arpa")) else "forward"})
+                            "view": view, "kind": "reverse" if name.endswith((".in-addr.arpa", ".ip6.arpa")) else "forward",
+                            **_zone_mode(kids, inherited)})
 
-    walk(confblocks.parse(conf)[0], None)
+    tree = confblocks.parse(conf)[0]
+    options = next((kids for head, kids in tree if kids is not None and head == "options"), [])
+    walk(tree, None, [options])
     return out
+
+
+def _statements(nodes) -> dict:
+    return {h.split(None, 1)[0]: h.split(None, 1)[1] for h, sub in nodes if sub is None and " " in h}
+
+
+def _zone_mode(zone: list, inherited: list) -> dict:
+    """Does the server change this zone by itself? dynamic: updates are accepted (they live in the .jnl until synced).
+    signed: named serves a signed version. The zone's own setting wins over the view's, and that over options."""
+    scopes = [zone, *inherited]
+
+    def block(name):          # the nearest "name { … }" or "name value;"
+        for nodes in scopes:
+            for head, sub in nodes:
+                if head.split()[:1] == [name]:
+                    return head, sub
+        return None
+
+    def value(name):
+        return next((s[name].strip('"') for s in map(_statements, scopes) if name in s), None)
+
+    allow = block("allow-update")
+    accepts = bool(allow and any(h.strip('"') != "none" for h, _ in allow[1] or []))
+    return {"dynamic": accepts or block("update-policy") is not None,
+            "signed": value("inline-signing") == "yes" or value("dnssec-policy") not in (None, "none")
+                      or value("auto-dnssec") == "maintain"}
+
+
+def view_names(conf: str) -> list[str]:
+    """Views declared in the configuration, including a view without any zone of its own."""
+    return sorted({head.split()[1].strip('"') for head, kids in confblocks.parse(conf)[0]
+                   if kids is not None and head.split()[:1] == ["view"] and len(head.split()) > 1})
 
 
 def parse_soa(value: str) -> dict | None:
@@ -98,6 +133,10 @@ def _new_zone(v, ctx):
         raise V.ValidationError("zone", "a domain name such as lac-test.lan or 111.168.192.in-addr.arpa")
     if not ctx.executor.which("named-checkconf"):
         raise V.ValidationError("zone", "BIND9 is not installed (named-checkconf missing)")
+    r = ctx.executor.run(["named-checkconf", "-p"])
+    if r.returncode == 0 and (views := view_names(r.stdout)):     # BIND: with views, every zone must be inside one
+        raise V.ValidationError("zone", f"this server uses views ({', '.join(views)}); a zone added outside them would "
+                                        "make named refuse the whole configuration. Add it inside a view by hand")
     if any(z["zone"] == v for z in _zones(ctx.executor)):
         raise V.ValidationError("zone", f"zone {v} already exists in named.conf")
     return v
@@ -111,6 +150,14 @@ def _existing_zone(v, ctx):
     z = same[0] if same else None
     if not z or not primary(z["type"]) or not z["file"]:
         raise V.ValidationError("zone", f"{v} is not a primary zone with a zone file on this server")
+    return v
+
+
+def _rr_zone(v, ctx):
+    v = _existing_zone(v, ctx)
+    if next(z for z in _zones(ctx.executor) if z["zone"] == v)["dynamic"]:
+        raise V.ValidationError("zone", f"{v} is a dynamic zone (it accepts updates); editing its file would lose them or "
+                                        "break its journal. Use nsupdate, or rndc freeze / edit / rndc thaw")
     return v
 
 
@@ -296,7 +343,7 @@ def _rr_steps(ctx, a, remote, remove=False):
     return [_bump(ctx, f, a["zone"], remote), block] + (same_argv(lambda a_, c_: reload)(a, ctx) if remote else reload)
 
 
-RR_PARAMS = [Param("zone", required=True, validate=_existing_zone), Param("name", required=True, validate=_label),
+RR_PARAMS = [Param("zone", required=True, validate=_rr_zone), Param("name", required=True, validate=_label),
              Param("type", kind="choice", choices=TYPES, default="A"), Param("value", required=True)]
 
 

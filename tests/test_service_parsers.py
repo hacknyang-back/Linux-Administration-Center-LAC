@@ -146,3 +146,52 @@ def test_tomcat_read_never_returns_passwords(tmp_path):
     out = subprocess.run([*step.argv[:-1], str(f)], capture_output=True, text=True, check=True).stdout
     assert "s3cret" not in out and out.count('"***"') == 3
     assert [x["port"] for x in TC.parse_connectors(out)] == ["8080", "8443"]
+
+
+# ------------------------------------------------------------------ whole-branch review findings
+@pytest.mark.parametrize("conf", [
+    "subnet 192.0.2.0 netmask 255.255.255.0 { range 192.0.2.1 192.0.2.9 }",
+    "subnet 192.0.2.0 netmask 255.255.255.0 { pool { range 192.0.2.1 192.0.2.9 } }",
+    "host a { hardware ethernet 02:00:00:00:00:01; fixed-address 192.0.2.5 }"])
+def test_dhcp_statement_without_semicolon_is_reported(conf):
+    assert any("without ';'" in x for x in DH.parse_conf(conf)["unparsed"])
+
+
+def _conf_ex(conf):
+    class Conf(Named):
+        def run(self, argv, **kw):
+            return ExecResult(kind="exec", argv=argv, display=" ".join(argv), returncode=0, stdout=conf, stderr="")
+    return R.Context(executor=Conf(), app_user="x", lang="en")
+
+
+def _zone_conf(inside="", options=""):
+    return f'options {{\n\tdirectory "/var/cache/bind";\n{options}}};\nzone "lab.test" {{\n\ttype master;\n\tfile "/etc/bind/db.lab";\n{inside}}};\n'
+
+
+@pytest.mark.parametrize("inside,options,dynamic,signed", [
+    ("", "", False, False),
+    ('\tallow-update {\n\t\tkey "ddns";\n\t};\n', "", True, False),
+    ('\tallow-update {\n\t\t"none";\n\t};\n', "", False, False),
+    ('\tupdate-policy local;\n', "", True, False),
+    ('\tupdate-policy {\n\t\tgrant ddns zonesub ANY;\n\t};\n', "", True, False),
+    ('\tinline-signing yes;\n', "", False, True),
+    ("", '\tdnssec-policy "default";\n', False, True),
+    ('\tdnssec-policy "none";\n', '\tdnssec-policy "default";\n', False, False)])
+def test_dns_parse_zones_marks_dynamic_and_signed(inside, options, dynamic, signed):
+    z = DN.parse_zones(_zone_conf(inside, options))[0]
+    assert (z["dynamic"], z["signed"]) == (dynamic, signed)
+
+
+@pytest.mark.parametrize("action", ["dns.record_add", "dns.record_remove"])
+def test_dns_record_actions_refuse_a_dynamic_zone(action):
+    check = R.REGISTRY[action].params[0].validate
+    with pytest.raises(V.ValidationError, match="dynamic"):
+        check("lab.test", _conf_ex(_zone_conf('\tupdate-policy local;\n')))
+    assert check("lab.test", _conf_ex(_zone_conf())) == "lab.test"
+
+
+@pytest.mark.parametrize("conf", [fx("named-checkconf.txt"), 'view "only" {\n\trecursion yes;\n};\n'])
+def test_dns_zone_add_refused_when_the_server_uses_views(conf):
+    with pytest.raises(V.ValidationError, match="view"):
+        R.REGISTRY["dns.zone_add"].params[0].validate("lac-test.lan", _conf_ex(conf))
+    assert DN.view_names(conf) and DN.view_names(_zone_conf()) == []

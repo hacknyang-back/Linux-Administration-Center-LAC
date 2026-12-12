@@ -26,6 +26,8 @@ addStrings({
   'dns.same': ['Same', '같음'], 'dns.differs': ['Different', '다름'], 'dns.no_answer': ['No answer ({status})', '응답 없음 ({status})'],
   'dns.not_in_file': ['Not in the zone file', '영역 파일에 없음'], 'dns.unreadable': ['Zone file could not be read', '영역 파일을 읽지 못함'],
   'dns.differs_hint': ['A file that changed after the last reload, or a serial that was not raised, gives this.', '마지막으로 다시 읽은 뒤 파일이 바뀌었거나 serial 을 올리지 않으면 이렇게 보입니다.'],
+  'dns.dynamic': ['dynamic', '동적'], 'dns.signed': ['signed', '서명'],
+  'dns.file_view': ['This is the zone file (plus its journal for a dynamic zone). The server changes such a zone itself, so it may serve more than, or differ from, what is listed.', '여기 보이는 것은 영역 파일(동적 영역은 저널 포함)의 내용입니다. 서버가 스스로 바꾸는 영역이라 실제 응답에는 더 있거나 다를 수 있습니다.'],
   'dns.pick_zone': ['Zone to show', '표시할 영역'], 'dns.zone_gone': ['This server has no readable zone of that name.', '이 서버에는 그 이름의 읽을 수 있는 영역이 없습니다.'],
   'dns.query': ['Ask a DNS server (dig, run on the selected server)', 'DNS 서버에 질의 (dig, 선택한 서버에서 실행)'], 'dns.ask': ['Query', '질의'],
   'dns.server': ['Server to ask', '질의 대상 서버'], 'dns.answers': ['{n} answer record(s) from {server}', '{server} 의 응답 레코드 {n}개'],
@@ -41,7 +43,10 @@ const TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'PTR', 'NS'];
 const short = (n, z) => n === z + '.' ? '@' : n.endsWith('.' + z + '.') ? n.slice(0, -(z.length + 2)) : n;
 const mine = data => data.zones.filter(z => !(z.system ?? z.type === 'hint'));
 const primary = z => z.type === 'master' || z.type === 'primary';
-const editable = z => primary(z) && !z.view && !!z.file;
+const editable = z => primary(z) && !z.view && !!z.file && !z.dynamic;    // a dynamic zone's file is BIND's to write
+const changes = z => z.dynamic || z.signed;
+const modeBadges = z => [z.dynamic ? h('span.badge.warn', t('dns.dynamic')) : null, z.signed ? h('span.badge', t('dns.signed')) : null];
+const canAddZone = data => !data.views?.length;     // with views, a zone outside them breaks the whole configuration
 const key = z => `${z.view || ''}/${z.zone}`;
 
 /** What the whole console must say before any list: the configuration could not be read, or views are read-only. */
@@ -81,7 +86,7 @@ async function compare(ws, z, r) {
     h('div', h('span.badge', { class: d.match === 'same' ? 'ok' : d.match === 'differs' ? 'err' : 'warn' }, t(`dns.${d.match}`, { status: d.answer.status || '?' }))),
     h('div.row', { style: { gap: '8px', alignItems: 'center' } }, h('b.small', t('dns.in_file')), prov('config')), list(d.file),
     h('div.row', { style: { gap: '8px', alignItems: 'center' } }, h('b.small', t('dns.answered', { server: d.answer.server })), prov('probe')), list(d.answer.values),
-    d.match === 'differs' ? h('p.small.muted', t('dns.differs_hint')) : null,
+    d.dynamic || d.signed ? h('p.small.muted', t('dns.file_view')) : d.match === 'differs' ? h('p.small.muted', t('dns.differs_hint')) : null,
     sourceLine(d._source)));
 }
 
@@ -93,7 +98,7 @@ function zoneTable(data, ws) {
     columns: [
       { key: 'zone', label: t('dns.zone'), sort: true, render: z => h('div', h('b.mono', { style: { overflowWrap: 'anywhere' } }, z.zone),
         h('div.row', { style: { gap: '4px', flexWrap: 'wrap', alignItems: 'center' } }, h('span.small.muted', t(`dns.${z.kind}`)),
-          z.view ? h('span.badge', `${t('dns.view')} ${z.view}`) : null, z.lac ? h('span.badge.info', t('dns.lac')) : null)) },
+          z.view ? h('span.badge', `${t('dns.view')} ${z.view}`) : null, ...modeBadges(z), z.lac ? h('span.badge.info', t('dns.lac')) : null)) },
       { key: 'type', label: t('dns.type'), render: z => h('span.badge', z.type) },
       { key: 'records', label: t('dns.records'), render: z => h('div.row', { style: { gap: '6px', flexWrap: 'wrap', alignItems: 'center' } }, recordsCell(z),
         z.check ? h('span.badge', { class: z.check.ok ? 'ok' : 'err' }, t(z.check.ok ? 'dns.check_ok' : 'dns.check_bad')) : null) },
@@ -118,12 +123,12 @@ export const tabs = [
       [t('dns.records'), t('dns.records_n', { n: zones.reduce((a, z) => a + (z.records?.length || 0), 0) })],
       [t('dns.check'), failed ? h('span.badge.err', t('dns.failed_n', { n: failed })) : h('span.badge.ok', t('dns.check_ok'))],
       [t('dns.state'), ws.running() ? h('div.row', { style: { gap: '8px' } }, h('span.badge.ok', t('dns.state_on')), prov('runtime')) : ws.notRunning()]]),
-    { actions: [prov('loaded'), h('button.btn.sm.primary', { onclick: () => addZone(ws) }, icon('plus', 'sm'), t('dns.zone_add'))] }));
+    { actions: [prov('loaded'), canAddZone(data) ? h('button.btn.sm.primary', { onclick: () => addZone(ws) }, icon('plus', 'sm'), t('dns.zone_add')) : null] }));
   } },
   { id: 'zones', label: ['Zones', '영역'], icon: 'network', render(el, data, ws) {
     el.append(...banners(data).filter(Boolean));
     if (data.error) return;
-    el.append(card(t('dns.zone'), zoneTable(data, ws), { flush: true, cls: 'stack-table', actions: [prov('loaded'), h('button.btn.sm.primary', { onclick: () => addZone(ws) }, icon('plus', 'sm'), t('dns.zone_add'))] }));
+    el.append(card(t('dns.zone'), zoneTable(data, ws), { flush: true, cls: 'stack-table', actions: [prov('loaded'), canAddZone(data) ? h('button.btn.sm.primary', { onclick: () => addZone(ws) }, icon('plus', 'sm'), t('dns.zone_add')) : null] }));
   } },
   { id: 'records', label: ['Records', '레코드'], icon: 'database', render(el, data, ws) {
     el.append(...banners(data).filter(Boolean));
@@ -146,7 +151,8 @@ export const tabs = [
         editable(z) && lac.has(`${r.label} ${r.type}`) ? h('button.btn.sm.ghost', { onclick: () => removeRecord(ws, z, r) }, t('dns.rr_remove')) : null) }] });
     table.setRows(z.records.map((r, i) => ({ ...r, label: short(r.name, z.zone), key: i })));
     el.append(h('div.row', { style: { gap: '8px', flexWrap: 'wrap', alignItems: 'center' } }, h('span.small.muted', t('dns.pick_zone')), select,
-      ws.running() ? null : ws.notRunning()),
+      ...modeBadges(z), ws.running() ? null : ws.notRunning()),
+    changes(z) ? h('div.guard.warn', icon('info'), h('div', t('dns.file_view'))) : null,
     card(z.zone, table.el, { flush: true, cls: 'stack-table', actions: [prov('config'), editable(z) ? h('button.btn.sm.primary', { onclick: () => addRecord(ws, z) }, icon('plus', 'sm'), t('dns.rr_add')) : null] }));
   } },
   { id: 'query', label: ['Query', '질의'], icon: 'search', render(el, data, ws) {

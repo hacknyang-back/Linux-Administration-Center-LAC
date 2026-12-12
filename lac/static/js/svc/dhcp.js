@@ -31,6 +31,7 @@ addStrings({
   'dhcp.all': ['All', '전체'], 'dhcp.host': ['Host name', '호스트 이름'], 'dhcp.starts': ['Starts', '시작'], 'dhcp.ends': ['Ends', '끝'], 'dhcp.never': ['never', '만료 없음'],
   'dhcp.no_leases': ['No leases in the file.', '파일에 임대가 없습니다.'],
   'dhcp.events': ['DHCP messages in the journal', '로그에 기록된 DHCP 메시지'], 'dhcp.since': ['Period', '기간'], 'dhcp.message': ['Message', '메시지'], 'dhcp.time': ['Time', '시각'],
+  'dhcp.cut': ['Only the newest {n} log lines of the period were read: nothing before {from} is listed.', '이 기간의 로그 중 최신 {n}줄만 읽었습니다. {from} 이전의 메시지는 목록에 없습니다.'],
   'dhcp.event_type': ['Kind', '종류'], 'dhcp.no_events': ['No DHCP messages in this period.', '이 기간의 DHCP 메시지가 없습니다.'],
 });
 
@@ -162,6 +163,7 @@ export const tabs = [
       table.setRows(d.items.map((x, n) => ({ ...x, n })));
       const raw = h('div');
       clear(out, d.partial ? ws.blocked({ status: 'permission_required', message: t('svc.perm_partial') }) : null,
+        d.truncated ? h('div.guard.warn', icon('alert'), h('div', t('dhcp.cut', { n: d.lines, from: fmt.time(d.oldest_ts) }))) : null,
         card(t('dhcp.events'), table.el, { flush: true, cls: 'stack-table', actions: [prov('history')] }), sourceLine(d._source), raw);
       ws.logs(raw, { unit: 'isc-dhcp-server.service', since: since.value });
     }
