@@ -34,6 +34,9 @@ import time
 MAX_BYTES = 1_048_576          # 1 MiB: configuration files are far smaller; larger files are opened in the terminal
 ROOT_BACKUP_DIR = "/var/backups/lac-editor"
 BACKUPS_KEPT = 10
+# on a remote server the backups are pruned by age (argv-only find, no listing and sorting over SSH): those of the same file
+# older than this many days are removed after each save there; the one just made always stays
+REMOTE_BACKUP_DAYS = 30
 VERSION_RE = re.compile(r"^[0-9a-f]{64}:\d+:\d+:\d+:\d+$")
 
 # ------------------------------------------------------------------ policy
@@ -352,6 +355,16 @@ def _read_fd(fd: int) -> bytes:
         chunks.append(b)
 
 
+def path_key(path: str) -> str:
+    """The prefix every backup of one file carries (so only that file's backups are pruned)."""
+    return hashlib.sha256(path.encode()).hexdigest()[:10]
+
+
+def backup_name(path: str) -> str:
+    """KEY-BASENAME-YYYYmmdd-HHMMSS-RAND.bak: sorts by time, same on the manager and on a remote server."""
+    return f"{path_key(path)}-{os.path.basename(path)}-{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(2)}.bak"
+
+
 def _backup(backup_dir: str, path: str, data: bytes) -> str:
     os.makedirs(backup_dir, mode=0o700, exist_ok=True)
     st = os.lstat(backup_dir)
@@ -359,8 +372,8 @@ def _backup(backup_dir: str, path: str, data: bytes) -> str:
         raise EditRefused(f"backup directory {backup_dir} is not a directory owned by this account")
     if statmod.S_IMODE(st.st_mode) & 0o077:
         os.chmod(backup_dir, 0o700)
-    key = hashlib.sha256(path.encode()).hexdigest()[:10]
-    name = f"{key}-{os.path.basename(path)}-{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(2)}.bak"
+    key = path_key(path)
+    name = backup_name(path)
     dfd = os.open(backup_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
     try:
         fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=dfd)

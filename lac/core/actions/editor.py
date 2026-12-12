@@ -204,7 +204,7 @@ def _remote(a, ctx):
     become = not _owner_ok(ctx, s)
     local = _local_tmp(a, ctx)
     bdir = TF.ROOT_BACKUP_DIR if become else "~/.cache/lac-editor-backups"
-    bname = f"{bdir}/{os.path.basename(path)}.{secrets.token_hex(3)}.bak"
+    bname = f"{bdir}/{TF.backup_name(path)}"
 
     def write():
         os.makedirs(ctx.state_dir, mode=0o700, exist_ok=True)
@@ -233,6 +233,9 @@ def _remote(a, ctx):
             Step(api=recheck, api_label=f"read {path} on the server again: still the version you opened?"),
             ansible_step(ctx, "ansible.builtin.copy", {"src": local, "dest": path, "owner": st["owner"], "group": st["group"],
                                                        "mode": st["mode_octal"], "force": True}, become=become),
+            # this file's backups older than REMOTE_BACKUP_DAYS (never the one just made, never other files'); argv only
+            ansible_step(ctx, "ansible.builtin.command", {"argv": ["find", ".", "-maxdepth", "1", "-type", "f", "-name", f"{TF.path_key(path)}-*.bak",
+                                                                   "-mtime", f"+{TF.REMOTE_BACKUP_DAYS}", "-delete"], "chdir": bdir}, become=become),
             Step(api=unlink, api_label=f"remove {local}")]
 
 

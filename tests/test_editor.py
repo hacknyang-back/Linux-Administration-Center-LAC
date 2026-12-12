@@ -12,6 +12,7 @@ import sqlite3
 import stat
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -453,7 +454,7 @@ def test_remote_read_and_ansible_save_over_real_ssh(client, sshd, tmp_path):
     bdir, made = Path.home() / ".cache/lac-editor-backups", set()
     try:
         r = save(client, d, "listen 8080\n", h)
-        made = {bdir / n for st in r["steps"] for n in re.findall(r"lac-editor-backups/(remote\.conf\.[0-9a-f]{6}\.bak)", st["display"])}
+        made = {bdir / n for st in r["steps"] for n in re.findall(r"lac-editor-backups/([0-9a-f]{10}-remote\.conf-[0-9-]+-[0-9a-f]+\.bak)", st["display"])}
         assert r["status"] == "success", r
         assert f.read_text() == "listen 8080\n" and stat.S_IMODE(f.stat().st_mode) == 0o640
         assert any("ansible.builtin.copy" in s["display"] for s in r["steps"]) and all(c["passed"] for c in r["checks"]), r["checks"]
@@ -494,7 +495,7 @@ def test_remote_save_rechecks_the_file_right_before_replacing_it(client, sshd, t
     r = save(client, d, "a = 3\n", h)
     assert r["status"] != "success" and f.read_text() == "a = 2  # changed by someone else\n", r
     assert "CONFLICT" in (r["message"] or ""), r["message"]          # editor.js opens the compare view on /CONFLICT/ in the message
-    for b in (Path.home() / ".cache/lac-editor-backups").glob("late.conf.*.bak"):
+    for b in (Path.home() / ".cache/lac-editor-backups").glob("*-late.conf-*.bak"):
         b.unlink()
 
 
@@ -556,3 +557,34 @@ def test_service_check_is_offered_only_where_it_parses_the_file(client):
     assert t["service"]["can_reload"].get("systemd-timesyncd.service") is False      # systemctl show -p CanReload
     s = client.get("/api/editor/open", params={"path": "/etc/ssh/sshd_config"}).json()
     assert s["service"]["check_action"] == "ssh"
+
+
+def test_remote_save_prunes_old_backups_of_that_file_only(client, sshd, tmp_path):
+    """B15: remote backups are named like local ones (path key, time) and those of the same file older than
+    REMOTE_BACKUP_DAYS are removed after a save; other files' backups and the fresh one stay."""
+    if not ANSIBLE.exists():
+        pytest.skip("ansible-core not installed (.venv-ansible)")
+    import hashlib
+    from lac.core import textfile as TF
+    client.app.state.lac.inventory.ansible_bin = str(ANSIBLE)
+    h = _remote_server(client, sshd)
+    f = tmp_path / "prune.conf"
+    f.write_text("x = 1\n")
+    bdir = Path.home() / ".cache/lac-editor-backups"
+    bdir.mkdir(parents=True, exist_ok=True)
+    key = hashlib.sha256(str(f).encode()).hexdigest()[:10]
+    old_mine, old_other = bdir / f"{key}-prune.conf-20200101-000000-aaaa.bak", bdir / "0000000000-other.conf-20200101-000000-bbbb.bak"
+    for p in (old_mine, old_other):
+        p.write_text("old\n")
+        os.utime(p, (time.time() - 86400 * (TF.REMOTE_BACKUP_DAYS + 5),) * 2)
+    made = set()
+    try:
+        r = save(client, op(client, f, h), "x = 2\n", h)
+        made = {bdir / n for st in r["steps"] for n in re.findall(r"lac-editor-backups/(" + key + r"-prune\.conf-[0-9-]+-[0-9a-f]+\.bak)", st["display"])}
+        assert r["status"] == "success", r
+        assert len(made) == 1 and next(iter(made)).read_text() == "x = 1\n"
+        assert not old_mine.exists() and old_other.exists()
+        assert any("-mtime" in st["display"] for st in r["steps"])
+    finally:
+        for p in made | {old_mine, old_other}:
+            p.unlink(missing_ok=True)
