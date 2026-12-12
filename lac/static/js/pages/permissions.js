@@ -18,6 +18,7 @@ addStrings({
   'pt.diff_none': ['No unsaved edits. Open the Content tab, switch to Edit and change something; this tab then shows the difference to the file on disk.',
     '저장하지 않은 편집이 없습니다. 내용·편집 탭에서 편집으로 바꾼 뒤 수정하면 이 탭에 디스크의 파일과의 차이가 표시됩니다.'],
   'pt.diff_of': ['Your edit ↔ file on disk (when opened)', '내 편집 ↔ 디스크의 파일 (열었을 때)'],
+  'perm.no_account': ['no account', '계정 없음'],
   'pt.idle': ['Select a file or folder: its permissions, owner and ACL appear here. Double-click a text file to read it, a folder to open it.',
     '파일이나 폴더를 선택하면 권한, 소유자, ACL 이 여기에 나타납니다. 텍스트 파일은 더블클릭으로 읽고, 폴더는 더블클릭으로 엽니다.'],
   'pt.rwx_help': ['How rwx works', 'rwx 읽는 법'], 'pt.no_text': ['Folders have no text content.', '폴더에는 텍스트 내용이 없습니다.'],
@@ -28,10 +29,10 @@ const isText = e => e.type === 'file' || (e.type === 'link' && !e.link_is_dir);
 
 export async function render(root, ctx) {
   const panel = h('div.ws-panel-in');
-  let accounts = null;
   let cur = null;                 // the single selected entry the panel shows
   let tab = ['content', 'perm', 'details', 'diff'].includes(sessionStorage.getItem('lac.perm.tab')) ? sessionStorage.getItem('lac.perm.tab') : 'perm';
-  api.get('/api/groups').then(d => { accounts = d; });
+  // read once; a failed read is 'not read' (null), never an endless wait
+  const accountsRead = api.get('/api/groups').catch(() => null);
   const ed = createEditor({ onOpenPath: p => jump(p, true), onState: () => { if (tab === 'diff') drawDiff(); markDirty(); } });
   const want = ctx.params.file || null;
   const ex = explorer({ path: ctx.params.path || (want ? want.replace(/\/[^/]*$/, '') || '/' : ''), multiple: true, onSelect: sel => onSel(sel),
@@ -166,12 +167,17 @@ export async function render(root, ctx) {
     }
     upd();
     const ownerSel = h('select'), groupSel = h('select');
-    const fill = () => {
-      if (!accounts) return setTimeout(fill, 200);
-      clear(ownerSel, accounts.users.map(u => h('option', { value: u.name, selected: u.name === e.owner }, u.name)));
-      clear(groupSel, accounts.groups.map(g => h('option', { value: g.name, selected: g.name === e.group }, g.name)));
-    };
-    fill();
+    // the current owner/group is always an option and selected: an owner without an account (a bare UID) must never
+    // turn into the first name of the list (root) when only the group is changed
+    // names = null: the account list was not read (yet) — then nothing is claimed about the current name
+    const opts = (names, cur) => [...(names && names.includes(cur) ? [] : [h('option', { value: cur, selected: true }, names ? `${cur} (${t('perm.no_account')})` : cur)]),
+      ...(names || []).map(n => h('option', { value: n, selected: n === cur }, n))];
+    clear(ownerSel, opts(null, e.owner)); clear(groupSel, opts(null, e.group));
+    accountsRead.then(d => {
+      if (!d) return;
+      clear(ownerSel, opts(d.users.map(u => u.name), e.owner));
+      clear(groupSel, opts(d.groups.map(g => g.name), e.group));
+    });
     const how = e.reasons && e.reasons.includes('protected') ? h('span.badge.err', icon('lock', 'sm'), t('perm.protected'))
       : e.change_direct ? h('span.badge.ok', t('perm.direct')) : h('span.badge.warn', icon('shield', 'sm'), t('perm.via_helper'));
     const applyMode = () => runAction({ action: 'file.chmod', title: `chmod: ${e.name}`, iconName: 'key', submitLabel: t('apply'),

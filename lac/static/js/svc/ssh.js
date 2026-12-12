@@ -14,7 +14,7 @@ addStrings({
   'sshc.comment': ['Comment', '주석'], 'sshc.add_key': ['Add public key', '공개키 추가'], 'sshc.remove_key': ['Remove', '삭제'], 'sshc.pubkey': ['Public key', '공개키'],
   'sshc.logins_now': ['Logged in now (who)', '지금 로그인 (who)'], 'sshc.tcp': ['TCP connections to sshd', 'sshd 의 TCP 연결'], 'sshc.peer': ['Peer', '접속 주소'], 'sshc.local': ['Local', '이 서버'],
   'sshc.no_tcp': ['No established connection on the SSH port.', 'SSH 포트의 연결이 없습니다.'], 'sshc.no_login': ['Nobody is logged in.', '로그인한 사용자가 없습니다.'],
-  'sshc.history': ['Login history', '로그인 기록'], 'sshc.failed': ['Failed logins', '실패한 로그인'], 'sshc.no_history': ['No record.', '기록이 없습니다.'], 'sshc.from': ['From', '접속 위치'], 'sshc.since': ['Since', '시각'],
+  'sshc.history': ['Login history', '로그인 기록'], 'sshc.failed': ['Failed logins', '실패한 로그인'], 'sshc.no_history': ['No record.', '기록이 없습니다.'], 'sshc.console': ['on the machine itself', '서버 본체(콘솔)'], 'sshc.from': ['From', '접속 위치'], 'sshc.since': ['Since', '시각'],
 });
 
 addStrings({
@@ -142,10 +142,11 @@ export const tabs = [
     const out = h('div.stack', { style: { gap: '10px' } }, loading());
     el.append(out);
     Promise.all([ws.get('/api/infra/ssh/sessions'), ws.get('/api/logs/logins', { n: 50 })]).then(([s, l]) => {
+      // wtmp also records boots ('reboot … system boot'): not logins. A login on the machine itself has no peer address (last -i prints 0.0.0.0).
       const hist = (title, rows) => listCard(title, [
-        { key: 'user', label: t('sshc.user'), render: r => mono(r.user) }, { key: 'host', label: t('sshc.from'), render: r => mono(r.host) },
+        { key: 'user', label: t('sshc.user'), render: r => mono(r.user) }, { key: 'host', label: t('sshc.from'), render: r => !r.host || r.host === '0.0.0.0' ? h('span.small.muted', t('sshc.console')) : mono(r.host) },
         { key: 'tty', label: 'tty', render: r => mono(r.tty) }, { key: 'start', label: t('sshc.since'), render: r => mono(r.start || r.time || r.when) }],
-      rows, { empty: t('sshc.no_history'), kind: 'history', key: 'n' });
+      rows.filter(r => r.kind !== 'boot'), { empty: t('sshc.no_history'), kind: 'history', key: 'n' });
       clear(out,
         listCard(t('sshc.logins_now'), [{ key: 'user', label: t('sshc.user'), render: r => mono(r.user) }, { key: 'tty', label: 'tty', render: r => mono(r.tty) },
           { key: 'from', label: t('sshc.from'), render: r => mono(r.from) }, { key: 'since', label: t('sshc.since'), render: r => mono(r.since) }],

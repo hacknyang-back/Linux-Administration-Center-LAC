@@ -176,6 +176,8 @@ export function modal({ title, iconName, body, foot, size = '', onClose, closabl
   setTimeout(() => { const f = box.querySelector('input:not([type=checkbox]), select, textarea'); f && f.focus(); }, 30);
   return { close, body: bodyEl, foot: footEl, box, setTitle: x => { box.querySelector('h2').lastChild.textContent = x; } };
 }
+// detail panels belong to the page and the server they were opened for: a server switch or a page change closes them
+export function closeDrawers() { document.querySelectorAll('.drawer').forEach(d => d.remove()); }
 export function drawer({ title, iconName, body, foot }) {
   document.querySelectorAll('.drawer').forEach(d => d.remove());
   const close = () => { el.remove(); document.removeEventListener('keydown', esc); };

@@ -14,8 +14,9 @@ addStrings({
   'dns.zone': ['Zone', '영역'], 'dns.view': ['View', 'view'], 'dns.type': ['Type', '유형'], 'dns.kind': ['Direction', '방향'], 'dns.file': ['Zone file', '영역 파일'],
   'dns.records': ['Records', '레코드'], 'dns.serial': ['SOA serial', 'SOA serial'], 'dns.check': ['Zone check', '영역 검사'],
   'dns.forward': ['forward', '정방향'], 'dns.reverse': ['reverse', '역방향'], 'dns.lac': ['made by LAC', 'LAC 생성'],
-  'dns.not_primary': ['not read ({type}: not the primary here)', '읽지 않음 ({type}: 이 서버가 원본이 아님)'], 'dns.unread': ['could not be read', '읽지 못함'],
-  'dns.check_ok': ['OK', '정상'], 'dns.check_bad': ['failed', '실패'],
+  'dns.not_primary': ['not read ({type}: not the primary here)', '읽지 않음 ({type}: 이 서버가 원본이 아님)'], 'dns.unread': ['could not be read', '읽지 못함'], 'dns.in_view': ['in-view: the zone of view {view} is used', 'in-view: view {view} 의 영역을 그대로 사용'], 'dns.no_file': ['no file statement', 'file 문 없음'],
+  'dns.unread_p': ['LAC could not read this zone file (named itself may be able to), so its records and its check are unknown.', 'LAC 가 이 영역 파일을 읽지 못했습니다(named 는 읽을 수 있을 수 있음). 레코드와 검사 결과를 알 수 없습니다.'],
+  'dns.check_ok': ['OK', '정상'], 'dns.unread_n': ['{n} zone file(s) not read', '읽지 못한 영역 파일 {n}개'], 'dns.check_bad': ['failed', '실패'],
   'dns.no_zones': ['No zones of your own (only the built-in ones).', '직접 만든 영역이 없습니다 (기본 영역만 있음).'],
   'dns.zone_add': ['Add zone', '영역 추가'], 'dns.zone_remove': ['Remove zone', '영역 삭제'],
   'dns.zone_name': ['Zone (e.g. example.lan or 111.168.192.in-addr.arpa)', '영역 (예: example.lan 또는 111.168.192.in-addr.arpa)'],
@@ -91,7 +92,8 @@ async function compare(ws, z, r) {
 }
 
 const recordsCell = z => z.records ? String(z.records.length)
-  : h('span.muted', primary(z) && z.check ? t('dns.unread') : t('dns.not_primary', { type: z.type }));
+  : h('span.muted', z.unread || (primary(z) && z.check) ? t('dns.unread') : z.in_view ? t('dns.in_view', { view: z.in_view })
+    : primary(z) ? t('dns.no_file') : t('dns.not_primary', { type: z.type || '?' }));
 
 function zoneTable(data, ws) {
   const table = dataTable({ key: 'key', pageSize: 100, empty: t('dns.no_zones'), onRow: z => ws.go('records', { zone: z.zone, view: z.view || '' }),
@@ -116,12 +118,14 @@ export const tabs = [
   { id: 'overview', label: ['Overview', '개요'], icon: 'gauge', render(el, data, ws) {
     const zones = mine(data);
     const failed = zones.filter(z => z.check && !z.check.ok).length;
+    const unread = zones.filter(z => z.unread).length;    // not read is not "passed": the overview says so, and the record total is partial
     el.append(...banners(data).filter(Boolean));
     if (data.error) return;
     el.append(card(t('dns.zone'), kv([
       [t('dns.zone'), t('dns.zones_n', { f: zones.filter(z => z.kind !== 'reverse').length, r: zones.filter(z => z.kind === 'reverse').length })],
-      [t('dns.records'), t('dns.records_n', { n: zones.reduce((a, z) => a + (z.records?.length || 0), 0) })],
-      [t('dns.check'), failed ? h('span.badge.err', t('dns.failed_n', { n: failed })) : h('span.badge.ok', t('dns.check_ok'))],
+      [t('dns.records'), [t('dns.records_n', { n: zones.reduce((a, z) => a + (z.records?.length || 0), 0) }), unread ? h('span.muted.small', ` (${t('dns.unread_n', { n: unread })})`) : null]],
+      [t('dns.check'), h('div.row', { style: { gap: '6px' } }, failed ? h('span.badge.err', t('dns.failed_n', { n: failed })) : null,
+        unread ? h('span.badge.warn', t('dns.unread_n', { n: unread })) : null, !failed && !unread ? h('span.badge.ok', t('dns.check_ok')) : null)],
       [t('dns.state'), ws.running() ? h('div.row', { style: { gap: '8px' } }, h('span.badge.ok', t('dns.state_on')), prov('runtime')) : ws.notRunning()]]),
     { actions: [prov('loaded'), canAddZone(data) ? h('button.btn.sm.primary', { onclick: () => addZone(ws) }, icon('plus', 'sm'), t('dns.zone_add')) : null] }));
   } },
@@ -179,11 +183,12 @@ export const tabs = [
   { id: 'check', label: ['Checks', '검사'], icon: 'check', render(el, data) {
     el.append(...banners(data).filter(Boolean));
     if (data.error) return;
-    const checked = mine(data).filter(z => z.check);
+    const checked = mine(data).filter(z => z.check || z.unread);
     el.append(card(t('dns.check'), checked.length ? h('div.stack', { style: { gap: '8px' } }, checked.map(z => h('div',
-      h('div.row', { style: { gap: '8px', flexWrap: 'wrap', alignItems: 'center' } }, h('span.badge', { class: z.check.ok ? 'ok' : 'err' }, t(z.check.ok ? 'dns.check_ok' : 'dns.check_bad')),
+      h('div.row', { style: { gap: '8px', flexWrap: 'wrap', alignItems: 'center' } },
+        z.unread ? h('span.badge.warn', t('dns.unread')) : h('span.badge', { class: z.check.ok ? 'ok' : 'err' }, t(z.check.ok ? 'dns.check_ok' : 'dns.check_bad')),
         h('b.mono', z.view ? `${z.zone} (${z.view})` : z.zone), h('span.mono.tiny.muted', { style: { overflowWrap: 'anywhere' } }, `named-checkzone ${z.zone} ${z.path || z.file}`)),
-      z.check.ok ? null : h('pre.code.plain.small', z.check.output)))) : h('div.muted.small', t('dns.no_zones')), { actions: [prov('config')] }));
+      z.unread ? [h('div.small.muted', t('dns.unread_p')), h('pre.code.plain.small', z.unread)] : z.check.ok ? null : h('pre.code.plain.small', z.check.output)))) : h('div.muted.small', t('dns.no_zones')), { actions: [prov('config')] }));
   } },
   { id: 'logs', label: ['Logs', '로그'], icon: 'logs', render(el, data, ws) {
     el.append(h('div', prov('history')));

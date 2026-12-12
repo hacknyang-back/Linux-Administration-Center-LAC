@@ -7,6 +7,7 @@ addStrings({
   'logs.logins': ['Logins', '로그인 기록'], 'logs.local': ['local', '로컬'], 'logs.active': ['logged in', '접속 중'], 'logs.when': ['When', '시각'], 'logs.from': ['From', '접속 주소'],
   'logs.until': ['Until (duration)', '종료 (시간)'], 'logs.history': ['Login history', '로그인 기록'], 'logs.failed': ['Failed logins', '로그인 실패'], 'logs.since': ['since', '시작'],
   'logs.no_failed': ['No failed logins recorded.', '기록된 로그인 실패가 없습니다.'], 'logs.failed_by_host': ['Failed logins by address', '주소별 로그인 실패'], 'logs.failed_by_user': ['Failed logins by user name', '사용자 이름별 로그인 실패'],
+  'logs.unknown': ['unknown (lastb could not be read)', '알 수 없음 (lastb 를 읽지 못함)'], 'logs.last_failed': ['last could not read the login records', 'last 가 로그인 기록을 읽지 못했습니다'],
   'logs.logins_help': ['last reads /var/log/wtmp (logins, reboots; "crash"/"down" = the system went away while logged in), lastb reads /var/log/btmp (failed logins, root only). Many failures from one address usually mean password guessing over SSH.',
     'last 는 /var/log/wtmp (로그인, 재부팅. "crash"/"down" = 로그인 중 시스템이 꺼짐), lastb 는 /var/log/btmp (로그인 실패, root 만) 를 읽습니다. 한 주소에서 실패가 많으면 보통 SSH 비밀번호 대입 공격입니다.'],
   'logs.desc': ['The systemd journal (journalctl) and classic text logs under /var/log. Filters map 1:1 to journalctl options shown below.', 'systemd 저널(journalctl)과 /var/log 의 텍스트 로그입니다. 필터는 아래 표시된 journalctl 옵션과 1:1 로 대응합니다.'],
@@ -45,14 +46,15 @@ export async function render(root, ctx) {
     const host = x => x === '0.0.0.0' ? h('span.muted', t('logs.local')) : h('span.mono', x);
     const st = r => r.state === 'active' ? h('span.badge.ok', t('logs.active')) : r.state ? h('span.badge', { class: /crash|down/.test(r.state) ? 'warn' : '' }, r.state)
       : h('span.mono.small', `${time(r.end)}${r.duration ? `  (${r.duration})` : ''}`);
-    const counts = (title, rows) => card(title, rows.length ? h('div.stack', { style: { gap: '4px' } }, rows.map(([k, n]) => h('div.row', { style: { justifyContent: 'space-between' } }, h('span.mono.small', k), h('b', n)))) : h('div.muted.small', '—'), { iconName: 'alert' });
+    const unread = d.failed_status.status !== 'success';      // lastb could not be read: the counts are unknown, not zero
+    const counts = (title, rows) => card(title, unread ? h('div.muted.small', t('logs.unknown')) : rows.length ? h('div.stack', { style: { gap: '4px' } }, rows.map(([k, n]) => h('div.row', { style: { justifyContent: 'space-between' } }, h('span.mono.small', k), h('b', n)))) : h('div.muted.small', '—'), { iconName: 'alert' });
     const failed = d.failed_status.status !== 'success' ? h('div.muted.small', d.failed_status.message || d.failed_status.status)
       : dataTable({ key: 'start', rows: d.failed.rows, empty: t('logs.no_failed'), search: true, columns: [
         { key: 'start', label: t('logs.when'), render: r => h('span.mono.small', time(r.start)) }, { key: 'user', label: t('user'), render: r => h('b.mono', r.user) },
         { key: 'tty', label: 'TTY', render: r => h('span.small', r.tty || '—') }, { key: 'host', label: t('logs.from'), render: r => host(r.host) }] }).el;
     clear(body, h('div.stack', { style: { gap: '14px' } },
       h('div.grid.c2', counts(t('logs.failed_by_host'), d.by_host), counts(t('logs.failed_by_user'), d.by_user)),
-      card(`${t('logs.history')} (last)`, dataTable({ key: 'start', rows: d.last.rows, search: true, columns: [
+      card(`${t('logs.history')} (last)`, d.last_status?.status === 'failed' ? h('div.guard.warn', icon('alert'), h('div', h('b', t('logs.last_failed')), h('div.small.mono', d.last_status.message || ''))) : dataTable({ key: 'start', rows: d.last.rows, search: true, columns: [
         { key: 'start', label: t('logs.when'), render: r => h('span.mono.small', time(r.start)) },
         { key: 'user', label: t('user'), render: r => r.kind === 'boot' ? h('span.badge.info', r.user) : h('b.mono', r.user) },
         { key: 'tty', label: 'TTY', render: r => h('span.small', r.tty || '—') }, { key: 'host', label: t('logs.from'), render: r => host(r.host) },

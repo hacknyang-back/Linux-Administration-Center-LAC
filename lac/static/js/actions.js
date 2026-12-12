@@ -1,7 +1,7 @@
 // GUI ⇄ CLI: every change goes through this dialog.
 //   1. will run (live preview from the registry)   2. what really ran   3. output + exit code
 //   4. success/failure   5. verification commands + results   6. copy buttons
-import { api } from './api.js';
+import { api, getTarget } from './api.js';
 import { t } from './i18n.js';
 import { h, clear, icon, modal, cmdLine, debounce, toast, statusBadge, fmt } from './ui.js';
 import { pickPath } from './files.js';
@@ -106,8 +106,9 @@ function renderPreview(p) {
   const prompt = p.privileged && !remote ? '#' : '$';
   return h('div', [
     p.no_change ? h('div.guard.confirm', icon('info'), h('div', p.no_change)) : null,
-    h('h4', icon('terminal', 'sm'), t('will_run'), remote ? [h('span.badge.accent', icon('globe', 'sm'), p.target), h('span.badge', p.via === 'ssh' ? 'SSH' : 'Ansible'), p.privileged ? h('span.badge.warn', icon('shield', 'sm'), p.via === 'ssh' ? 'sudo -n' : 'sudo (--become)') : null]
-      : p.privileged ? h('span.badge.warn', { title: t('helper_explain') }, icon('shield', 'sm'), t('as_root_helper')) : h('span.badge', t('as_user'))),
+    h('h4', icon('terminal', 'sm'), t('will_run'), remote ? [h('span.badge.accent', icon('globe', 'sm'), p.server || p.target), h('span.badge', p.via === 'ssh' ? 'SSH' : 'Ansible'), p.privileged ? h('span.badge.warn', icon('shield', 'sm'), p.via === 'ssh' ? 'sudo -n' : 'sudo (--become)') : null]
+      : [p.server ? h('span.badge', icon('server', 'sm'), p.server) : null,
+        p.privileged ? h('span.badge.warn', { title: t('helper_explain') }, icon('shield', 'sm'), t('as_root_helper')) : h('span.badge', t('as_user'))]),
     p.planned.length ? p.planned.map(s => [cmdLine(s.kind === 'api' ? s.display.replace('[internal API] ', '') : s.display, s.kind, s.kind === 'api' ? 'API' : prompt),
       s.note ? h('div.note', s.note) : null]) : h('div.muted.small', t('nothing_to_run')),
     p.cli_equivalent && p.cli_equivalent.length ? [h('h4', { style: { marginTop: '12px' } }, icon('book', 'sm'), t('cli_equiv_title')),
@@ -168,8 +169,10 @@ export function renderResult(res, { compact = false } = {}) {
 // ---------------------------------------------------------------- the dialog
 export function runAction(opts) {
   return new Promise(resolve => {
-    const { action, title, iconName = 'zap', fields = [], values = {}, fixed = {}, toArgs, submitLabel, intro, extra, target, size = 'wide' } = opts;
-    // target: pin the server (the editor saves to the server it opened the file on, even if the selector changes meanwhile)
+    const { action, title, iconName = 'zap', fields = [], values = {}, fixed = {}, toArgs, submitLabel, intro, extra, size = 'wide' } = opts;
+    // the server is pinned when the dialog opens: what the preview showed for it is what runs on it, whatever the selector
+    // does meanwhile (the editor passes the server it opened the file on)
+    const target = opts.target ?? getTarget();
     let preview = null, done = false, running = false, result = null;
     let revision = 0;
     const confirmBox = h('div');
@@ -271,7 +274,7 @@ export function rollbackControls(rb, after) {
   const iv = setInterval(tick, 500); tick();
   // remote: the timer lives on the target (systemd); a failed keep (e.g. SSH cut) means the target WILL revert
   const failed = r => { if (r.ok) return false; toast(t('rollback_cmd_failed'), r.command || '', 'error'); return true; };
-  return h('div.row', { style: { gap: '6px' } }, h('span.small', rb.remote ? `${rb.remote} · ${t('auto_rollback_on_target')}` : t('auto_rollback_in')), count,
+  return h('div.row', { style: { gap: '6px' } }, h('span.small', rb.remote ? `${rb.remote} · ${t('auto_rollback_on_target')}` : `${t('rb_manager')} · ${t('auto_rollback_in')}`), count,   // which machine reverts, on every page
     h('button.btn.ok.sm', { onclick: async () => { const r = await api.post(`/api/rollbacks/${rb.id}/confirm`); if (failed(r)) return; clearInterval(iv); toast(t('change_kept'), r.command || '', 'success'); window.dispatchEvent(new CustomEvent('lac:rollback-cleared')); after && after(); } }, icon('check', 'sm'), t('keep_changes')),
     h('button.btn.danger.sm', { onclick: async () => { const r = await api.post(`/api/rollbacks/${rb.id}/revert`); if (failed(r)) return; clearInterval(iv); toast(t('rolled_back'), r.command || '', 'warn'); window.dispatchEvent(new CustomEvent('lac:rollback-cleared')); window.dispatchEvent(new CustomEvent('lac:action-done', { detail: {} })); after && after(); } }, icon('undo', 'sm'), t('revert_now')));
 }
@@ -279,19 +282,49 @@ export function rollbackControls(rb, after) {
 // quick: run without a form (e.g. Start service) — still shows the preview first
 export const quick = (action, args, title, iconName, submitLabel) => runAction({ action, title, iconName, fixed: args, submitLabel });
 
-// sequential batch (multi-select) with one summary
-export async function runBatch(title, items) {
+// sequential batch (multi-select) with one summary. Every item is previewed first, on the server pinned when the panel
+// opened: its command and guards are shown, a 'deny' or 'retype' item is not run from here, and 'confirm' guards need the
+// admin's own tick — the batch never confirms on the admin's behalf.
+export async function runBatch(title, items, target = getTarget()) {
   const list = h('div');
-  const m = modal({ title, iconName: 'layers', size: 'sheet narrow', body: h('div.sheet-single', list), foot: [h('button.btn.primary', { onclick: () => m.close() }, t('close'))] });
+  const ok = h('input', { type: 'checkbox' });
+  const confirmRow = h('label.row', { style: { gap: '8px', marginTop: '10px' } }, ok, t('i_understand'));
+  const go = h('button.btn.primary', { disabled: true }, icon('play', 'sm'), t('run'));
+  const m = modal({ title, iconName: 'layers', size: 'sheet narrow', body: h('div.sheet-single', list),
+    foot: [h('button.btn', { onclick: () => m.close() }, t('cancel')), go] });
+  const plans = [];
   for (const it of items) {
+    let p;
+    try { p = await api.preview(it.action, it.args, target); } catch (e) { p = { ok: false, error: e.detail || String(e) }; }
+    const g = (p && p.guards) || [];
+    const blocked = !p.ok ? (p.error || t('status.invalid')) : g.some(x => x.level === 'deny') ? t('batch.denied')
+      : g.some(x => x.level === 'retype') ? t('batch.retype') : null;
+    plans.push({ it, p, g, blocked });
+    list.append(h('div.step', h('div.step-head', blocked ? statusBadge('invalid') : h('span.badge', t('batch.ready')), h('b', it.label),
+      p.server ? h('span.badge.outline', icon('server', 'sm'), p.server) : null),
+      (p.planned || []).map(s => cmdLine(s.display, s.kind)),
+      g.map(x => h('div.guard', { class: x.level }, icon(x.level === 'warn' ? 'info' : 'alert'), h('div', x.message))),
+      blocked ? h('div.small.muted', blocked) : null));
+  }
+  const runnable = plans.filter(x => !x.blocked);
+  const needsTick = runnable.some(x => x.g.some(y => y.level === 'confirm'));
+  if (needsTick) list.append(confirmRow);
+  const upd = () => { go.disabled = !runnable.length || (needsTick && !ok.checked); };
+  ok.onchange = upd; upd();
+  if (!runnable.length) list.append(h('div.guard.warn', icon('alert'), h('div', t('batch.none'))));
+  await new Promise(res => { go.onclick = res; });
+  clear(list);
+  clear(m.foot, h('button.btn.primary', { onclick: () => m.close() }, t('close')));
+  for (const { it, g } of runnable) {
     const row = h('div.step', h('div.step-head', h('span.spinner'), h('b', it.label)));
     list.append(row);
     let res;
-    try { res = await api.run(it.action, it.args, { confirm: true, confirm_text: it.confirm_text }); }
+    try { res = await api.run(it.action, it.args, { confirm: g.some(x => x.level === 'confirm') && ok.checked }, target); }
     catch (e) { res = { status: 'failed', message: e.detail, steps: [], checks: [] }; }
     history.unshift({ ...res, at: Date.now() });
     clear(row, h('div.step-head', statusBadge(res.status), h('b', it.label), res.message ? h('span.muted.small', res.message) : null),
       h('details.out', h('summary', t('details')), renderResult(res, { compact: true })));
   }
+  plans.filter(x => x.blocked).forEach(x => list.append(h('div.step', h('div.step-head', h('span.badge', t('batch.skipped')), h('b', x.it.label), h('span.muted.small', x.blocked)))));
   window.dispatchEvent(new CustomEvent('lac:action-done', { detail: {} }));
 }

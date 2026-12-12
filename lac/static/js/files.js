@@ -146,7 +146,8 @@ export function explorer({ path = '', multiple = true, mode = 'any', onSelect = 
       if (!same) { st.q = ''; filter.value = ''; }
     } catch (e) {
       toast(t('cannot_open'), `${p}: ${t('err.' + e.detail) || e.detail}`, 'error');
-      if (!st.data) { st.data = { entries: [], path: p }; }
+      // nothing was read: say so — an unread folder is not an empty one
+      if (!st.data) { st.data = { entries: [], path: p, unread: `${t('err.' + e.detail) || e.detail || e.message}` }; }
     }
     const srv = st.data.server;
     clear(serverChip, srv ? [icon(srv.remote ? 'globe' : 'server', 'sm'), h('b', srv.name), h('span', srv.remote ? t('tg.remote_short') : t('tg.local_short'))] : getTarget());
@@ -166,6 +167,8 @@ export function explorer({ path = '', multiple = true, mode = 'any', onSelect = 
     const span = compact ? 4 : 7;
     if (d.error === 'permission_denied') {
       clear(listBody, h('tr', h('td', { colSpan: span }, h('div.empty', icon('lock'), t('dir_no_permission', { user: '' }), h('div.small', t('dir_no_permission_hint'))))));
+    } else if (d.unread) {
+      clear(listBody, h('tr', h('td', { colSpan: span }, h('div.empty', icon('alert'), t('cannot_open'), h('div.small.mono', `${d.path || '~'}: ${d.unread}`)))));
     } else if (!d.entries.length) {
       clear(listBody, h('tr', h('td', { colSpan: span }, h('div.empty', icon('folder'), t('empty_folder')))));
     } else if (!rows.length) {

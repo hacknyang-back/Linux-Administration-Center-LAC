@@ -7,7 +7,7 @@ import { THRESHOLDS, CPU_WINDOW, usageState, sustained, gauge } from '../../hn/h
 
 addStrings({
   'dash.desc': ['Live state of this machine, sampled every 2 seconds from /proc and standard tools.', '/proc 와 표준 도구에서 2초마다 수집한 이 컴퓨터의 실시간 상태입니다.'],
-  'dash.cpu': ['CPU', 'CPU'], 'dash.live': ['Live', '실시간'], 'dash.memory': ['Memory', '메모리'], 'dash.swap': ['Swap', '스왑'], 'dash.disk_root': ['Disk /', '디스크 /'],
+  'dash.cpu': ['CPU', 'CPU'], 'dash.live': ['Live', '실시간'], 'dash.stale': ['Not updated since {t}', '{t} 이후 갱신 안 됨'], 'dash.memory': ['Memory', '메모리'], 'dash.swap': ['Swap', '스왑'], 'dash.disk_root': ['Disk /', '디스크 /'],
   'dash.net': ['Network', '네트워크'], 'dash.uptime': ['Uptime', '가동 시간'], 'dash.load': ['Load average', '평균 부하'],
   'dash.cpu_history': ['CPU & memory', 'CPU와 메모리'], 'dash.net_history': ['Network throughput', '네트워크 처리량'], 'dash.last5': ['last 5 min', '최근 5분'],
   'dash.cores': ['Per core', '코어별'], 'dash.system': ['System', '시스템'], 'dash.disks': ['Filesystems', '파일시스템'], 'dash.services': ['Key services', '주요 서비스'],
@@ -84,7 +84,8 @@ export async function render(root, ctx) {
   let d = null;
   async function recent() {
     let items = [];
-    try { items = (await api.get('/api/audit', { limit: 5 })).items; } catch { /* audit optional here */ }
+    // the history of the server this dashboard shows, not of every server
+    try { items = (await api.get('/api/audit', { limit: 5, target: ctx.target ? String(ctx.target.id) : 'local' })).items; } catch { /* audit optional here */ }
     clear(actBox, items.length ? items.map(r => {
       const s = (r.steps || [])[0];
       return h('a.svc-row', { href: `#/audit?id=${r.id}`, style: { color: 'inherit', textDecoration: 'none' } },
@@ -99,10 +100,11 @@ export async function render(root, ctx) {
     netChart.set([hist.map(p => p.rx), hist.map(p => p.tx)]);
     netSpark.set([hist.map(p => p.rx), hist.map(p => p.tx)]);
     const i = d.info;
-    clear(heroTop, h('span.badge.ok', h('span.dot.ok'), t('dash.live')), ctx.target ? h('span.badge.accent', icon('globe', 'sm'), `ssh ${ctx.target.user}@${ctx.target.host}`) : null, h('span', i.os));
+    liveEl = h('span.badge.ok', h('span.dot.ok'), t('dash.live'));
+    clear(heroTop, liveEl, ctx.target ? h('span.badge.accent', icon('globe', 'sm'), `ssh ${ctx.target.user}@${ctx.target.host}`) : null, h('span', i.os));
     heroTitle.textContent = i.hostname;
     clear(heroMeta, h('span', icon('cpu'), `${i.cores} ${t('cores')} · ${i.cpu_model}`), h('span', icon('layers'), `${i.kernel} · ${i.arch}`),
-      h('span', icon('clock'), t('dash.uptime'), ' ', h('b', { id: 'uptime' }, fmt.dur(d.uptime))), i.virtualization ? h('span', icon('server'), i.virtualization) : null);
+      h('span', icon('clock'), t('dash.uptime'), ' ', uptimeEl = h('b', fmt.dur(d.uptime))), i.virtualization ? h('span', icon('server'), i.virtualization) : null);
     clear(diskBox, d.disks.map(x => h('div.fs-row', h('div.fs-top', h('b', { title: x.target }, x.target), h('span', `${x.percent}% · ${t('used_of', { used: fmt.bytes(x.used), total: fmt.bytes(x.size) })}`)),
       bar(x.percent, RO.includes(x.fstype) ? 'neutral' : ''), h('div.sub.tiny.muted', { style: { marginTop: '5px' } }, `${x.source} · ${x.fstype}`))));
     clear(svcBox, d.services.map(s => {
@@ -142,18 +144,26 @@ export async function render(root, ctx) {
     if (!ctx.target) rows.push(row(hs.usable && hs.current ? 'ok' : 'crit', t('dash.check_helper'), t('sum.helper'), null));
     clear(sumBox, rows);
   }
-  let last = 0;
+  let last = 0, liveEl = null, uptimeEl = null;
+  // 'Live' only while new samples arrive: a failed poll (server unreachable) or a sample older than 10 s turns the badge
+  // into 'not updated since …' — old values are never shown as the current state
+  const setLive = ok => {
+    if (!liveEl) return;
+    liveEl.className = `badge ${ok ? 'ok' : 'warn'}`;
+    clear(liveEl, h('span.dot', { class: ok ? 'ok' : 'warn' }), ok ? t('dash.live') : t('dash.stale', { t: last ? new Date(last * 1000).toLocaleTimeString() : '—' }));
+  };
   async function poll() {
     try {
       const m = await api.get('/api/metrics');
+      setLive(!!m.latest && (m.now ?? Date.now() / 1000) - m.latest.t < 10);   // both times from the manager's clock
       if (m.latest && m.latest.t !== last) {
         last = m.latest.t;
         d.memory = m.memory; d.load = m.load;
         cpuChart.push([m.latest.cpu, m.latest.mem]); netChart.push([m.latest.rx, m.latest.tx]); netSpark.push([m.latest.rx, m.latest.tx]);
         tick(m.latest);
-        const u = document.getElementById('uptime'); if (u) u.textContent = fmt.dur(m.uptime);
+        if (uptimeEl) uptimeEl.textContent = fmt.dur(m.uptime);
       }
-    } catch { /* keep polling */ }
+    } catch { setLive(false); /* keep polling */ }
   }
   await full();
   const iv = setInterval(poll, 2000);

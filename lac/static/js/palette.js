@@ -1,6 +1,6 @@
 // Command palette (Ctrl/⌘+K): jump to any page, user, group, service or guide command, or run a shell command
 // such as theme/language — without leaving the current screen. Read-only lookups use the existing APIs.
-import { api } from './api.js';
+import { api, getTarget } from './api.js';
 import { t, addStrings } from './i18n.js';
 import { h, clear, icon } from './ui.js';
 
@@ -13,11 +13,14 @@ addStrings({
   'pal.searching': ['Searching…', '검색 중…'],
 });
 
-let cache = null;
+let cache = null, cacheFor = null;     // users, groups and services of ONE server: another server's are never listed
 async function entities() {
-  if (cache) return cache;
+  const target = getTarget();
+  if (cache && cacheFor === target) return cache;
   const safe = p => p.catch(() => null);
-  const [u, g, s, gd] = await Promise.all([safe(api.get('/api/users')), safe(api.get('/api/groups')), safe(api.get('/api/services')), safe(api.get('/api/guide'))]);
+  const [u, g, s, gd] = await Promise.all([safe(api.get('/api/users', undefined, target)), safe(api.get('/api/groups', undefined, target)),
+    safe(api.get('/api/services', undefined, target)), safe(api.get('/api/guide', undefined, target))]);
+  cacheFor = target;
   cache = {
     users: (u?.users || []).map(x => ({ label: x.name, sub: x.comment || `UID ${x.uid}`, icon: 'user', href: `#/users?q=${encodeURIComponent(x.name)}` })),
     groups: (g?.groups || []).map(x => ({ label: x.name, sub: `GID ${x.gid}`, icon: 'users', href: `#/groups?q=${encodeURIComponent(x.name)}` })),

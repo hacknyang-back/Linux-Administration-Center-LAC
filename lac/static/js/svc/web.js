@@ -11,6 +11,7 @@ addStrings({
   'web.check_failed': ['The configuration test failed; the list may be incomplete or unknown.', '설정 검사에 실패해 목록이 불완전하거나 알 수 없습니다.'],
   'web.includes': ['This block includes other files, so this is only a part of the site: {f}', '이 블록은 다른 파일을 포함하므로 사이트의 일부만 보입니다: {f}'],
   'web.unread': ['The file of this site could not be read, so its root, proxy targets, certificate and logs are unknown.', '이 사이트의 파일을 읽지 못해 문서 루트, 프록시 대상, 인증서, 로그를 알 수 없습니다.'],
+  'web.tls_outer': ['HTTPS — certificate set outside this block', 'HTTPS — 인증서는 상위 블록에 설정'],
   'web.partial': ['partial', '일부'], 'web.tls': ['HTTPS certificate', 'HTTPS 인증서'], 'web.no_tls': ['No certificate in this block', '이 블록에는 인증서 설정 없음'],
   'web.days': ['{n} days left', '{n}일 남음'], 'web.expired': ['expired', '만료됨'], 'web.cert_error': ['certificate could not be read', '인증서를 읽지 못함'],
   'web.logs': ['Log files', '로그 파일'], 'web.default': ['distribution default', '배포판 기본값'],
@@ -50,6 +51,9 @@ const requestable = url => /^https?:\/\/[A-Za-z0-9.-]+(:\d+)?(\/[A-Za-z0-9._~/-]
 
 const unknown = () => h('span.muted.small', t('svc.unknown'));
 
+// listens with TLS (nginx 'listen 443 ssl', an Apache host on :443) although this block names no certificate
+const https = listen => listen.some(l => /\bssl\b|(^|:)443\b/.test(l));
+
 function tlsBadge(tls) {
   if (!tls) return h('span.muted.small', '—');
   if (tls.error) return badge('warn', t('web.cert_error'));
@@ -88,7 +92,7 @@ export function webConsole(kind) {
       s.includes?.length ? warn(t('web.includes', { f: s.includes.join(', ') })) : null,
       s.unread ? kv([['listen', mono(K.listen(s).join(', '))], ['server name', mono(name)]]) : kv([['listen', mono(K.listen(s).join(', '))], ['server name', mono(name)], [t('web.root'), mono(s.root)],
         [t('web.targets'), K.proxy(s).length ? h('div', K.proxy(s).map(p => row(mono(p), badge('', t('web.not_probed'))))) : '—'],
-        [t('web.tls'), s.tls ? h('div', row(tlsBadge(s.tls), mono(s.tls.cert)), h('div.tiny.muted', { style: wrap }, s.tls.error || `${s.tls.subject || ''} · ${s.tls.not_after}`)) : t('web.no_tls')],
+        [t('web.tls'), s.tls ? h('div', row(tlsBadge(s.tls), mono(s.tls.cert)), h('div.tiny.muted', { style: wrap }, s.tls.error || `${s.tls.subject || ''} · ${s.tls.not_after}`)) : https(K.listen(s)) ? t('web.tls_outer') : t('web.no_tls')],
         [t('web.logs'), h('div', ['access', 'error'].map(k => row(h('span.tiny.muted', k), mono(s.logs[k]), s.logs.default.includes(k) ? badge('', t('web.default')) : null)))]]),
       h('b.small', t('web.open_file')), row(mono(s.line ? `${s.file}:${s.line}` : s.file),
         h('button.btn.sm', { onclick: () => ws.openFile(s.file) }, icon('eye', 'sm'), t('inf.cfg_open')),
@@ -107,10 +111,10 @@ export function webConsole(kind) {
     { id: 'sites', label: ['Sites', '사이트'], icon: 'server', render(el, data, ws) {
       el.append(...banners(data, ws));
       el.append(listCard(t('web.sites'), [
-        { key: 'names', label: 'server name', sort: true, render: r => h('div', h('b.mono', { style: wrap }, K.names(r)), h('div.tiny.muted.mono', { style: wrap }, r.file)) },
+        { key: 'names', label: 'server name', sort: r => String(K.names(r)), render: r => h('div', h('b.mono', { style: wrap }, K.names(r)), h('div.tiny.muted.mono', { style: wrap }, r.file)) },
         { key: 'listen', label: 'listen', render: r => mono(K.listen(r).join(', ')) },
         { key: 'target', label: 'proxy / root', render: r => r.unread ? unknown() : mono(K.proxy(r).join(', ') || r.root) },
-        { key: 'tls', label: 'TLS', render: r => r.unread ? unknown() : tlsBadge(r.tls) },
+        { key: 'tls', label: 'TLS', render: r => r.unread ? unknown() : !r.tls && https(K.listen(r)) ? badge('', t('web.tls_outer')) : tlsBadge(r.tls) },
         { key: 'ops', label: '', render: r => { const nm = K.lacName(r.file);
           return row(r.includes?.length ? badge('warn', t('web.partial')) : null, nm ? badge('info', 'LAC') : h('span.tiny.muted', t('inf.nfs_manual')),
             nm ? h('button.btn.sm.danger', { onclick: e => { e.stopPropagation(); ws.action({ action: K.remove, title: `${t('inf.nfs_remove')}: lac-${nm}`, iconName: 'x', fixed: { name: nm } }); } }, t('inf.nfs_remove')) : null); } }],

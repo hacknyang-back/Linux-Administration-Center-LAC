@@ -6,12 +6,12 @@ import { renderResult } from '../actions.js';
 addStrings({
   'aud.desc': ['Every action LAC ran — who, when, what, the exact commands, exit codes and verification. Passwords and passphrases are never stored.', 'LAC 가 실행한 모든 작업 — 누가, 언제, 무엇을, 정확한 명령, 종료 코드, 검증 결과. 비밀번호·패스프레이즈는 저장하지 않습니다.'],
   'aud.actor': ['Actor', '실행자'], 'aud.action': ['Action', '작업'], 'aud.verified': ['Verified', '검증'], 'aud.duration': ['Duration', '소요'], 'aud.total': ['Total', '전체'], 'aud.export': ['Export JSON', 'JSON 내보내기'],
-  'aud.any_status': ['Any status', '모든 상태'], 'aud.any_area': ['Any area', '모든 영역'], 'aud.source': ['Source', '경로'],
+  'aud.any_status': ['Any status', '모든 상태'], 'aud.only_target': ['Only server: {name}', '이 서버만: {name}'], 'aud.all_targets': ['Show all servers', '모든 서버 보기'], 'aud.manager': ['this manager (local)', '관리 서버 (로컬)'], 'aud.any_area': ['Any area', '모든 영역'], 'aud.source': ['Source', '경로'],
 });
 
 export async function render(root, ctx) {
   const stats = h('div.row', { style: { gap: '8px', margin: '0 0 12px' } });
-  const f = { area: '', status: '', q: '' };
+  const f = { area: '', status: '', q: '', target: ctx.params.target || '' };
   let items = [];
   const table = dataTable({ key: 'id', search: false, pageSize: 100, columns: [
     { key: 'id', label: '#', num: true, sort: true }, { key: 'ts', label: t('time'), sort: true, render: r => h('span.small', { style: { whiteSpace: 'nowrap' } }, fmt.time(r.ts)) },
@@ -29,7 +29,12 @@ export async function render(root, ctx) {
     ['success', 'failed', 'no_change', 'permission_required', 'confirmation_required', 'unsupported'].map(s => h('option', { value: s }, t('status.' + s))));
   const qIn = h('input', { type: 'search', placeholder: t('search'), oninput: debounce(e => { f.q = e.target.value; load(); }, 300) });
   const exportBtn = h('button.btn', { onclick: () => { const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(items, null, 2)], { type: 'application/json' })), download: 'lac-audit.json' }); a.click(); } }, icon('download', 'sm'), t('aud.export'));
-  root.append(pageHead('history', t('nav.audit'), t('aud.desc'), [exportBtn]), stats,
+  // opened from a service console: only the server that console shows, said above the table and removable
+  const only = h('div');
+  const paintOnly = () => clear(only, f.target ? h('div.guard.info', { style: { marginBottom: '12px' } }, icon('server'), h('div', t('aud.only_target', { name: f.target === 'local' ? t('aud.manager') : (ctx.target && String(ctx.target.id) === f.target ? ctx.target.name : f.target) }), ' ',
+    h('button.linkish', { onclick: () => { f.target = ''; paintOnly(); load(); } }, t('aud.all_targets')))) : null);
+  paintOnly();
+  root.append(pageHead('history', t('nav.audit'), t('aud.desc'), [exportBtn]), stats, only,
     h('div.card', h('div.toolbar', h('div.search', icon('search'), qIn), areaSel, stSel, h('div.spacer'), h('button.btn.sm', { onclick: load }, icon('refresh', 'sm'))), table.el));
 
   async function load() {

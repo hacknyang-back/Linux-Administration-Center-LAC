@@ -95,7 +95,7 @@ export async function render(root, ctx) {
         h('button.btn.sm.primary', { onclick: e => testOne(s, e.currentTarget) }, icon('pulse', 'sm'), t('srv.check')),
         h('button.btn.sm', { onclick: () => hostKey(s) }, icon('key', 'sm'), t('srv.hostkey')),
         h('button.btn.sm', { disabled: on, onclick: () => selectTarget(s.id) }, icon(on ? 'check' : 'enter', 'sm'), t(on ? 'srv.managing' : 'srv.manage')),
-        h('button.btn.sm', { onclick: () => { location.hash = '#/terminal'; selectTarget(s.id); } }, icon('terminal', 'sm'), t('srv.terminal')),
+        h('button.btn.sm', { onclick: () => selectTarget(s.id, '#/terminal') }, icon('terminal', 'sm'), t('srv.terminal')),
         h('button.btn.sm.ghost', { onclick: () => edit(s) }, icon('edit', 'sm'), t('srv.edit')),
         h('button.btn.sm.ghost', { onclick: () => remove(s) }, icon('trash', 'sm'), t('srv.delete')))));
   }
@@ -178,7 +178,9 @@ export async function render(root, ctx) {
       save.disabled = true;
       try {
         await api.post(s ? `/api/servers/${s.id}/update` : '/api/servers', { name: v.name, host: v.host, port: v.port, user: v.user, role: v.role, note: v.note });
-        m.close(); load();
+        m.close();
+        if (s && ctx.target && ctx.target.id === s.id) return selectTarget(s.id);    // the header names the server as it is now
+        load();
       } catch (e) {
         const [field, ...msg] = String(e.detail || '').split(': ');
         if (!form.setError(field, msg.join(': '))) toast(t('status.failed'), e.detail, 'error');

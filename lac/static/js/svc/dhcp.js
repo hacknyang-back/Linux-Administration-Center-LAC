@@ -27,7 +27,8 @@ addStrings({
   'dhcp.add_host': ['Add reservation', '예약 추가'], 'dhcp.host_name': ['Name', '이름'],
   'dhcp.basis': ['Times are written in the lease file as {basis}; the columns show them in your browser\'s time zone.', '임대 파일의 시각 기준은 {basis} 이고, 표에는 브라우저의 시간대로 바꿔 보여 줍니다.'],
   'dhcp.not_online': ['A lease that has not expired does not mean the device is connected now.', '임대가 만료 전이라고 그 기기가 지금 연결되어 있다는 뜻은 아닙니다.'],
-  'dhcp.lease_state': ['State in the lease file', '임대 파일의 상태'], 'dhcp.validity': ['Validity', '유효 기간'], 'dhcp.valid': ['not expired', '만료 전'], 'dhcp.expired': ['expired', '만료됨'],
+  'dhcp.lease_state': ['State in the lease file', '임대 파일의 상태'], 'dhcp.validity': ['Validity', '유효 기간'], 'dhcp.valid': ['not expired', '만료 전'], 'dhcp.expired': ['expired', '만료됨'], 'dhcp.abandoned': ['abandoned', 'abandoned (충돌 감지)'], 'dhcp.free': ['free (returned)', 'free (반납됨)'],
+  'dhcp.abandoned_n': ['abandoned {n} — dhcpd saw these addresses in use by someone else and does not hand them out', 'abandoned {n} — 다른 장비가 쓰는 것으로 감지되어 dhcpd 가 나눠 주지 않는 주소'],
   'dhcp.all': ['All', '전체'], 'dhcp.host': ['Host name', '호스트 이름'], 'dhcp.starts': ['Starts', '시작'], 'dhcp.ends': ['Ends', '끝'], 'dhcp.never': ['never', '만료 없음'],
   'dhcp.no_leases': ['No leases in the file.', '파일에 임대가 없습니다.'],
   'dhcp.events': ['DHCP messages in the journal', '로그에 기록된 DHCP 메시지'], 'dhcp.since': ['Period', '기간'], 'dhcp.message': ['Message', '메시지'], 'dhcp.time': ['Time', '시각'],
@@ -83,18 +84,21 @@ function subnetCard(sn, data, ws) {
 
 const when = (ts, raw) => raw === 'never' ? t('dhcp.never') : ts ? h('span.small', { title: raw }, fmt.time(ts)) : h('span.small.muted', raw || '—');
 
+const status = x => x.status || x.validity;
+
 function leaseTable(data) {
-  const badge = v => h('span.badge', { class: v === 'valid' ? 'ok' : v === 'expired' ? '' : 'warn' }, t(`dhcp.${v}`));
+  // status = the state written in the lease file together with the time: only an 'active' lease that has not ended is in use
+  const badge = v => h('span.badge', { class: v === 'valid' ? 'ok' : v === 'expired' || v === 'free' ? '' : 'warn' }, t(`dhcp.${v}`));
   const table = dataTable({ key: 'ip', pageSize: 100, empty: t('dhcp.no_leases'), searchKeys: ['ip', 'mac', 'hostname'],
-    filters: [{ key: 'validity', test: (x, v) => x.validity === v, options: [{ value: 'all', label: `${t('dhcp.validity')}: ${t('dhcp.all')}` }, ...['valid', 'expired', 'unknown'].map(v => ({ value: v, label: t(`dhcp.${v}`) }))] }],
+    filters: [{ key: 'validity', test: (x, v) => status(x) === v, options: [{ value: 'all', label: `${t('dhcp.validity')}: ${t('dhcp.all')}` }, ...['valid', 'expired', 'abandoned', 'free', 'unknown'].map(v => ({ value: v, label: t(`dhcp.${v}`) }))] }],
     columns: [
       { key: 'ip', label: 'IP', sort: true, render: r => h('b.mono.small', r.ip) },
       { key: 'mac', label: 'MAC', sort: true, render: r => h('span.mono.small', r.mac || '—') },
       { key: 'hostname', label: t('dhcp.host'), sort: true, render: r => h('span.small', { style: wrap }, r.hostname || '—') },
-      { key: 'validity', label: t('dhcp.validity'), sort: true, render: r => badge(r.validity) },
+      { key: 'validity', label: t('dhcp.validity'), sort: status, render: r => badge(status(r)) },
       { key: 'state', label: t('dhcp.lease_state'), render: r => h('span.mono.small', r.state || '—') },
-      { key: 'starts_ts', label: t('dhcp.starts'), sort: true, render: r => when(r.starts_ts, r.starts) },
-      { key: 'ends_ts', label: t('dhcp.ends'), sort: true, render: r => when(r.ends_ts, r.ends) }] });
+      { key: 'starts_ts', label: t('dhcp.starts'), sort: r => r.starts_ts ?? -1, render: r => when(r.starts_ts, r.starts) },
+      { key: 'ends_ts', label: t('dhcp.ends'), sort: r => r.ends === 'never' ? Infinity : r.ends_ts ?? -1, render: r => when(r.ends_ts, r.ends) }] });
   table.setRows(data.leases);
   return table.el;
 }
@@ -106,7 +110,8 @@ export const tabs = [
     el.append(card(t('dhcp.subnets'), kv([
       [t('dhcp.subnets'), known ? String(data.subnets.length) : t('dhcp.unknown')],
       [t('dhcp.reservations'), known ? String(data.hosts.length) : t('dhcp.unknown')],
-      [t('dhcp.validity'), data.leases ? t('dhcp.valid_n', { n: data.leases.filter(l => l.validity === 'valid').length }) : t('dhcp.unknown')],
+      [t('dhcp.validity'), data.leases ? h('div', h('div', t('dhcp.valid_n', { n: data.leases.filter(l => status(l) === 'valid').length })),
+        data.leases.some(l => status(l) === 'abandoned') ? h('div.small', h('span.badge.warn', t('dhcp.abandoned_n', { n: data.leases.filter(l => status(l) === 'abandoned').length }))) : null) : t('dhcp.unknown')],
       [t('dhcp.listen'), h('span.mono', data.interfaces.join(' ') || '—')],
       [t('dhcp.check'), data.check ? h('span.badge', { class: data.check.ok ? 'ok' : 'err' }, t(data.check.ok ? 'dhcp.ok' : 'dhcp.bad')) : '—'],
       [t('dhcp.state'), ws.running() ? h('div.row', { style: { gap: '8px' } }, h('span.badge.ok', t('dhcp.state_on')), prov('runtime')) : ws.notRunning()]]),

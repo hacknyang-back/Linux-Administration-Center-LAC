@@ -39,11 +39,11 @@ export function workspace(root, { mod, ctx }) {
   const params = { ...ctx.params };
   const summary = h('div'), bar = h('div'), body = h('div'), foot = h('div.row', { style: { gap: '8px', flexWrap: 'wrap', alignItems: 'center' } });
   const peers = GROUPS.find(([, ids]) => ids.includes(id))[1].filter(x => x !== id && CONSOLES.includes(x));
-  root.append(pageHead('database', L(mod.meta.title), mod.meta.desc ? L(mod.meta.desc) : '', [
+  root.append(h('div.svc-page', pageHead('database', L(mod.meta.title), mod.meta.desc ? L(mod.meta.desc) : '', [
     ...peers.map(x => h('a.btn', { href: `#/svc/${x}` }, serviceName(x))),
     h('a.btn', { href: `#/infra?svc=${id}` }, icon('database', 'sm'), t('svc.overview')),
     h('button.btn', { onclick: () => load() }, icon('refresh', 'sm'), t('refresh'))]),
-  h('div.stack', { style: { gap: '14px' } }, summary, bar, body, foot));
+  h('div.stack', { style: { gap: '12px' } }, summary, bar, body, foot)));
 
   const setUrl = () => {
     const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
@@ -121,14 +121,13 @@ export function workspace(root, { mod, ctx }) {
     const s = sum.services.find(x => x.id === id), [cls, key] = svcBadge(s);   // by id: never show another service in its place
     state = svcState(s);
     data = d;
-    clear(summary, card(h('span', s.title), h('div.stack', { style: { gap: '10px' } },
+    clear(summary, card(h('span', s.title), h('div.stack', { style: { gap: '8px' } },
       sum.owners_known ? null : h('div.guard.warn', icon('alert'), h('div', t('inf.owners_unknown'))),
-      svcChain(s), svcConfigs(s, target),
-      h('div.row', { style: { gap: '6px', flexWrap: 'wrap' } }, svcButtons(s, run)),
-      sourceLine(sum._source)),
-    { iconName: 'server', actions: [prov('runtime'), h('span.badge', { class: cls }, t(key))], cls: `svc-${id}` }));
+      svcChain(s),
+      h('div.svc-ops', svcConfigs(s, target), h('div.row', { style: { gap: '6px', flexWrap: 'wrap' } }, svcButtons(s, run)), sourceLine(sum._source))),
+    { iconName: 'server', actions: [prov('runtime'), h('span.badge', { class: cls }, t(key))], cls: `svc-summary svc-${id}` }));
     paintBar();
-    clear(foot, h('a.btn.sm', { href: `#/audit?q=${mod.meta.audit}` }, icon('history', 'sm'), t('svc.history')), sourceLine(d._source));
+    clear(foot, h('a.btn.sm', { href: `#/audit?q=${mod.meta.audit}&target=${encodeURIComponent(target)}` }, icon('history', 'sm'), t('svc.history')), sourceLine(d._source));
   }
 
   load();

@@ -2,7 +2,7 @@
 // status bar (last executed command), hash router and the global rollback bar.
 import { api, setCsrf, getTarget, setTarget } from './api.js';
 import { t, setLang, getLang, addStrings } from './i18n.js';
-import { h, clear, icon, drawer, toast, cmdLine, statusBadge, fmt, setPageContext } from './ui.js';
+import { h, clear, icon, drawer, closeDrawers, toast, cmdLine, statusBadge, fmt, setPageContext } from './ui.js';
 import { history, rollbackControls } from './actions.js';
 import { openPalette } from './palette.js';
 import { SERVICES, serviceName } from './svc/catalog.js';
@@ -203,11 +203,13 @@ async function openTargets() {
 export async function selectTarget(id, hash = null) {
   if (state.page && state.page.canLeave && !(await state.page.canLeave())) return;
   if (state.page && state.page.destroy) { state.page.destroy(); state.page = null; }
-  setTarget(id);
+  navSeq++;                       // a page still rendering for the old server is dropped when it finishes
+  closeDrawers();                 // a detail panel of the old server must not act on the new one
+  if (mainEl) clear(mainEl, h('div.loading', h('span.spinner'), ' ', t('loading')));   // nothing of the old server stays clickable
   // pushState (not location.hash =) : no hashchange may render the next page before boot() has switched the target
   if (hash && hash !== location.hash) { window.history.pushState(null, '', hash); lastHash = hash; }
   else if (!location.hash) window.history.replaceState(null, '', '#/dashboard');
-  boot();
+  boot(String(id));               // the target changes only together with the header, in one step (boot)
 }
 
 // ---------------------------------------------------------------- activity panel (what really ran)
@@ -232,7 +234,7 @@ let rbTimer = null;
 async function refreshRollbacks() {
   let pend = [];
   try { pend = (await api.get('/api/rollbacks')).pending; } catch { return; }
-  showRollbackBar(pend[0] ? { id: pend[0].id, deadline: pend[0].deadline, title: pend[0].title } : null);
+  showRollbackBar(pend[0] ? { id: pend[0].id, deadline: pend[0].deadline, title: pend[0].title, remote: pend[0].remote } : null);
 }
 function showRollbackBar(rb) {
   if (rbBar) rbBar.remove(); rbBar = null;
@@ -248,12 +250,15 @@ window.addEventListener('lac:rollback-cleared', () => showRollbackBar(null));
 
 // ---------------------------------------------------------------- router
 let lastHash = location.hash;
+let navSeq = 0;     // the newest navigation: an older page that finishes rendering later is destroyed, not shown
 async function route() {
   // a page with unsaved edits (the file editor) may refuse to be left: put the address back and stay
   if (state.page && state.page.canLeave && location.hash !== lastHash) {
     if (!(await state.page.canLeave())) { window.history.replaceState(null, '', lastHash || '#/dashboard'); return; }
   }
   lastHash = location.hash;
+  const my = ++navSeq;
+  closeDrawers();
   const [path, qs] = (location.hash.slice(2) || 'dashboard').split('?');
   const [first, ...sub] = path.split('/').filter(Boolean);
   const id = first || 'dashboard';
@@ -285,9 +290,12 @@ async function route() {
     const container = h('div');
     clear(mainEl, state.target || fleetPage ? null : helperNotice(), container);   // the local helper is irrelevant for a remote target
     mainEl.scrollTop = 0;
-    state.page = (await mod.render(container, { meta: state.meta, params, sub, refreshMeta, target: state.target })) || {};
+    const page = (await mod.render(container, { meta: state.meta, params, sub, refreshMeta, target: state.target })) || {};
+    if (my !== navSeq) { page.destroy?.(); return; }
+    state.page = page;
     refreshRollbacks();
   } catch (e) {
+    if (my !== navSeq) return;
     const remote = String(e.detail || '').match(/^remote:(\w+)/);
     if (remote && state.target) {   // the selected server cannot be reached: say which one and why, offer the way back
       clear(mainEl, h('div.card', h('div.card-body', h('div.empty', icon('globe'), h('h3', t('tg.down', { name: state.target.name })),
@@ -316,19 +324,29 @@ window.addEventListener('lac:action-done', e => {
 window.addEventListener('lac:logout', () => { if (state.user) { state.user = null; toast(t('session_expired'), '', 'warn'); boot(); } });
 
 // ---------------------------------------------------------------- boot
-async function boot() {
+let bootSeq = 0;
+async function boot(next = getTarget()) {
+  // everything needed to show the next server is read first (these paths do not depend on the target); only then the
+  // target, the header and the page change together, so no request goes to one server while the screen names another
+  const my = ++bootSeq;
   document.documentElement.lang = getLang();
-  let s;
-  try { s = await api.get('/api/session'); } catch (e) { clear(root, h('div.loading', icon('alert'), t('server_unreachable'))); return; }
+  let s, meta, srv = null;
+  const unreachable = () => clear(root, h('div.loading', icon('alert'), t('server_unreachable')));
+  try { s = await api.get('/api/session', undefined, 'local'); } catch (e) { unreachable(); return; }
   if (s.setup_required) return authScreen(true);
   if (!s.authenticated) return authScreen(false);
   setCsrf(s.csrf); state.user = s.user;
-  state.meta = await api.get('/api/meta');
-  state.target = null;
-  if (getTarget() !== 'local') {
-    const srv = (await api.get('/api/servers').catch(() => ({ items: [] }))).items.find(x => String(x.id) === getTarget());
-    if (srv) state.target = srv; else { setTarget('local'); toast(t('tg.gone'), '', 'warn'); }
-  }
+  try {
+    meta = await api.get('/api/meta', undefined, 'local');
+    if (next !== 'local') {
+      srv = (await api.get('/api/servers', undefined, 'local')).items.find(x => String(x.id) === next) || null;
+      if (!srv) toast(t('tg.gone'), '', 'warn');           // the list was read and the server is not in it any more
+    }
+  } catch (e) { if (my === bootSeq) unreachable(); return; }    // not read: never fall back to another server silently
+  if (my !== bootSeq) return;
+  state.meta = meta;
+  setTarget(srv ? next : 'local');
+  state.target = srv;
   shell();
   route();
 }

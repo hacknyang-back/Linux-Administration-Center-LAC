@@ -54,7 +54,7 @@ addStrings({
   'ed.conflict_rebase': ['Keep my text, base it on the disk version', '내 텍스트 유지, 디스크 버전 기준으로 다시 저장'],
   'ed.next': ['Saved — the service still runs with its old configuration', '저장됨 — 서비스는 아직 이전 설정으로 실행 중'],
   'ed.next_p': ['Check the whole active configuration first, then apply it yourself. LAC does not reload or restart anything on save.', '먼저 실제 활성 구성 전체를 검사한 뒤 직접 적용하세요. LAC 는 저장할 때 아무것도 reload/restart 하지 않습니다.'],
-  'ed.run_check': ['Check active configuration ({c})', '활성 구성 검사 ({c})'], 'ed.apply_reload': ['Apply: reload {u}', '적용: {u} reload'], 'ed.apply_restart': ['Restart {u}', '{u} 재시작'],
+  'ed.run_check': ['Check active configuration ({c})', '활성 구성 검사 ({c})'], 'ed.apply_reload': ['Apply: reload {u}', '적용: {u} reload'], 'ed.apply_restart': ['Apply: restart {u} (it cannot reload)', '적용: {u} restart (reload 불가)'],
   'ed.daemon_reload': ['Apply: systemctl daemon-reload', '적용: systemctl daemon-reload'],
   'ed.check_scope_active': ['Scope: the ACTIVE configuration on {s} after saving (the program reads every included file), not just this file.', '검사 범위: 저장 후 {s} 의 실제 활성 구성 전체 (포함된 모든 파일), 이 파일만이 아닙니다.'],
   'ed.check_scope_candidate': ['Scope: the text in the editor (a private temporary copy), before saving.', '검사 범위: 편집기의 텍스트 (임시 사본), 저장 전.'],
@@ -395,7 +395,11 @@ export function createEditor({ onOpenPath, onState = () => {}, showFilesLink = f
     (svc ? svc.units : []).forEach(u => {
       if (svc.daemon_reload) return;
       cli.push(`systemctl status ${u}`);
-      actions.push(h('button.btn.sm', { onclick: () => runAction({ action: 'service.reload', title: t('ed.apply_reload', { u }), iconName: 'refresh', target, fixed: { unit: u } }) }, icon('refresh', 'sm'), t('ed.apply_reload', { u })));
+      // a unit that cannot reload (CanReload=no) would fail: it takes the new configuration only with a restart
+      const restart = svc.can_reload && svc.can_reload[u] === false;
+      const verb = restart ? 'restart' : 'reload';
+      actions.push(h('button.btn.sm', { onclick: () => runAction({ action: `service.${verb}`, title: t(`ed.apply_${verb}`, { u }), iconName: 'refresh', target, fixed: { unit: u } }) },
+        icon('refresh', 'sm'), t(`ed.apply_${verb}`, { u })));
     });
     return h('div.guard.ok.ed-next', icon('check'), h('div', { style: { flex: 1, minWidth: 0 } }, h('b', svc ? t('ed.next') : t('ed.clean')), svc ? h('div.small', t('ed.next_p')) : null,
       actions.length ? h('div.row', { style: { gap: '6px', marginTop: '8px', flexWrap: 'wrap' } }, actions) : null,

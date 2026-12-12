@@ -14,7 +14,12 @@ export const getTarget = () => target;
 export const setTarget = v => { target = String(v || 'local'); sessionStorage.setItem(TKEY, target); localStorage.setItem(TKEY, target); };
 export class ApiError extends Error { constructor(status, detail) { super(detail); this.status = status; this.detail = detail; } }
 
-async function req(method, url, body, target = getTarget()) {
+// A call that is not pinned belongs to the server that was selected when it was sent. If the selection changed before the
+// answer came, the answer is dropped (the promise never settles): it must not be painted under another server's name.
+const dropped = () => new Promise(() => {});
+
+async function req(method, url, body, pinned) {
+  const target = pinned ?? getTarget();
   const headers = { 'X-LAC-Lang': getLang(), 'X-LAC-Target': target };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (method !== 'GET' && csrf) headers['X-CSRF-Token'] = csrf;
@@ -22,6 +27,7 @@ async function req(method, url, body, target = getTarget()) {
   let data = null;
   try { data = await r.json(); } catch { data = null; }
   if (r.status === 401 && !url.startsWith('/api/login')) { window.dispatchEvent(new CustomEvent('lac:logout')); }
+  if (pinned === undefined && getTarget() !== target) return dropped();     // after the 401 check: an expired session is always seen
   if (!r.ok) throw new ApiError(r.status, (data && data.detail) || r.statusText);
   return data;
 }
