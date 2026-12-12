@@ -111,7 +111,9 @@ export function webConsole(kind) {
         { label: t('flow.proxy'), kind: 'loaded', tab: 'sites', unknown: !ss, value: targets && String(targets.length), sub: targets && names(targets, 2) },
         { label: t('flow.answer'), kind: 'probe', tab: 'probe', idle: true, value: t('flow.not_sent'), sub: 'HTTP' }])));
       el.append(card(t('web.proxy_map'), data.proxies === null || data.proxies === undefined ? h('div.muted.small', t('svc.unknown'))
-        : data.proxies.length ? diagram(ws, proxyChains(data.proxies)) : h('div.muted.small', t('web.no_targets'))));
+        : h('div.stack', { style: { gap: '8px' } },
+          data.proxies.length ? diagram(ws, proxyChains(data.proxies)) : h('div.muted.small', t(data.proxies_partial ? 'svc.unknown' : 'web.no_targets')),
+          data.proxies_partial ? h('div.muted.small', t('rel.partial')) : null)));
       el.append(card(t('web.sites'), kv([
         [t('web.sites'), sites(data) ? String(sites(data).length) : t('svc.unknown')],
         ['sites-available', mono(data.available.join(', '))], ['sites-enabled', mono(data.enabled.join(', '))],

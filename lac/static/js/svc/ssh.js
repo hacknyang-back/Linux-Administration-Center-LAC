@@ -61,7 +61,7 @@ const METHODS = [['pubkeyauthentication', 'publickey'], ['passwordauthentication
 
 // what the configuration allows: the general path, then one chain per Match block
 function configChains(ws, data) {
-  const eff = data.effective || {}, known = !data.error;
+  const eff = { ...data.effective, ...data.auth_extra }, known = !data.error;
   const on = METHODS.filter(([k]) => text(eff[k]) === 'yes').map(([, n]) => n);
   const required = text(eff.authenticationmethods);
   const sshd = { ...serverStage(ws, 'sshd'), sub: known ? `port ${text(eff.port)}` : t('svc.unknown'), link: 'cfg', tab: 'settings' };

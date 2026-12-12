@@ -138,6 +138,9 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         r = runner_for(request).read("ssh.effective", {"user": user}, lang)
         calls += [st_.display for st_ in r.steps]
         out["effective"] = IN.parse_sshd_T(r.steps[0].stdout) if r.status == "success" and r.steps else {}
+        # methods the action's key list does not carry; "required" (authenticationmethods) changes what the list means
+        out["auth_extra"] = dict(ln.split(" ", 1) for ln in (r.steps[0].stdout.splitlines() if r.status == "success" and r.steps else [])
+                                 if ln.startswith(("gssapiauthentication ", "hostbasedauthentication ", "authenticationmethods ")))
         if r.status != "success":
             out["error"] = {"status": r.status, "message": r.message}
         out["differs"] = sshd_differs(out["file_values"], out["effective"])
@@ -205,7 +208,8 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         with trace() as more:
             ps = ex.run(["ps", "-eo", "pid=,args="])
             # without permission journalctl succeeds with nothing and a hint: that is "not read", never "no login"
-            j = ex.run(["journalctl", "_COMM=sshd", "--grep=^Accepted ", "-n", "200", "-o", "short-iso", "--no-pager"])
+            # this boot holds every running sshd; no -n: systemd 249 applies it before --grep
+            j = ex.run(["journalctl", "-b", "_COMM=sshd", "--grep=^Accepted ", "-o", "short-iso", "--no-pager"])
         calls += more
         pids, sessions = RL.parse_sshd_ps(ps.stdout) if ps.returncode == 0 else (set(), None)
         blind = "not seeing messages" in j.stderr or (j.returncode != 0 and j.stderr.strip() != "")
@@ -218,15 +222,16 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         """For the topology: reverse-proxy targets in the loaded web configurations, the time source and the SSH clients.
         `unread` names what could not be read — it is missing from the picture, not absent from the server."""
         ex, lang = ex_for(request), lang_of(request)
-        unread, proxies, calls = [], [], []
+        unread, proxies, calls, partial = [], [], [], False
         if ex.which("nginx"):
-            got, _, more = _nginx_proxies(request, ex, lang)
+            got, missed, _, more = _nginx_proxies(request, ex, lang)
             calls += more
             if got is None:
                 unread.append("nginx -T")
             else:
                 calls += _observe(ex, got)
                 proxies += got
+                partial |= missed
         if ex.which("apache2ctl"):
             data = infra_apache(request, sess)
             calls += data["_source"]
@@ -234,13 +239,23 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                 unread.append("apache2ctl -S")
             else:
                 proxies += data["proxies"]
+                partial |= data["proxies_partial"]
+        proxy_unread = bool(unread)
         t_ = infra_time(request, sess)
         s_ = infra_ssh_sessions(request, sess)
         calls += t_["_source"] + s_["_source"]
         if s_["tcp"] is None:
             unread.append("ss (sshd)")
-        return {"proxies": proxies, "time": {k: t_.get(k) for k in ("daemon", "daemon_unknown", "timesync", "sources", "show")},
-                "ssh": {k: s_.get(k) for k in ("tcp", "ports", "records_read")}, "unread": unread, "_source": calls}
+        daemon = t_["daemon"]
+        time_unread = bool(t_["daemon_unknown"]) or (daemon == "chrony" and t_.get("sources") is None) or (
+            daemon == "systemd-timesyncd" and not (t_.get("timesync") or {}).get("Server") and t_.get("configured_sources") is None)
+        if time_unread:
+            unread.append("chronyc" if daemon == "chrony" else "timedatectl")
+        return {"proxies": proxies, "proxies_partial": partial,
+                "time": {k: t_.get(k) for k in ("daemon", "daemon_unknown", "timesync", "sources", "show", "configured_sources")},
+                "ssh": {k: s_.get(k) for k in ("tcp", "ports", "records_read")},
+                "unknown": {"proxy": proxy_unread or partial, "time": time_unread, "ssh": s_["tcp"] is None},
+                "unread": unread, "_source": calls}
 
     @app.get("/api/infra/nfs")
     def infra_nfs(request: Request, sess=Depends(require)):
@@ -607,12 +622,13 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         return calls
 
     def _nginx_proxies(request, ex, lang):
-        """(proxies of the loaded configuration or None when nginx -T was not read, its parsed server blocks, commands)."""
+        """(proxies of the loaded configuration or None when nginx -T was not read, True when some are not drawn,
+        the read result, commands)."""
         from ..core.actions import web as WB
         r = runner_for(request).read("web.nginx_dump", {}, lang)
         calls = [st_.display for st_ in r.steps]
         ok = r.steps and r.status != "permission_required" and r.steps[0].returncode == 0
-        return (RL.nginx_proxies(r.steps[0].stdout) if ok else None), r, calls
+        return (RL.nginx_proxies(r.steps[0].stdout) if ok else None), bool(ok and RL.nginx_missed(r.steps[0].stdout)), r, calls
 
     @app.get("/api/infra/nginx")
     def infra_nginx(request: Request, sess=Depends(require)):
@@ -626,7 +642,7 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         out = {"installed": ex.which("nginx") is not None, "available": avail, "enabled": enabled, "servers": None, "check": None,
                "proxies": None}
         if out["installed"]:
-            out["proxies"], r, more_calls = _nginx_proxies(request, ex, lang)
+            out["proxies"], out["proxies_partial"], r, more_calls = _nginx_proxies(request, ex, lang)
             calls += more_calls
             calls += _observe(ex, out["proxies"] or [])
             if r.steps and r.status != "permission_required":     # a refused sudo is not a configuration error
@@ -668,12 +684,13 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                 out["check"] = {"ok": st_.returncode == 0, "output": st_.stderr.strip()[-600:]}
                 vhosts = AP.parse_vhosts(st_.stdout)
                 if st_.returncode == 0 or vhosts:
-                    out["vhosts"], out["proxies"] = [], []
+                    out["vhosts"], out["proxies"], out["proxies_partial"] = [], [], False
                     with trace() as more:
                         now = _now(ex)
                         for v in vhosts:
                             text, why = _file(ex, v["file"])
                             if text is None:            # nothing about this host is known, which is not "no TLS, no proxy"
+                                out["proxies_partial"] = True
                                 out["vhosts"].append({**v, "unread": why, "root": None, "proxy": [], "lac": False, "includes": [], "tls": None,
                                                       "logs": {"access": None, "error": None, "default": []}})
                                 continue
@@ -683,6 +700,7 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                             find = lambda k: (re.findall(rf"(?im)^\s*{k}\s+(\S+)", bare) or [None])[0]
                             on = (find("SSLEngine") or "").lower() == "on"
                             hosted = RL.apache_proxies(block, text)
+                            out["proxies_partial"] |= RL.apache_missed(block, hosted)
                             out["proxies"] += [{**p, "server": "apache", "file": v["file"], "listen": [v["addr"]],
                                                 "names": [v["name"], *v["aliases"]]} for p in hosted]
                             out["vhosts"].append({

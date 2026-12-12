@@ -259,7 +259,7 @@ def web_checks(open_page, settle, check, out, text):
         lines = pg.locator(".card", has_text="리버스 프록시 관계").locator(".flow-row").evaluate_all(
             "rows => rows.map(r => [...r.querySelectorAll('.flow-link')].pop().className.replace('flow-link ', ''))")
         check(f"fixture {kind}: connected / listening / nothing there / other machine are four different lines",
-              lines == ["obs", "cfg", "down", "unv"], lines)
+              lines == ["cfg", "cfg", "down", "unv"], lines)
         pg.locator(".card", has_text="리버스 프록시 관계").screenshot(path=out / f"fixture-{kind}-proxy.png")
         pg.close()
         pg = open_page(f"#/svc/{kind}/probe", web(kind))

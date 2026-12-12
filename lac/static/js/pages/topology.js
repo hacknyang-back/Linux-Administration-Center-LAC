@@ -149,12 +149,14 @@ export async function render(root, ctx) {
   function relations() {
     const box = h('div.stack', { style: { gap: '10px' } }, loading());
     const ws = { go: () => {} };
-    const part = (title, chains) => [h('b.small', title), chains.length ? diagram(ws, chains) : h('div.small.muted', t('lv.rel_none'))];
+    const part = (title, chains, unknown) => [h('b.small', title), chains.length ? diagram(ws, chains) : h('div.small.muted', t(unknown ? 'svc.unknown' : 'lv.rel_none'))];
     api.get('/api/infra/relations').then(r => {
       clear(box,
         r.unread.length ? h('div.guard.warn.small', icon('alert'), h('div', t('lv.rel_unread', { e: r.unread.join(', ') }))) : null,
-        ...part(t('lv.rel_proxy'), proxyChains(r.proxies)), ...part(t('lv.rel_time'), r.time.daemon ? timeChains(r.time) : []),
-        ...part(t('lv.rel_ssh'), sshChains(r.ssh.tcp, r.ssh.records_read)), sourceLine(r._source));
+        ...part(t('lv.rel_proxy'), proxyChains(r.proxies), r.unknown.proxy),
+        r.proxies_partial ? h('div.small.muted', t('rel.partial')) : null,
+        ...part(t('lv.rel_time'), r.time.daemon ? timeChains(r.time) : [], r.unknown.time),
+        ...part(t('lv.rel_ssh'), sshChains(r.ssh.tcp, r.ssh.records_read), r.unknown.ssh), sourceLine(r._source));
     }).catch(e => clear(box, h('div.guard.deny.small', icon('x'), h('div', String(e.detail || e.message || e)))));
     return h('div.lv-links.lv-rel', h('div.lv-sec', h('span', t('lv.rel'))), h('p.tiny.muted', t('lv.rel_p')), box);
   }

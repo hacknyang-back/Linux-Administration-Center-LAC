@@ -107,7 +107,10 @@ TCP·ICMP = 네트워크 → 고급, `vm.swappiness`·`vm.dirty_ratio` = 저장�
 `lac/web/relations.py` (판정) + `lac/static/js/svc/relations.js` (그리기). 토폴로지 실시간 탭의 "이 서버의 관계" 가 같은 값을 쓴다(`/api/infra/relations`).
 
 * **리버스 프록시** — Nginx `proxy_pass`(`upstream` 블록 해석), Apache `ProxyPass`·`ProxyPassMatch`·`<Location>`(balancer 풀 해석)을 `ss -Htln`,
-  `ss -Htn state established`, `ip -o addr show` 와 맞춰 *연결 중 / LISTEN / 아무도 없음 / 확인 못 함* 으로 나눈다. 다른 컴퓨터의 대상은 열린 연결이 없으면 확인 못 함이다.
+  `ss -Htn state established`, `ip -o addr show` 와 맞춘다. 프록시 관계는 설정에서 온 것이므로 **실선으로 그리지 않는다**: 대상 쪽에 *지금 연결 N개*
+  (root 없이 읽어 어느 프로그램이 연 것인지는 모름) / *LISTEN* / *아무도 없음*(빨간 ×) / *확인 못 함* 을 적는다. 다른 컴퓨터의 대상은 열린 연결이
+  없으면 확인 못 함이다. 그리지 못한 설정(블록 안 `include`, `stream`, Apache `RewriteRule [P]`·`SetHandler proxy:`·`Include`, 읽지 못한 파일)이
+  있으면 "일부가 이 그림에 없음" 으로 알린다. Apache 는 가상 호스트 파일만 읽으므로 전역·`conf-enabled` 의 `ProxyPass` 는 보이지 않는다.
 * **SSH** — 열린 연결마다, 같은 IP·포트의 `Accepted` 로그 기록이 있고 **그 기록을 남긴 sshd PID 가 아직 실행 중**일 때만 인증 방법·계정을 붙인다.
   로그를 읽을 수 없는 계정이면 "기록 없음" 이 아니라 "읽지 못함" 이다.
 * **시간** — chrony 소스는 reach 값으로, timesyncd 서버는 받은 패킷 수로 실선을 정한다. 이 서버에 시간을 실제로 요청한 클라이언트는

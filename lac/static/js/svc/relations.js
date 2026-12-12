@@ -1,17 +1,19 @@
-// The relation chains shared by the consoles and the topology. Evidence decides the line (flow.js): a configured proxy
-// target is dashed; only an open connection is solid; a local target nothing waits on is red; another machine that was not
-// looked at is dotted.
+// The relation chains shared by the consoles and the topology. Evidence decides the line (flow.js). A proxy relation comes
+// from the configuration, so it is never solid: an open connection to the target is shown on the target, because the
+// socket table (read without root) does not say which program opened it. A local target nothing waits on is red; another
+// machine that was not looked at is dotted.
 import { t, addStrings } from '../i18n.js';
 
 addStrings({
   'rel.client': ['Client', '클라이언트'], 'rel.client_sub': ['any host allowed to reach it', '접속할 수 있는 모든 호스트'],
   'rel.upstream_sub': ['upstream {n}', 'upstream {n}'], 'rel.target': ['Proxy target', '프록시 대상'],
-  'rel.st.connected': ['connection open now ({n})', '지금 연결 {n}개'], 'rel.st.listening': ['a program listens here; no connection right now', '이 서버에서 LISTEN 중, 지금 연결은 없음'],
+  'rel.st.connected': ['{n} connection(s) open to it now (by which program is unknown)', '지금 이 대상에 연결 {n}개 (어느 프로그램인지는 모름)'], 'rel.st.listening': ['a program listens here; no connection right now', '이 서버에서 LISTEN 중, 지금 연결은 없음'],
   'rel.st.closed': ['nothing listens on this port', '이 포트에서 기다리는 프로그램 없음'], 'rel.st.unverified': ['not verified', '확인 못 함'],
-  'rel.per_request': ['decided per request (variable or socket)', '요청마다 결정 (변수 또는 소켓)'],
+  'rel.per_request': ['target not resolved (variable, socket, or a group defined elsewhere)', '대상을 해석하지 못함 (변수·소켓·다른 곳에 정의한 그룹)'],
+  'rel.partial': ['Some proxy settings (include, rewrite [P], stream, unreadable file …) are not in this picture.', '일부 프록시 설정(include, rewrite [P], stream, 읽지 못한 파일 등)은 이 그림에 없습니다.'],
 });
 
-const LINK = { connected: 'obs', listening: 'cfg', closed: 'down', unverified: 'unv' };
+const LINK = { connected: 'cfg', listening: 'cfg', closed: 'down', unverified: 'unv' };
 const hostPort = tg => `${tg.host.includes(':') ? `[${tg.host}]` : tg.host}:${tg.port}`;
 
 /** One chain per (site, location, target): client → web server site → location → target. */

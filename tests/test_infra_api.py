@@ -867,3 +867,26 @@ def test_samba_probe_word_failed_in_a_comment_is_not_an_error(client, monkeypatc
     _server(monkeypatch, cmds={"smbclient": (0, "Disk|lab|backups that failed last week\nIPC|IPC$|IPC Service\n"
                                                "SMB1 disabled -- no workgroup available\n")}, which=("smbclient",))
     assert client.get("/api/infra/samba/probe").json()["error"] is None
+
+
+def test_ssh_authentication_requirements_reach_the_page(client, monkeypatch):
+    _read_answers(monkeypatch, {"ssh.effective": [(0, "port 22\ngssapiauthentication yes\nhostbasedauthentication no\n"
+                                                      "authenticationmethods publickey,password\n")]})
+    d = client.get("/api/infra/ssh").json()
+    assert d["auth_extra"] == {"gssapiauthentication": "yes", "hostbasedauthentication": "no", "authenticationmethods": "publickey,password"}
+
+
+def test_ssh_login_records_are_searched_in_the_whole_boot(client, monkeypatch):
+    seen = []
+    _server(monkeypatch, cmds={"who": (0, ""), "journalctl": lambda argv: seen.append(argv) or (0, "")})
+    _read_answers(monkeypatch, {"ssh.effective": [(0, "port 22\n")]})
+    client.get("/api/infra/ssh/sessions")
+    # `-n` cuts before --grep filters on systemd 249, so an old login of a running session would be "no record"
+    assert seen and "-b" in seen[0] and "-n" not in seen[0]
+
+
+def test_relations_say_which_part_is_unknown_instead_of_none(client, monkeypatch):
+    _server(monkeypatch, cmds={"timedatectl": (1, ""), "systemctl": (0, "active\n"), "chronyc": (1, ""), "who": (0, "")},
+            which=("chronyc",))
+    d = client.get("/api/infra/relations").json()                  # chrony does not answer; sshd -T cannot be read
+    assert d["unknown"]["time"] is True and d["unknown"]["ssh"] is True

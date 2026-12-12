@@ -14,14 +14,33 @@ def _strip_comments(text: str) -> str:
     return re.sub(r"(?m)(^|\s)#.*$", r"\1", text)
 
 
+QUOTED = re.compile(r""""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""")
+
+
+def _mask(text: str) -> str:
+    """Same length, without braces and semicolons inside quoted strings (`location ~ "^/u/[0-9]{3}"`)."""
+    return QUOTED.sub(lambda m: re.sub(r"[{};]", "_", m[0]), text)
+
+
 def _blocks(text: str, keyword: str):
-    """(head, body, start) of every `keyword head { … }` block, by brace matching."""
-    for m in re.finditer(rf"(?:^|(?<=[\s;{{}}])){keyword}(?=[\s{{])([^{{;]*)\{{", text):
+    """(head, body, start, end) of every `keyword head { … }` block, by brace matching."""
+    mask = _mask(text)
+    for m in re.finditer(rf"(?:^|(?<=[\s;{{}}])){keyword}(?=[\s{{])([^{{;]*)\{{", mask):
         depth, i = 1, m.end()
-        while i < len(text) and depth:
-            depth += {"{": 1, "}": -1}.get(text[i], 0)
+        while i < len(mask) and depth:
+            depth += {"{": 1, "}": -1}.get(mask[i], 0)
             i += 1
-        yield m.group(1).strip(), text[m.end():i - 1], m.start()
+        yield text[m.start(1):m.end(1)].strip(), text[m.end():i - 1], m.start(), i
+
+
+def _without(text: str, keyword: str) -> str:
+    """The text with every outermost `keyword { … }` block removed."""
+    out, last = [], 0
+    for _, _, start, end in _blocks(text, keyword):
+        if start >= last:
+            out.append(text[last:start])
+            last = end
+    return "".join(out) + text[last:]
 
 
 def target(url: str) -> dict | None:
@@ -45,8 +64,11 @@ def _resolve(url: str, pools: dict[str, list[str]]) -> tuple[str | None, list[di
     return None, [t] if t else []
 
 
-def nginx_proxies(dump: str) -> list[dict]:
-    """proxy_pass of every server block in `nginx -T`, with its location and the upstream group it names."""
+PROXY_PASS = re.compile(r"(?<![\w-])proxy_pass\s+([^;]+);")
+
+
+def _nginx(dump: str) -> tuple[list[dict], bool]:
+    """(proxies per server block and innermost location, True when some proxy_pass of the dump is not among them)."""
     files, cur = {}, None
     for ln in dump.splitlines():
         m = re.match(r"^# configuration file (.+):$", ln)
@@ -56,26 +78,47 @@ def nginx_proxies(dump: str) -> list[dict]:
         elif cur:
             files[cur].append(ln)
     files = {f: _strip_comments("\n".join(lines)) for f, lines in files.items()}
+    total = sum(len(PROXY_PASS.findall(text)) for text in files.values())
+    files = {f: _without(_without(text, "stream"), "mail") for f, text in files.items()}      # not HTTP: never drawn as it
     pools = {}
     for text in files.values():
-        for name, body, _ in _blocks(text, "upstream"):
+        for name, body, *_ in _blocks(text, "upstream"):
             pools[name] = [m.split()[0] for m in re.findall(r"(?:^|;|\s)server\s+([^;]+);", body)]
-    out = []
+    out, drawn = [], 0
     for f, text in files.items():
-        for _, body, _ in _blocks(text, "server"):
+        for _, body, *_ in _blocks(text, "server"):
             listen = [x.strip() for x in re.findall(r"(?:^|;|\s)listen\s+([^;]+);", body)]
             names = " ".join(re.findall(r"(?:^|;|\s)server_name\s+([^;]+);", body)).split()
             if not listen and not names:        # `server host:port;` inside an upstream block, not a virtual server
                 continue
-            locations = list(_blocks(body, "location"))
-            for loc, inner, _ in locations or [("/", body, 0)]:
-                for url in re.findall(r"(?:^|;|\{|\s)proxy_pass\s+([^;]+);", inner):
+            locations = [(loc, _without(inner, "location")) for loc, inner, *_ in _blocks(body, "location")]
+            for loc, own in locations or [("/", body)]:
+                for url in PROXY_PASS.findall(own):
+                    drawn += 1
                     name, targets = _resolve(url.strip(), pools)
                     entry = {"server": "nginx", "file": f, "listen": listen, "names": names, "location": loc,
                              "url": url.strip(), "upstream": name, "targets": targets}
                     if entry not in out:
                         out.append(entry)
-    return out
+    return out, drawn < total
+
+
+def nginx_proxies(dump: str) -> list[dict]:
+    """proxy_pass of every server block in `nginx -T`, with its location and the upstream group it names."""
+    return _nginx(dump)[0]
+
+
+def nginx_missed(dump: str) -> bool:
+    """Some proxy_pass is in the configuration but not in nginx_proxies (include inside a block, stream, …)."""
+    return _nginx(dump)[1]
+
+
+def apache_missed(block: str, drawn: list[dict]) -> bool:
+    """The <VirtualHost> block forwards requests in a way apache_proxies does not draw (or includes more files)."""
+    bare = re.sub(r"(?m)^\s*#.*$", "", block)
+    passes = [ln for ln in re.findall(r"(?im)^\s*ProxyPass(?:Match)?\s+(.*)$", bare) if "!" not in ln.split()]
+    return len(passes) > len(drawn) or bool(
+        re.search(r"(?im)^\s*(?:RewriteRule\s.*\[(?:[^\]]*,)?\s*P\s*(?:,[^\]]*)?\]\s*$|SetHandler\s+\"?proxy:|Include(?:Optional)?\s)", bare))
 
 
 def apache_proxies(block: str, pools_from: str = "") -> list[dict]:
@@ -99,12 +142,19 @@ def apache_proxies(block: str, pools_from: str = "") -> list[dict]:
     return out
 
 
+def _address(host: str) -> str:
+    """One spelling per address (0:0:…:1 = ::1, ::ffff:10.0.0.1 = 10.0.0.1). Names stay as they are."""
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return host
+    return str(getattr(ip, "ipv4_mapped", None) or ip)
+
+
 def _host_port(address: str) -> tuple[str, int] | None:
     host, _, port = address.rpartition(":")
-    host = host.strip("[]").split("%")[0]
-    if host.startswith("::ffff:") and "." in host:
-        host = host[7:]
-    return (host, int(port)) if port.isdigit() else None
+    host = re.sub(r"%[\w.-]+", "", host).strip("[]")
+    return (_address(host), int(port)) if port.isdigit() else None
 
 
 def _is_local(host: str, own: list[str]) -> bool | None:
@@ -115,14 +165,14 @@ def _is_local(host: str, own: list[str]) -> bool | None:
         ip = ipaddress.ip_address(host)
     except ValueError:
         return None
-    return ip.is_loopback or host in own
+    return ip.is_loopback or str(ip) in {_address(a) for a in own}
 
 
 def observe(tg: dict, listen_text: str | None, established_text: str | None, own: list[str]) -> dict:
     """What `ss -Htln` and `ss -Htn state established` show about one target.
     connected: an open connection to it now · listening: it is here and something waits on the port · closed: it is here
     and nothing does · unverified: nothing that was read can tell."""
-    host, port = tg["host"], tg["port"]
+    host, port = _address(tg["host"]), tg["port"]
     local = _is_local(host, own)
     same = {"127.0.0.1", "::1"} if host == "localhost" else {host}
     conns = None
@@ -134,7 +184,8 @@ def observe(tg: dict, listen_text: str | None, established_text: str | None, own
         state = "connected"
     elif local and listen_text is not None:
         waiting = [_host_port(p[3]) for p in (ln.split() for ln in listen_text.splitlines()) if len(p) >= 5]
-        any_addr = {"0.0.0.0", "*", "::"}
+        # ss: * takes both families (dual stack), 0.0.0.0 only IPv4, [::] only IPv6
+        any_addr = {"*"} | {"::" if ":" in h else "0.0.0.0" for h in same}
         state = "listening" if any(a and a[1] == port and (a[0] in any_addr or a[0] in same) for a in waiting) else "closed"
     return {"state": state, "connections": conns, "local": local}
 

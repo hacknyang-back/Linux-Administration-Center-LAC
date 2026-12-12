@@ -99,3 +99,56 @@ def test_a_login_record_is_attached_only_to_the_connection_of_that_still_running
     assert got[0]["auth"]["method"] == "publickey" and got[0]["auth"]["user"] == "amy"
     assert got[1]["auth"] is None           # pid 100 is gone: that record is not about this connection
     assert R.join_logins(tcp, None, pids)[0]["auth"] is None
+
+
+def test_a_listener_answers_only_for_its_own_address_family_however_the_address_is_written():
+    look = lambda host, listen: R.observe({"host": host, "port": 3000}, f"LISTEN 0 1 {listen} *:*\n", "", [])["state"]
+    assert look("::1", "0.0.0.0:3000") == "closed"                  # IPv4 wildcard does not take IPv6
+    assert look("127.0.0.1", "[::]:3000") == "closed"               # ss prints a dual-stack socket as *, not [::]
+    assert look("127.0.0.1", "*:3000") == look("::1", "*:3000") == look("::1", "[::]:3000") == "listening"
+    assert look("0:0:0:0:0:0:0:1", "[::1]:3000") == "listening"     # the same address, written differently
+    assert look("localhost", "0.0.0.0:3000") == "listening"
+
+
+def test_a_scoped_address_keeps_no_bracket():
+    assert R._host_port("[fe80::1]%ens32:22") == ("fe80::1", 22)
+
+
+HARD = """# configuration file /etc/nginx/nginx.conf:
+stream {
+    upstream sql { server 10.0.0.5:3306; }
+    server { listen 3306; proxy_pass sql; }
+}
+http { include /etc/nginx/sites-enabled/*; }
+# configuration file /etc/nginx/sites-enabled/a:
+server {
+    listen 80;
+    location / { location /api { proxy_pass http://127.0.0.1:1; } }
+    location ~ "^/u/[0-9]{3}" { proxy_pass http://127.0.0.1:2; }
+}
+"""
+SNIPPET = """# configuration file /etc/nginx/sites-enabled/b:
+server { listen 81; include snippets/app.conf; }
+# configuration file /etc/nginx/snippets/app.conf:
+location / { proxy_pass http://127.0.0.1:3; }
+"""
+
+
+def test_nginx_proxy_of_the_innermost_location_quoted_braces_and_no_stream_proxy_as_http():
+    got = R.nginx_proxies(HARD)
+    assert [(p["location"], p["url"]) for p in got] == [("/api", "http://127.0.0.1:1"), ('~ "^/u/[0-9]{3}"', "http://127.0.0.1:2")]
+    assert R.nginx_missed(HARD)                 # the stream proxy is not in the picture, and that is said
+
+
+def test_nginx_proxy_settings_that_belong_to_no_server_block_are_reported_as_missed():
+    assert R.nginx_proxies(SNIPPET) == [] and R.nginx_missed(SNIPPET)
+    assert not R.nginx_missed(NGINX)
+
+
+def test_apache_proxy_forms_that_are_not_drawn_are_reported_as_missed():
+    missed = lambda body: R.apache_missed(f"<VirtualHost *:80>\n{body}\n", R.apache_proxies(body))
+    assert not missed("ProxyPass /a http://127.0.0.1:1/\nProxyPass /s !\nProxyPassReverse /a http://127.0.0.1:1/")
+    assert missed("RewriteRule ^/a(.*) http://127.0.0.1:1$1 [P,L]")
+    assert missed('<FilesMatch "\\.php$">\nSetHandler "proxy:fcgi://127.0.0.1:9000"\n</FilesMatch>')
+    assert missed("Include conf/proxy.conf")
+    assert not missed("RewriteRule ^/old /new [R=301,L]")
