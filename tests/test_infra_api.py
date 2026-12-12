@@ -556,7 +556,7 @@ def test_ssh_sessions_parse(client, monkeypatch):
 def test_ssh_sessions_unknown_port_is_not_no_session(client, monkeypatch):
     _server(monkeypatch, cmds={"who": (1, "")})
     d = client.get("/api/infra/ssh/sessions").json()               # the helper is missing: sshd -T cannot be read
-    assert d["tcp"] is None and d["logins"] is None and d["ports"] == []
+    assert d["tcp"] is None and d["logins"] is None and d["ports"] is None
 
 
 def test_time_failed_chronyc_is_unknown(client, monkeypatch):

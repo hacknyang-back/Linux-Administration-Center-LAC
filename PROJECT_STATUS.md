@@ -74,6 +74,21 @@ auto-rollback) + 9/9 (storage, LUKS).
 | O-6 | 콘솔의 **실제 서비스 검증** 부족: BIND·dhcpd·NFS·Samba·Tomcat·chrony·복제·TLS 없음 (손으로 작성한 fixture 만). DB-01 은 등록돼 있지 않아 원격 검증 불가 | 미검증. 테스트 노드(DB-01) 주소·계정 등록과 호스트 키 지문 확인이 필요 |
 | O-7 | `bandit` B314 / semgrep `use-defused-xml` (`tomcat.parse_connectors`) | 감사 후 구조 변경: `tomcat.read` 가 대상 서버에서 `python3 -I` 스크립트로 `server.xml` 을 해석해 커넥터 필드만 JSON 으로 돌려준다. 정적 지적은 사라졌지만 해석은 여전히 표준 `xml.etree` 로 **대상 서버에서 root 로** 한다(파일은 root 소유). 정식 릴리스 전 보안 재평가에서 다시 확인 |
 
+## 헬퍼 갱신 후 검증과 원격 노드 (2026-12-13, `24159f2` 이후)
+
+* **CLI ↔ GUI 비교 (헬퍼 `1a8fa514` = 당시 `lac/core`):** 24항목 같음 22, 다름 0, 미검증 2(Nginx 사이트 이름, MariaDB DB 목록 — 비교용 직접 명령에
+  root 필요).
+* **로컬 ↔ SSH 비교:** 같은 컴퓨터의 일반 사용자 임시 sshd(비밀번호 없는 sudo **없음**)를 원격 대상으로 등록하고 콘솔 조회 17개를 나란히 읽었다
+  (원격 컴퓨터가 아니다). NFS·Samba·DNS·DHCP·시간·Tomcat·HTTP·DNS 질의는 같았고, root 가 필요한 곳에서 결함 3개를 찾아 고쳤다:
+  `sudo -n` 거절(exit 1)을 `nginx -T`·`apache2ctl -S` 의 "설정 오류" 로 읽던 것, 그때 SFTP 를 "없음" · SSH 포트를 "없음" 으로 답하던 것,
+  MariaDB 를 "실패" 로 표시하던 것 → 모두 "권한 필요"·알 수 없음. 그리고 MariaDB 연결 목록에 LAC 자신의 조회가 섞이던 것, 소유자를 모르는
+  포트의 충돌을 "없음" 으로 답하던 것.
+* **원격 테스트 노드 `192.168.111.100`:** 도달 가능(22 열림), 호스트 키 3개가 관리자의 `~/.ssh/known_hosts` 와 일치 → 개발 인스턴스
+  (`~/.local/share/lac-dev`)에 `lac-test-fac` 로 등록·신뢰. **연결 테스트는 실패(`auth_failed`)**: 노드의 `guru` 계정에 LAC 공개키가 없다.
+  원격 실측은 **아직 하나도 하지 못했다**. 필요한 것: LAC 공개키 등록(비밀번호 필요), `guru` 의 비밀번호 없는 sudo(원격 변경·root 조회).
+* `lac/core` 가 다시 바뀌어 **관리 서버의 root 헬퍼는 다시 이전 버전**이다.
+* 자동 검증: `pytest` 432 passed, i18n 1564 키 누락 0, 관련 브라우저 확인 32/32.
+
 ## 요구사항 대조·보완 (2026-12-13, `3bd01ba` 이후)
 
 v1.1 지시(저장소 밖 원문)와 전문 콘솔 요구사항을 코드·테스트·실측과 항목별로 대조했다: [docs/REQUIREMENTS_TRACEABILITY.md](docs/REQUIREMENTS_TRACEABILITY.md).

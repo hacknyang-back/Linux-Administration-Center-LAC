@@ -24,7 +24,8 @@ addStrings({
 addStrings({
   'inf.mdb_desc': ['As root over the unix socket: version, bind address/port, connections, databases, accounts and — when wsrep is on — the Galera cluster state (Primary, size, local state).',
     'root 로 unix 소켓 접속: 버전, bind 주소/포트, 연결 수, 데이터베이스, 계정, 그리고 wsrep 가 켜져 있으면 Galera 클러스터 상태(Primary, 노드 수, 로컬 상태).'],
-  'inf.mdb_conns': ['connections', '연결'],
+  'inf.mdb_conns': ['connections (Threads_connected)', '연결 (Threads_connected)'],
+  'db.conns_self': ['includes this reading itself', '이 조회 자신 포함'],
   'inf.mdb_nodes': ['nodes', '노드'],
   'inf.mdb_dbs': ['Databases', '데이터베이스'],
   'inf.mdb_revoke': ['Revoke', '회수'],
@@ -71,7 +72,7 @@ export const tabs = [
       { label: t('flow.conns'), kind: 'runtime', tab: 'connections', unknown: !data.processlist, value: data.processlist && String(data.processlist.length),
         sub: data.processlist && names([...new Set(data.processlist.map(p => `${p.user}@${(p.host || '').split(':')[0]}`))], 2) }])));
     el.append(card('MariaDB', kv([[t('db.version'), mono(data.version)], [t('db.bind'), v ? mono(`${v.bind_address || '?'} : ${v.port || '?'}`) : t('svc.unknown')],
-      [t('db.uptime'), mono(st?.Uptime)], [t('inf.mdb_conns'), mono(st?.Threads_connected)], [t('db.databases'), known(data.databases)], [t('db.accounts'), known(data.users)]]),
+      [t('db.uptime'), mono(st?.Uptime)], [t('inf.mdb_conns'), st?.Threads_connected != null ? h('span', mono(st.Threads_connected), ' ', h('span.small.muted', t('db.conns_self'))) : mono(null)], [t('db.databases'), known(data.databases)], [t('db.accounts'), known(data.users)]]),
     { actions: [prov('runtime')] }),
     // SHOW GLOBAL STATUS counters since the server started (Uptime): not a live load graph
     card(t('db.resources'), st ? kv([[t('db.max_used'), mono(st.Max_used_connections)], ['Questions', mono(st.Questions)], [t('db.slow'), mono(st.Slow_queries)],

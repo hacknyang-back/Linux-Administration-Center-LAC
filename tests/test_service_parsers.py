@@ -124,6 +124,12 @@ def test_mariadb_read_adds_connections_without_query_text():
     assert "PROCESSLIST" in sql[-2] and "INFO" not in sql[-2].upper().replace("INFORMATION_SCHEMA", "")
 
 
+def test_mariadb_connections_leave_out_lacs_own_reading():
+    """Seen on the dev VM: an idle server listed one client — LAC's own root query ('Filling schema table')."""
+    sql = [st.argv[-1] for st in R.REGISTRY["db.mariadb_read"].plan({}, None)]
+    assert "ID <> CONNECTION_ID()" in sql[-2]
+
+
 def _connectors(xml_text, tmp_path):
     """Run the read step of tomcat.read (as the helper would, minus root) on an XML text; returns its parsed output."""
     f = tmp_path / "server.xml"

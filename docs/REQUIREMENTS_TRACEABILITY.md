@@ -116,6 +116,9 @@ Push·Tag·Release 없음. 이 문서도 다른 문서처럼 **검증한 것보�
 
 ## 7. 아직 남은 것 (요약)
 
+> **원격 실측 (2026-12-13):** 테스트 노드는 `192.168.111.100`(과거의 DB-01 은 대상 아님). 등록·호스트 키 확인까지 했고, SSH 공개키 인증 전이라
+> 이 표의 "실제 검증" 열에 원격 노드 실측은 아직 없다. 로컬 ↔ 127.0.0.1 SSH 비교만 했다(PROJECT_STATUS).
+
 1. 실제 BIND·dhcpd·NFS·Samba·Tomcat·chrony 서버, 복제 MariaDB, TLS 사이트에서의 실측 — 테스트 노드가 없어 하지 않음.
 2. 별도 원격 서버(DB-01 등)에서의 편집기 저장·콘솔 조회 — NOT VERIFIED.
 3. 헬퍼 재설치 후: `compare_consoles.py` 재실행, MariaDB 새 SQL 확인, `time.sync_now` 는 테스트 노드에서.

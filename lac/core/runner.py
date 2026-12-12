@@ -271,8 +271,19 @@ class Runner:
             if self.remote and action.readonly:
                 results, ok = execute_steps(steps, self.executor)
                 res.steps = results
-                if not ok and "sudo" in results[-1].stderr and "password" in results[-1].stderr:
+                # `sudo -n` refused on the target exits 1 — for nginx -T / apache2ctl -S an accepted "configuration error" code.
+                # sudo's own refusal is the only stderr that starts with "sudo:": nothing ran, so nothing is known.
+                refused = [r for st, r in zip(steps, results) if (st.argv or [])[:2] == ["sudo", "-n"] and r.returncode == 1
+                           and r.stderr.lstrip().startswith("sudo:")]
+                for r in refused:
+                    r.stderr = r.stderr.replace("\n(exit code 1 accepted)", "").strip()
+                if refused or (not ok and "sudo" in results[-1].stderr and "password" in results[-1].stderr):
+                    ok = False
                     res.status = "permission_required"
+                    res.message = tr(R.T(f"{self.executor.target}: the account '{self.executor.user}' has no passwordless sudo, "
+                                         "so this root-only read did not run.",
+                                         f"{self.executor.target}: 계정 '{self.executor.user}' 에 비밀번호 없는 sudo 가 없어 "
+                                         "root 만 읽을 수 있는 이 조회를 실행하지 않았습니다."), lang)
             elif self.remote:
                 ok, changed = self._run_remote(res, steps, lang)
                 if not ok and undo_steps:

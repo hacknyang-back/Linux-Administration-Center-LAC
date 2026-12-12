@@ -145,7 +145,7 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
             u = QA.user(ex, user) if user else None      # sshd expands %u / %h per login; check that user's real path
             expand = lambda p: p.replace("%u", u["name"]).replace("%h", u["home"]).replace("%%", "%") if u else p
             out["chroot"] = {p: IN.chroot_problems(ex, expand(p)) for p in chroots if p and p != "none" and "%" not in expand(p)}
-        out["sftp"] = bool(IN.SFTP_RE.search(out["effective"].get("subsystem", "")))
+        out["sftp"] = bool(IN.SFTP_RE.search(out["effective"].get("subsystem", ""))) if r.status == "success" else None
         from ..core.actions import sshd as SD
         out["lac_settings"] = {k[len("set-"):]: v.split(None, 1)[1].strip() for k, v in MG.blocks(_read(ex, SD.DROPIN)).items()
                                if k.startswith("set-") and len(v.split(None, 1)) == 2}
@@ -191,8 +191,8 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
             for m in (re.match(r"^(\S+)\s+(\S+)\s+(\d{4}-\d\d-\d\d \d\d:\d\d)(?:\s+\((.*)\))?", ln) for ln in w.stdout.splitlines()) if m]
         r = runner_for(request).read("ssh.effective", {"user": ""}, lang)
         calls += [st_.display for st_ in r.steps]
-        ports = IN.parse_sshd_T(r.steps[0].stdout).get("port", []) if r.status == "success" and r.steps else []
-        ports = [p for p in ports if p.isdigit()]
+        ports = IN.parse_sshd_T(r.steps[0].stdout).get("port", []) if r.status == "success" and r.steps else None
+        ports = None if ports is None else [p for p in ports if p.isdigit()]       # None = sshd -T not read, never "no port"
         tcp = None
         if ports:                                   # without the port from sshd -T nothing is guessed
             expr = "( " + " or ".join(f"sport = :{p}" for p in ports) + " )"
@@ -565,7 +565,7 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         if out["installed"]:
             r = runner_for(request).read("web.nginx_dump", {}, lang)
             calls += [st_.display for st_ in r.steps]
-            if r.steps:
+            if r.steps and r.status != "permission_required":     # a refused sudo is not a configuration error
                 dump = r.steps[0]
                 out["check"] = {"ok": dump.returncode == 0, "output": dump.stderr.strip()[-600:]}
                 servers = WB.parse_servers(dump.stdout)
@@ -598,7 +598,7 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         if out["installed"]:
             r = runner_for(request).read("apache.vhosts", {}, lang)
             calls += [st_.display for st_ in r.steps]
-            if r.steps:
+            if r.steps and r.status != "permission_required":     # a refused sudo is not a configuration error
                 st_ = r.steps[0]
                 out["check"] = {"ok": st_.returncode == 0, "output": st_.stderr.strip()[-600:]}
                 vhosts = AP.parse_vhosts(st_.stdout)

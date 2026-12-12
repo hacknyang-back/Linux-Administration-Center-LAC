@@ -300,7 +300,8 @@ MARIADB_SQL = [
     "SELECT User, Host, Db, IF(Select_priv='Y' AND Insert_priv='Y' AND Update_priv='Y' AND Delete_priv='Y' AND Create_priv='Y' AND Drop_priv='Y', 'all', "
     "IF(Insert_priv='Y', 'readwrite', IF(Select_priv='Y', 'read', 'other'))) FROM mysql.db ORDER BY Db, User, Host",
     MARIADB_SIZES,
-    "SELECT ID, USER, HOST, DB, COMMAND, TIME, STATE FROM information_schema.PROCESSLIST",   # no INFO: statement text stays private
+    # no INFO: statement text stays private. Each statement is its own connection: leave this reading out of the list
+    "SELECT ID, USER, HOST, DB, COMMAND, TIME, STATE FROM information_schema.PROCESSLIST WHERE ID <> CONNECTION_ID()",
 ]
 
 register(Action(

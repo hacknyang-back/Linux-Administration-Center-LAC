@@ -94,7 +94,8 @@ def classify(svc: dict, dpkg: dict, have: set[str], owners_known: bool) -> dict:
     return {"state": state, "installed": installed, "active_units": [u["unit"] for u in active], "failed_units": [u["unit"] for u in failed],
             "removed_packages": removed, "configs_present": conf_present,
             "pids": sorted({int(u["MainPID"]) for u in active if str(u.get("MainPID", "")).isdigit() and u["MainPID"] != "0"}),
-            "conflicts": [{"port": p["port"], "held_by": p["others"]} for p in held]}
+            # None when an owner is unknown and nothing is known to be held: "no conflict" was not observed
+            "conflicts": None if unknown and not held else [{"port": p["port"], "held_by": p["others"]} for p in held]}
 
 
 def local_links(ss_text: str, serving: dict[str, str]) -> list[dict]:

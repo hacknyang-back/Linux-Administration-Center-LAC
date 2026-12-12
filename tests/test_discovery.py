@@ -158,6 +158,7 @@ def test_owner_unknown_without_root_is_never_reported_as_owned():
     s = by_id(d)["ssh"]
     assert d["owners_known"] is False
     assert s["state"] == "owner_unknown" and s["ports"][0]["state"] == "unknown"
+    assert s["conflicts"] is None           # a port whose owner is unknown may be held by another program: not "no conflict"
 
 
 def test_running_but_not_listening_and_timesyncd_client():

@@ -160,7 +160,7 @@ export async function render(root, ctx) {
         h('dt', t('lv.sock')), h('dd', s.state === 'running_client' ? h('span.small.muted', t('lv.s.running_client')) : s.ports.map(portRow)),
         h('dt', t('lv.conf')), h('dd.small', s.configs_present.length ? s.configs_present.map(c => h('span.cfg-path', h('span.mono', c),
           h('button.btn.sm.ghost', { onclick: () => openEditorModal(c, { target: tg }) }, icon('eye', 'sm'), t('lv.edit')))) : '—')),
-      s.conflicts.map(c => h('div.guard.deny.small', icon('alert'), h('div', t('lv.conflict', { p: c.port, o: c.held_by.join(', ') || '?' })))),
+      (s.conflicts || []).map(c => h('div.guard.deny.small', icon('alert'), h('div', t('lv.conflict', { p: c.port, o: c.held_by.join(', ') || '?' })))),
       Object.entries(s.shares_port_with || {}).map(([p, ids]) => h('div.guard.warn.small', icon('info'), h('div', t('lv.shares', { p, s: ids.join(', ') })))),
       s.state === 'not_installed' ? null : h('div.row', { style: { gap: '6px', flexWrap: 'wrap' } },
         CONSOLES.includes(s.id) ? h('a.btn.sm', { href: `#/svc/${s.id}` }, icon('arrowright', 'sm'), t('lv.console')) : null,

@@ -407,3 +407,24 @@ def test_a_moved_server_forgets_the_old_machine(tmp_path):
     inv.update(s["id"], {"name": "lac-test-mv", "host": "192.0.2.11", "port": 22, "user": "u", "role": "dev"})
     m = inv.get(s["id"])
     assert not m["facts"] and not m["last_ok_at"] and not m["checked_at"] and m["status"] == "new"
+
+
+def test_a_refused_remote_sudo_is_never_read_as_a_result(client, sshd, tmp_path):
+    """Found by comparing every console locally and over SSH (2026-12-13): on a server without passwordless sudo,
+    `sudo -n nginx -T` exits 1 like a broken configuration — the check showed 'configuration error', SFTP 'off',
+    the SSH ports 'none' and MariaDB 'failed'. A refused sudo is 'permission required' and the values are unknown."""
+    import shutil
+    if subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode == 0:
+        pytest.skip("this account has passwordless sudo: no refusal to observe")
+    c = client
+    h = {"X-LAC-Target": str(_connected(c, sshd, "lac-test-nosudo"))}
+    for path, key in (("/api/infra/nginx", "servers"), ("/api/infra/apache", "vhosts")):
+        d = c.get(path, headers=h).json()
+        if d["installed"]:
+            assert d["check"] is None and d[key] is None and d["error"]["status"] == "permission_required", (path, d)
+    s = c.get("/api/infra/ssh", headers=h).json()
+    assert s["error"]["status"] == "permission_required" and s["sftp"] is None
+    assert c.get("/api/infra/ssh/sessions", headers=h).json()["ports"] is None
+    if shutil.which("mariadb"):
+        m = c.get("/api/infra/mariadb", headers=h).json()
+        assert m["error"]["status"] == "permission_required" and m["databases"] is None
