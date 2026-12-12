@@ -35,7 +35,8 @@ def shell_login():
 
 
 def sftp(batch):
-    return as_root(SFTP + ["-", f"{U}@127.0.0.1"], stdin=batch)
+    # a refused inner sftp exits 255, which the outer SSH layer would read as "the node is unreachable": remap it to 1
+    return as_root(["sh", "-c", '"$@"; rc=$?; [ $rc = 255 ] && exit 1; exit $rc', "sh", *SFTP, "-", f"{U}@127.0.0.1"], stdin=batch)
 
 
 def panel(user=""):

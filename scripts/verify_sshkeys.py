@@ -16,13 +16,13 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from remote_harness import FX, NAME, RESULTS, add_server, c, do, fixture, srv, summary  # noqa: E402
+from remote_harness import FX, NAME, REAL, RESULTS, add_server, c, do, fixture, srv, summary  # noqa: E402
 
 U = "lac-test-key"
 T = None
 TMP = tempfile.mkdtemp(prefix="lac-test-key-")
 KEY = f"{TMP}/id"
-KH = os.path.expanduser("~/.local/share/lac/ssh/known_hosts")
+KH = f"{REAL.data_dir}/ssh/known_hosts"          # the inventory that holds NAME (LAC_DATA_DIR selects it)
 
 
 def check(label, ok, extra=""):

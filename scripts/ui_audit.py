@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Whole-UI browser audit (Playwright) against a throwaway LAC instance — never the real data dir.
 
-usage: .venv/bin/python scripts/ui_audit.py OUTDIR [--pages=a,b] [--variants=local-1366,db-390,...] [--interact]
+usage: .venv/bin/python scripts/ui_audit.py OUTDIR [--pages=a,b] [--variants=local-1366,db-390,...] [--interact] [--server=NAME]
 
 Starts LAC on 127.0.0.1:8011 with a temporary LAC_DATA_DIR (the LAC SSH key is symlinked in), creates an admin, registers
-DB-01 from the real inventory with its already-trusted host keys, then for every page and every tab (.tabs buttons) in each
+the remote server of the db-* variants (--server, default DB-01) from the real inventory with its already-trusted host keys, then for every page and every tab (.tabs buttons) in each
 variant records: JS errors, failed /api calls (status >= 400 except expected 409), horizontal page overflow, elements that run
 past their card / panel / clipping container, text smaller than 12px, and a screenshot. Writes OUTDIR/report.json and prints a
 summary. Read-only: it only opens pages and tabs, it does not submit forms.
@@ -31,6 +31,7 @@ from lac.core.inventory import Inventory, parse_keyscan  # noqa: E402
 PORT = 8011
 URL = f"http://127.0.0.1:{PORT}"
 PASS = "Lac-Ui-Audit-1"
+SERVER = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--server=")), "DB-01")
 PAGES = ["fleet", "dashboard", "servers", "topology", "users", "groups", "permissions", "network", "firewall", "processes", "services", "infra",
          "logs", "packages", "scheduler", "sysconf", "storage", "encryption", "compression", "backup", "integrity", "guide", "audit",
          "terminal", "settings", "svc", "svc/dns", "svc/dhcp", "svc/nfs", "svc/samba", "svc/nginx", "svc/apache",
@@ -82,7 +83,7 @@ MEASURE = """() => {
 def start_instance():
     real = settings()
     inv = Inventory(real.data_dir, real.ansible_bin)
-    srv = next(x for x in inv.list() if x["name"] == "DB-01")
+    srv = next((x for x in inv.list() if x["name"] == SERVER), None) or sys.exit(f"{SERVER} is not registered")
     d = Path(tempfile.mkdtemp(prefix="lac-ui-audit-"))
     (d / "ssh").mkdir(mode=0o700)
     for f in ("id_ed25519", "id_ed25519.pub"):
@@ -98,7 +99,7 @@ def start_instance():
             time.sleep(0.5)
     c = httpx.Client(base_url=URL, timeout=120)
     c.headers["X-CSRF-Token"] = c.post("/api/setup", json={"username": "admin", "password": PASS}).json()["csrf"]
-    s = c.post("/api/servers", json={"name": "DB-01", "host": srv["host"], "port": srv["port"], "user": srv["user"], "role": "DB"}).json()
+    s = c.post("/api/servers", json={"name": SERVER, "host": srv["host"], "port": srv["port"], "user": srv["user"], "role": "DB"}).json()
     trusted = {k["fingerprint"] for k in parse_keyscan(srv["host_keys"])}
     fps = [k["fingerprint"] for k in c.post(f"/api/servers/{s['id']}/hostkey/scan").json()["keys"] if k["fingerprint"] in trusted]
     c.post(f"/api/servers/{s['id']}/hostkey/trust", json={"fingerprints": fps})

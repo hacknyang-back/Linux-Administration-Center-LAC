@@ -52,7 +52,8 @@ def main():
     do(T, "sysctl.unpersist", {"key": K}, "success")
     check("line gone, live value still 1", FX.run(["sh", "-c", f"grep -c '^{K}' {LAC} 2>/dev/null || true"]).stdout.strip() in ("", "0")
           and FX.run(["sysctl", "-n", K]).stdout.strip() == "1")
-    do(T, "sysctl.set", {"key": K, "value": orig["fwd"], "persist": False}, "success", confirm_text=K)
+    do(T, "sysctl.set", {"key": K, "value": orig["fwd"], "persist": False},          # a router already has 1: nothing to change
+       "no_change" if orig["fwd"] == "1" else "success", confirm_text=K)
     do(T, "sysctl.set", {"key": "vm.swappiness", "value": "30", "persist": False}, "success", confirm=True)
     check("search: q=swappiness finds vm.swappiness = 30", (row("vm.swappiness", "swappiness") or {}).get("value") == "30")
     do(T, "sysctl.set", {"key": "vm.swappiness", "value": orig["swp"], "persist": False}, "success", confirm=True)

@@ -442,3 +442,38 @@ def test_a_refused_remote_sudo_is_never_read_as_a_result(client, sshd, tmp_path)
 def test_only_sudos_own_refusal_counts_as_missing_permission(stderr, refused):
     from lac.core.runner import sudo_refused
     assert sudo_refused(stderr) is refused
+
+
+def _ssh_with(tmp_path, answers):
+    """An SSHExecutor whose local ssh process answers from a list; records every argv."""
+    from lac.core.inventory import Inventory
+    from lac.core.models import ExecResult
+    from lac.core.remote import SSHExecutor
+    inv = Inventory(tmp_path)
+    srv = inv.add({"name": "lac-test-x", "host": "127.0.0.1", "port": 22, "user": "nobody", "role": "test"})
+    calls = []
+
+    class Local:
+        def run(self, argv, **kw):
+            calls.append(list(argv))
+            rc, out = answers[min(len(calls), len(answers)) - 1]
+            return ExecResult(kind="exec", display="ssh", returncode=rc, stdout=out, stderr="")
+    return SSHExecutor(srv, inv, Local()), calls
+
+
+def test_an_ssh_client_killed_by_sigpipe_is_retried_on_a_fresh_connection(tmp_path):
+    """Seen on the real node: after a long apt run the shared connection expired just as the check attached to it; ssh died
+    of SIGPIPE (-13, no output) and the installed package was reported as not installed."""
+    ex, calls = _ssh_with(tmp_path, [(-13, ""), (0, "install ok installed")])
+    assert ex.run(["dpkg-query", "-W", "x"]).stdout == "install ok installed"
+    assert len(calls) == 2 and "ControlPath=none" in calls[1] and calls[1].index("ControlPath=none") < calls[1].index("--")
+    assert "ControlPath=none" not in calls[0]
+
+
+@pytest.mark.parametrize("answers", [[(-13, ""), (-13, "")], [(-9, "")], [(-13, "partial")]])
+def test_a_killed_ssh_client_is_never_a_result(tmp_path, answers):
+    from lac.core.remote import RemoteError
+    ex, calls = _ssh_with(tmp_path, answers)
+    with pytest.raises(RemoteError) as e:
+        ex.run(["id"])
+    assert e.value.kind == "ssh_error"

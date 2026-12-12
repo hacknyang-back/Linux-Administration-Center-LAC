@@ -13,10 +13,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from remote_harness import FX, NAME, RESULTS, add_server, c, srv, summary  # noqa: E402
+from remote_harness import FX, NAME, REAL, RESULTS, add_server, c, srv, summary  # noqa: E402
 
-KH = os.path.expanduser("~/.local/share/lac/ssh/known_hosts")
-KEY = os.path.expanduser("~/.local/share/lac/ssh/id_ed25519")
+KH = f"{REAL.data_dir}/ssh/known_hosts"          # the inventory that holds NAME (LAC_DATA_DIR selects it)
+KEY = f"{REAL.data_dir}/ssh/id_ed25519"
 T = None
 
 

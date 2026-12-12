@@ -34,6 +34,8 @@ def classify_ssh(r: ExecResult) -> str | None:
     Anything else is the remote command's own result. A connection that broke is never read as an empty answer."""
     if r.returncode == 124 and (r.stderr or "").rstrip().endswith("s") and "timeout after " in (r.stderr or ""):
         return "timeout"          # connected but no answer in time: shown as "timed out", never as an empty result
+    if r.returncode < 0:          # the manager's ssh process was killed by a signal: the remote command gave no answer
+        return "ssh_error"
     if r.returncode != 255:
         return None
     e = r.stderr
@@ -89,7 +91,14 @@ class SSHExecutor:
         display = join_argv(["ssh", "-p", str(s["port"]), f"{s['user']}@{s['host']}", cmd])
         if record:
             _record(display)
-        r = self.local.run(self.ssh_argv() + [real], stdin=stdin, timeout=timeout, record=False)
+        ssh = self.ssh_argv()
+        r = self.local.run(ssh + [real], stdin=stdin, timeout=timeout, record=False)
+        if r.returncode == -13 and not r.stdout:
+            # OpenSSH connection sharing race: the master (ControlPersist) exits as this client attaches, and the client dies
+            # of SIGPIPE before anything was asked. Every command run here only reads, so ask again on a connection of its own.
+            own = ssh.index("--")          # first -o wins in ssh, so the override goes first
+            r = self.local.run([ssh[0], "-o", "ControlPath=none", *ssh[1:own], *ssh[own:], real], stdin=stdin, timeout=timeout,
+                               record=False)
         r.display, r.stdin_display = display, stdin_display
         kind = classify_ssh(r)
         if kind:
