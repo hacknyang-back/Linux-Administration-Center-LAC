@@ -141,7 +141,7 @@ Facts are cached with their timestamp; the Servers page labels them "last good d
   must be registered as a remote server (SSH), and local-only pages must be disabled — to be designed in Phase 6.
 
 
-## v1.1 additions (branch `feature/lac-v1.1-experience`)
+## v1.1 additions
 
 * **Editor** — `lac/core/textfile.py` (stdlib; shared with the root helper): policy `classify()` (deny / system_edit allow-list /
   system_ro / normal), the reader `READ_PY` (one source, run in-process locally and as `python3 -I -c` over SSH),
@@ -157,14 +157,14 @@ Facts are cached with their timestamp; the Servers page labels them "last good d
 * Because `lac/core` changed, the root helper's `core_version` differs from a v1.0.x helper: privileged actions answer
   `permission_required` until `scripts/setup-privileged.sh` is re-run (no silent reinstall).
 
-## Fleet Overview (branch `feature/lac-v1.1-experience`)
+## Fleet Overview
 
 `lac/web/fleet.py` — `FleetMonitor` builds the all-servers summary with the existing query functions through `LocalExecutor` or
 a time-bounded `SSHExecutor`, on demand, in a 4-thread pool; last good summary per server in `lac.db` (`fleet_last`). Web layer
 only: the root helper neither imports nor runs it. The selected target is now held per browser tab. See
 [docs/FLEET_OVERVIEW.md](docs/FLEET_OVERVIEW.md).
 
-## Service consoles (branch `feature/lac-service-consoles`)
+## Service consoles
 
 * `lac/web/infra_api.py` — every `/api/infra*` read; `register(app, require, ex_for, runner_for, lang_of, traced)`. No changes happen here.
 * `lac/core/confblocks.py` — brace/semicolon configuration as a tree (dhcpd.conf, `named-checkconf -p`); unknown blocks are reported by
@@ -179,3 +179,10 @@ only: the root helper neither imports nor runs it. The selected target is now he
   opened console does not load the other pages.
 * Core changes happened only in the D0 step and its review fixes (`confblocks.py`, DNS/DHCP parsing, `samba.read`, `db.mariadb_read`,
   `tomcat.read`); the later consoles add web-layer reads and UI. The installed root helper must match (`setup-privileged.sh`).
+
+### Relations and syntax (v1.1.0)
+
+`lac/web/relations.py` is pure parsing and judging (proxy targets, `ss` observation, sshd log/process join); `infra_api.py` does the
+reads through the executor and `lac/static/js/svc/relations.js` draws them with `flow.js`. Link style is the evidence: observed,
+configured, unverified, down. `lac/static/js/syntax.js` adds CodeMirror stream modes for formats the vendored bundle does not cover.
+Both live outside `lac/core`, so the root helper is not affected.

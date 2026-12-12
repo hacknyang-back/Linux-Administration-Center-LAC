@@ -2,144 +2,130 @@
   <img src="docs/brand/prompt-header.png" width="560" alt="HackNyang LAC official brand: Prompt, a grey cat with a black visor and green eyes next to a green >_ terminal">
   <h1>HackNyang LAC</h1>
   <p><strong>Linux Administration Center</strong></p>
-  <p>A web console that manages real Linux servers and shows the real command, result and system structure behind every action</p>
+  <p>Manage real Linux servers from the browser, and see the <b>real command, result and system structure</b> behind every action.</p>
   <p>English · <a href="README.md">한국어</a></p>
   <p>
-    <img src="https://img.shields.io/badge/version-1.1.0__unreleased-3EC08A" alt="version 1.1.0 unreleased">
+    <img src="https://img.shields.io/badge/version-1.1.0-3EC08A" alt="version 1.1.0">
     <img src="https://img.shields.io/badge/Ubuntu-22.04_LTS-E95420?logo=ubuntu&logoColor=white" alt="Ubuntu 22.04 LTS">
-    <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache License 2.0">
     <img src="https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white" alt="Python 3.10">
-    <img src="https://img.shields.io/badge/bind-127.0.0.1%3A8000-555" alt="default address 127.0.0.1:8000">
+    <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache License 2.0">
   </p>
+  <p><a href="#screens">Screens</a> · <a href="#how-it-works">How it works</a> · <a href="#install">Install</a> · <a href="#safety-and-security">Security</a> · <a href="#supported-environment-and-known-limits">Support & limits</a> · <a href="#documentation">Docs</a></p>
 </div>
 
-![LAC dashboard in light/Korean and dark/English themes, with measured CPU, memory, disk and network values](docs/screenshots/hero.webp)
+![LAC server dashboard in the dark theme: CPU, memory and disk rings, live charts, health checks and key services](docs/screenshots/v1.1.0/dashboard-en.webp)
 
-LAC manages Linux from the browser, like Cockpit or Windows Admin Center. The difference: **every action is also teaching material**. Before a change it shows the exact command it will run; afterwards it shows the command that really ran, its output and exit code, and the verification commands that re-read the system.
+## What is different
 
-The goal is that **Linux CLI ↔ real system state ↔ LAC GUI ↔ structure diagrams** all show the same thing. If students change something in a terminal with `mdadm`, `useradd` or `systemctl`, a refresh in LAC shows it; whatever LAC changes is recorded with the real command and its verification. LAC is not a simulator or a web textbook — it changes real servers.
+Like Cockpit or Windows Admin Center, LAC manages a server from the browser. The difference: **the screen tells the same facts as the terminal**.
 
-- **Central management, agentless** — LAC is installed on one manager. Other Linux servers are managed over SSH (reads and verification) and Ansible modules (changes); a managed server needs only an SSH account with sudo.
-- **Visualisation for teaching** — RAID/LVM layout, port ↔ process ↔ service, UFW → nftables, WEB → WAS → DB links, drawn from real data. A link that was not tested is never shown as healthy.
-- **Safe by construction** — the web app runs as a normal user and binds to `127.0.0.1`. Root actions go only through a root-owned helper (one sudo rule) that re-validates arguments and guards. Network and firewall changes roll back automatically unless confirmed.
-
-## New in v1.1 (unreleased)
-
-> v1.1.0 lives on a development branch and is not published as a Release yet. The screens below are real pages of a separate
-> dev instance; for publication the host name, account and home path were replaced with `lab-01` / `student` and the dev VM's
-> "helper outdated" strip was hidden (`scripts/readme_shots.py`). Files are synthetic demo files under `/tmp/lac-demo`.
-
-* **Config editor** — Files & permissions → *Content · Edit* (double-click = read-only preview). Always shows the target server, full path, owner, mode, encoding and why the file is or is not editable; saving shows the diff and the exact internal API / CLI equivalent first, checks for conflicts, backs up, replaces atomically, reads back — and never reloads a service. [Editor guide](docs/EDITOR_GUIDE.md) (Korean, English summary).
-* **Live topology** — package → unit → PID → LISTEN → config, read on the selected server itself. LISTEN is not reachability, so no green links; unknown socket owners stay "owner unknown". [Topology semantics](docs/TOPOLOGY.md).
-* **Explorer workspace** — draggable/keyboard splitter, explorer-full / split / panel-full, narrow idle panel, column priority that keeps name, permissions and owner.
-
-![Editing an nginx site file in Files & permissions](docs/screenshots/v1.1/editor.webp)
-
-![Live topology of one server: the LAC manager itself, OpenSSH, timesyncd and an apt-installed Apache owning 80/tcp](docs/screenshots/v1.1/topology.webp)
-
-## Features
-
-| Area | What you can do |
+| | |
 |---|---|
-| Dashboard | live CPU/memory/disk/network, per-core load, filesystems, key services |
-| Servers & topology | register servers, compare host-key fingerprints before trusting, connection test, WEB → WAS → DB map (configured vs. tested links) |
-| Users / groups | create, modify, lock, delete; passwords via stdin; sudo rights; SSH keys; password ageing |
-| Files & permissions | file explorer, rwx/octal/symbolic modes, SUID/SGID/sticky, chown/chgrp, ACL with mask and effective rights, recursive changes |
-| Storage | lsblk tree, partitions, mounts and fstab, loop images, format (retype required), RAID (mdadm) and LVM diagrams, quota, swap |
-| Network / firewall | interfaces, routes, DNS, NetworkManager profiles, hostname; UFW rules and UFW → iptables(nft) → nf_tables; **automatic rollback** |
-| Processes / services / logs | ps/ss with port ↔ process ↔ unit, signals, renice; systemd units, enable/mask, default target; journalctl filters, logrotate |
-| Packages / scheduler / kernel | apt install/remove/hold; crontab builder with next runs, systemd timers; sysctl, time zone |
-| Infrastructure services | SSH/SFTP chroot, DNS (BIND9), DHCP, time sync, NFS, Samba, Nginx/Apache virtual hosts, Tomcat, MariaDB |
-| Data protection | GPG and LUKS, compression incl. AES-256 ZIP and encrypted 7z, backups with SHA-256 manifest and rsync mirror, integrity baselines |
-| Learning & audit | command guide, audit history with every command and result, web terminal (local shell or SSH), Security & Trust Center |
+| **Before a change** | The exact argv that will run is shown first. Dangerous actions need a checkbox, a retyped name, or are refused. |
+| **After a change** | The command that really ran, its output and exit code, and the verification that re-read the system with `getent`, `stat`, `systemctl`, `ufw status`. |
+| **While reading** | What a file says, what is running now and what could not be checked are kept apart. An unread value is "unknown", never 0 or "none". |
 
-Korean/English and light/dark themes; works down to 390 px wide.
+Change something in a terminal with `useradd`, `mdadm` or `systemctl` and LAC shows it on the next read. That is why it works in a classroom; LAC is not a simulator — it changes real servers.
 
-## Architecture
+## Screens
+
+Real LAC pages (only the host name, account and address labels were replaced with `lab-01` / `student`). Screens below are in Korean; the UI switches to English with one click.
+
+### Before saving: diff, the call that will run, the CLI equivalent, the verification
+
+![Save preview of a config file: diff, internal API call, educational CLI equivalent and verification commands](docs/screenshots/v1.1.0/save.webp)
+
+### Ten service consoles
+
+SSH/SFTP · DNS · DHCP · time sync · NFS · Samba · Nginx · Apache · Tomcat · MariaDB. Effective configuration, runtime state and logs are separated, and each service is drawn as a structure. **The line style is the evidence**: solid = observed now, dashed = derived from configuration or records, `?` = could not check, `×` = observed that nothing is there.
+
+![SSH/SFTP console: the login path from client to sshd, allowed authentication methods and session](docs/screenshots/v1.1.0/ssh.webp)
+
+### Live topology
+
+package → unit → PID → LISTEN port → configuration, read on that server, plus open connections between services, reverse-proxy targets, time sources and SSH logins. LISTEN is not reachability, and is not drawn as such.
+
+![Live topology: the LAC manager, OpenSSH, time sync and Apache with their units, PIDs, ports and config files](docs/screenshots/v1.1.0/topology.webp)
+
+### Configuration editor
+
+Syntax highlighting for Apache, Nginx, sshd, systemd units, INI, named/dhcpd, DNS zones, YAML, JSON and shell. Saves check for version conflicts, back up, replace atomically and read back — and never reload a service by themselves.
+
+![Editing an nginx site file with syntax highlighting next to the file explorer](docs/screenshots/v1.1.0/editor.webp)
+
+## What you can manage
+
+- **Accounts and permissions** — users, groups, sudo, SSH keys, chmod/chown/ACL, special bits
+- **Network and firewall** — nmcli profiles, UFW → iptables → nftables, **automatic rollback** unless confirmed
+- **System** — processes and ports, systemd units, journalctl, apt, cron/at/timers, kernel parameters
+- **Storage and data** — partitions, RAID, LVM, fstab, swap, quota, LUKS/GPG, AES-256 archives, backup/restore, integrity
+- **Several servers** — SSH for reads and verification, Ansible for changes, fleet overview. Nothing to install on the managed server
+- **Records and learning** — audit history, command guide, web terminal, Korean/English, light/dark, Textual TUI
+
+## How it works
 
 ```mermaid
 flowchart LR
-    UI["Web console · Textual TUI<br/>normal user"] -->|"127.0.0.1 · session · CSRF"| API["FastAPI"]
-    API --> RUN["Runner<br/>validate → guards → plan → run → verify → audit"]
-    RUN -->|"unprivileged"| EXEC["Executor<br/>argv lists · never shell=True"]
-    RUN -->|"registered root actions only"| HELPER["root-owned helper<br/>one sudo rule · re-checks args and guards"]
-    EXEC --> OS["Ubuntu 22.04 manager"]
-    HELPER --> OS
-    RUN --> AUDIT["audit DB · rollback state<br/>~/.local/share/lac"]
-    RUN -->|"remote: reads SSH / changes Ansible modules"| NODES["managed Linux servers<br/>no LAC install · SSH key + sudo"]
+    CLI["Terminal (CLI)"] -->|"direct change"| OS
+    UI["Web console · TUI<br/>normal user"] -->|"127.0.0.1 · session · CSRF"| RUN["Runner<br/>validate → guards → plan → run → verify → audit"]
+    RUN -->|"unprivileged"| OS["Real Ubuntu 22.04<br/>getent · stat · systemctl · nmcli · ufw · lsblk"]
+    RUN -->|"registered root actions only"| HELPER["root-owned helper<br/>re-checks arguments and guards"] --> OS
+    RUN -->|"SSH reads / Ansible changes"| NODE["Remote Linux server<br/>nothing to install"]
+    OS -->|"read again"| UI
 ```
 
-Everything left of the managed servers lives only on the **manager**. Root on a managed server comes from that account's sudo and has nothing to do with the manager's root helper. Details: [ARCHITECTURE.md](ARCHITECTURE.md).
+GUI and CLI read and change **the same Linux**. LAC does not trust a copy of the state of its own, and every page lists the commands it read from. Design details: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Install
 
-Officially supported: **Ubuntu 22.04 LTS (x86_64)** with a normal sudo-capable account. Full guide: [docs/INSTALLATION.md](docs/INSTALLATION.md) (Korean).
+Supported: **Ubuntu 22.04 LTS (x86_64)**, a normal account with sudo.
 
 ```bash
 mkdir -p ~/lac && cd ~/lac
-V=1.0.1
+V=1.1.0
 wget https://github.com/hacknyang-back/linux-administration-center/releases/download/v$V/lac-$V.tar.gz
 wget https://github.com/hacknyang-back/linux-administration-center/releases/download/v$V/SHA256SUMS
-sha256sum -c SHA256SUMS                       # must say lac-1.0.1.tar.gz: OK
-tar xzf lac-$V.tar.gz && cd lac-$V
-./install.sh --with-ansible --service         # normal user; Ansible for remote servers; background service
-sudo bash scripts/setup-privileged.sh         # the only root step: privileged helper for system changes
+sha256sum -c SHA256SUMS && tar xzf lac-$V.tar.gz && cd lac-$V
+
+./install.sh --with-ansible --service     # as your user; drop --with-ansible if you manage this machine only
+sudo bash scripts/setup-privileged.sh     # system changes: root-owned helper and one sudo rule
 ./run.sh status
 ```
 
-With Git: `git clone`, `git checkout v1.0.1`, then the same `./install.sh`. There is no `curl | bash` installer.
+Then open **http://127.0.0.1:8000** and create the administrator (there is no default password). From another computer, forward the port: `ssh -N -L 8000:127.0.0.1:8000 USER@HOST`.
 
-## First use
+- Upgrading from 1.0.x: `./run.sh update`, then reinstall the helper as it tells you — [upgrade guide](docs/UPGRADE.md)
+- Registering remote servers (compare the host-key fingerprint, then test): [installation, section 5](docs/INSTALLATION.md)
 
-1. Open **http://127.0.0.1:8000** on the manager (from another PC: `ssh -N -L 127.0.0.1:8000:127.0.0.1:8000 USER@MANAGER`) and create the LAC admin account — there is no default password. `./run.sh set-admin admin` does the same from the shell.
-2. **Servers** → add a server → copy the LAC SSH key to it (`ssh-copy-id`) → compare the host-key fingerprint with the one shown on the server console → trust → **Test connection**.
-3. Pick the target in the sidebar server card. Every page then reads and changes that server; actions without a remote plan show "unsupported" and never fall back to the manager.
-4. Every change shows preview → run → verification and lands in **Audit history**.
+## Safety and security
 
-## Run and operate
+- The web app never runs as root and binds to `127.0.0.1`. Commands are argv lists; there is no `shell=True`.
+- Root work goes through a root-owned helper that accepts registered actions only. LAC never creates `NOPASSWD:ALL`.
+- Passwords and passphrases never go into argv, logs or the audit history. The editor does not read private keys or password databases.
+- Remote servers use LAC's own key and only host keys you compared and trusted.
 
-| Task | Command |
-|---|---|
-| start / stop / restart in background | `./run.sh start` · `stop` · `restart` (systemd **user** unit `lac`, no root) |
-| status | `./run.sh status` — version, service, web, DB integrity, servers and last test, root helper match |
-| logs / version | `./run.sh logs [-f]` · `./run.sh version` |
-| foreground | `./run.sh` (Ctrl+C) |
-| keep running after logout / start at boot | `loginctl enable-linger $USER` |
+Check results, accepted risks and **what was not tested** are in [Security & Trust](docs/SECURITY_AND_TRUST.md) and on the in-app page. These are the project's own tests, **not a certification**. To report a vulnerability see [SECURITY.md](SECURITY.md).
 
-## Update and rollback
+## Supported environment and known limits
 
-Updates come only from **published stable GitHub Releases**, never from the latest branch commit.
-
-```bash
-./run.sh backup      # DB (admin, sessions, audit, servers), SSH keys, config -> ~/.local/share/lac/backups
-./run.sh update      # latest release -> SHA-256 check -> install side by side (../lac-X.Y.Z) -> backup -> switch -> health check
-./run.sh rollback    # back to the previous install (--restore-db: DB from just before the update)
-```
-
-If the new version does not start or loses the admin/server data, LAC switches back to the previous install and the pre-update DB automatically. A needed root-helper reinstall is printed, never run. SHA-256 proves the download matches the release, not who published it. See [docs/UPGRADE.md](docs/UPGRADE.md).
-
-## Security and verification
-
-Security checks across 10 areas (SAST, SCA, secrets, DAST, malware, network, runtime, integrity, input validation, access control) are published in [docs/SECURITY_AND_TRUST.md](docs/SECURITY_AND_TRUST.md) and in the app (**Learning & audit → Security & Trust**), including residual risks and what was **not** tested. This is not a certification. Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
-
-## Supported environment and limits
-
-- Verified: manager Ubuntu 22.04 LTS x86_64 with Python 3.10; managed nodes Ubuntu 22.04. Other systems are refused by the installer unless `--unsupported-os` is given and are not claimed as supported.
-- Remote: SSH public-key auth, host keys trusted only after fingerprint comparison, passwordless sudo on the managed account, ansible-core 2.17 in its own venv.
-- Not yet verified: multi-node scenarios (DNS secondary, NFS/Samba clients, bulk actions), settings after reboot, real projector and screen readers — see [CHANGELOG.md](CHANGELOG.md).
+- Manager and managed servers: **Ubuntu 22.04**. Other releases and distributions are not claimed.
+- Real remote verification used one node ([record](docs/REMOTE_NODE_VERIFICATION.md)). Set-ups that need several machines (DNS secondary, NFS/Samba clients, MariaDB replication) are unverified.
+- Not measured: automatic recovery of a firewall rule that cuts SSH, changes to the management NIC/DNS/default route, full package upgrade, persistence across reboot, physical disks.
+- Service configuration is syntax-checked **after** saving (before saving: JSON, YAML and systemd units only). Tomcat has no per-application stop.
+- One administrator account model, no role-based access control, no built-in HTTPS. Use an SSH tunnel or [Tailscale Serve](docs/PHASE5_TAILSCALE.md).
 
 ## Documentation
 
-[Installation](docs/INSTALLATION.md) · [Upgrade](docs/UPGRADE.md) · [Deployment](docs/DEPLOYMENT.md) · [Troubleshooting](TROUBLESHOOTING.md) · [Changelog](CHANGELOG.md) · [Instructor guide](docs/INSTRUCTOR_GUIDE.md) · [Classroom feedback](docs/CLASSROOM_FEEDBACK.md) · [Architecture](ARCHITECTURE.md) (most guides are in Korean)
+Most documents are in Korean: [installation](docs/INSTALLATION.md) · [upgrade](docs/UPGRADE.md) · [deployment](docs/DEPLOYMENT.md) · [troubleshooting](TROUBLESHOOTING.md) · [service consoles](docs/SERVICE_CONSOLES.md) · [editor](docs/EDITOR_GUIDE.md) · [topology](docs/TOPOLOGY.md) · [instructor guide](docs/INSTRUCTOR_GUIDE.md) · [verification](VERIFICATION.md) · [changelog](CHANGELOG.md)
 
-## License
+Development: `./install.sh --with-tests`, then `.venv/bin/python -m pytest -q tests` and `python3 scripts/check_i18n.py`.
 
-[Apache License 2.0](LICENSE). Bundled third-party components (xterm.js, JetBrains Mono, Pretendard) keep their own licenses — see [NOTICE](NOTICE).
+## License and brand
 
-## Brand
+[Apache License 2.0](LICENSE). Bundled third-party code (xterm.js, CodeMirror, JetBrains Mono, Pretendard) keeps its own license — [NOTICE](NOTICE).
 
-<img src="docs/brand/prompt.png" width="64" align="left" alt="Prompt: a grey cat with a black visor and green eyes next to a green >_ terminal">
+<img src="docs/brand/prompt.png" width="64" align="left" alt="Prompt mascot">
 
-Prompt (프롬프트) is the official HackNyang LAC mascot: a grey cat with a black visor and green eyes, next to the green `>_` terminal that stands for the command prompt LAC shows behind every action. The images in the app and in these docs are real pixels cropped from the official reference card — never redrawn or enlarged; source and resolution limits are in [docs/brand/PROVENANCE.md](docs/brand/PROVENANCE.md).
+**Prompt** is the HackNyang LAC mascot. The green `>_` terminal is the command prompt LAC shows for every action — [provenance](docs/brand/PROVENANCE.md).
 
 <br clear="left">

@@ -4,19 +4,33 @@
 작업 기준점 태그(`ui-polish-base`, `sec-base`)만 있었다. 이후 수업 피드백 수정은 `1.0.x`(버그·긴급 수정) 또는
 `1.x.0`(누적 개선) 으로 올린다.
 
-## [미게시] — 1.2.0 후보: 서비스별 전문 관리 콘솔 (브랜치 `feature/lac-service-consoles`)
+## [1.1.0] — 2026-12-13 — 서비스 콘솔 · 편집기 · 관계 시각화 · 통합 대시보드
+
+v1.0.1 이후의 모든 변경이다. DB 는 테이블 `fleet_last` 하나가 추가된다. **`lac/core` 변경 → 업데이트 후 root 헬퍼를 다시 설치해야 한다**
+(`sudo bash scripts/setup-privileged.sh`; 다르면 root 작업은 `permission_required` 로 거부되고 화면에 안내). 아래 소제목의 검증 수치는 **그 작업 시점의
+기록**이며, 출시 코드의 검증 결과는 [VERIFICATION.md](VERIFICATION.md) "v1.1.0 출시" 절과 [Security & Trust](docs/SECURITY_AND_TRUST.md) 에 있다.
+
+### 관계 시각화와 설정 구문 강조 (출시 마무리)
+- **선의 종류가 근거를 뜻한다**(모든 서비스 구조 그림): 실선 = 지금 관찰, 점선 = 설정·기록에서 유도, 점선 `?` = 확인 못 함, 빨간 `×` = 받는 쪽이 없음을 관찰.
+- **SSH/SFTP**: 로그인 구조(sshd → 허용 인증 방법 → 세션, Match·SFTP 제한)와 지금 열린 연결. 연결의 인증 방법은 **아직 실행 중인 그 sshd 프로세스의 로그 기록**이 있을 때만 붙인다. 세션 프로세스(터미널·SFTP·터미널 없음) 목록.
+- **시간 동기화**: 소스 → 이 서버 → 제공 대상. 응답을 받은 소스만 실선, 실제로 요청한 클라이언트는 root 없이는 확인 못 함으로 표시.
+- **Apache·Nginx 리버스 프록시**: `proxy_pass`(upstream 블록 해석)·`ProxyPass`(balancer 해석)를 대상별로 그리고 연결 중 / LISTEN / 아무도 없음 / 확인 못 함을 구분. 토폴로지 실시간 탭의 "이 서버의 관계" 에도 표시.
+- **구문 강조**: Apache, sshd, systemd 유닛, INI, named·dhcpd, DNS zone, 이름-값 설정 전용 모드 추가(`lac/static/js/syntax.js`, 번들 재빌드 없음).
+- 수정: Apache `ProxyPass … retry=0` 처럼 인자가 있으면 인자를 프록시 대상으로 보여 주던 것.
+
+### 서비스별 전문 관리 콘솔
 
 **`lac/core` 변경 → root 헬퍼 재설치 필요**(이 브랜치를 배포하는 컴퓨터마다 `sudo bash scripts/setup-privileged.sh`). 설명·한계·검증 범위:
 [docs/SERVICE_CONSOLES.md](docs/SERVICE_CONSOLES.md). BIND·dhcpd·NFS·Samba·Tomcat·chrony 를 포함한 실제 서비스는 원격 테스트 노드에서 확인했다(남은 한계는 위 문서).
 
-### 원격 테스트 노드 실측에서 고침 (2026-12-13, [docs/REMOTE_NODE_VERIFICATION.md](docs/REMOTE_NODE_VERIFICATION.md))
+#### 원격 테스트 노드 실측에서 고침 (2026-12-13, [docs/REMOTE_NODE_VERIFICATION.md](docs/REMOTE_NODE_VERIFICATION.md))
 - **원격 서버의 방화벽 화면이 실제 상태와 무관하게 "UFW inactive · 규칙 0 · nftables 표 0" 이던 결함.** 읽지 못한 값은 `?` 로 표시.
 - 긴 설치 뒤 SSH 공유 연결이 만료되며 확인 명령이 죽어 "확인 실패" 가 되던 결함.
 - 다른 프로그램이 쓰는 포트에 Nginx/Apache 사이트를 만들던 것 → 쓰기 전에 거부.
 - 타이머 화면이 첫 템플릿 유닛 뒤의 타이머를 모두 빠뜨리던 결함.
 - 읽지 못한 crontab 을 "작업 없음" 으로, sudo 거절이 아닌 실패를 "sudo 없음" 으로 표시하던 것.
 
-### 추가
+#### 추가
 - 서비스 콘솔 `#/svc/<id>/<탭>` 10종: SSH/SFTP, DNS, DHCP, 시간 동기화, NFS, Samba, Nginx, Apache, Tomcat, MariaDB. 공통 작업 공간
   (상태·설정 파일·조작·데이터 출처 칩·작업 기록).
 - `GET /api/infra?only=`, `/api/infra/dns/compare`, `/api/infra/dhcp/events`, `/api/infra/ssh/sessions`, `GET /api/sysconf/sysctl?keys=`.
@@ -26,12 +40,12 @@
 - HADS 컴포넌트 `.hn-prov`, `.hn-tabs.wrap`, `.hn-table.stack`.
 - `scripts/e2e_consoles.py`, `scripts/compare_consoles.py`.
 
-### 변경
+#### 변경
 - 인프라 개요의 인라인 패널 전부 → 전문 콘솔. 개요는 용도별로 묶은 서비스 카드만 남는다. `/api/infra*` 처리기를 `lac/web/infra_api.py` 로 이동.
 - "커널과 시간" → "커널 파라미터 (고급)". 시간대 설정은 시간 동기화 콘솔로 이동(`#/sysconf?tab=time` 은 넘겨 준다).
 - DHCP·BIND 설정을 중괄호 깊이로 해석. 해석하지 못한 구성은 알리고 사용률을 계산하지 않음. view 는 읽기 전용.
 
-### 수정
+#### 수정
 - DHCP 서브넷의 `pool` 블록 뒤 설정이 사라지던 것, 임대 시각(UTC)을 그대로 보여 주던 것, 여러 view 의 같은 영역 중 첫 번째를 조용히 고치던 것.
 - (리뷰 후) 2 MB 를 넘는 임대 파일의 끝(최신 상태)이 잘려 옛 상태를 현재처럼 보이던 것, view 를 쓰는 서버에 영역 추가를 허용하던 것,
   동적·서명 영역을 파일 내용만으로 완전한 것처럼 보이던 것(동적 영역의 레코드 편집은 이제 거부), 잘린 로그를 기간 전체처럼 보이던 것,
@@ -42,7 +56,7 @@
   로그 파일에서 로딩 표시가 끝나지 않던 것.
 - 시험 `test_remote_read_and_ansible_save_over_real_ssh` 가 동시 실행에서 서로의 백업을 세던 것.
 
-### 전체 제품 감사 후 수정 (2026-12-12, `5023ca9` 이후)
+#### 전체 제품 감사 후 수정 (2026-12-12, `5023ca9` 이후)
 보안·관리 명령
 - **원격 작업의 Ansible 템플릿 해석**: 원격 서버에서 읽은 이름(파일·계정 등)과 stdin 에 `{{ … }}`·`{% … %}` 가 있으면 관리 서버의 Ansible 이
   그것을 템플릿으로 해석했다(관리 서버에서 lookup 실행 가능). 이제 모든 문자열 인자를 `__ansible_unsafe` 로 넘긴다(실제 sshd + ansible 로 시험).
@@ -91,7 +105,7 @@
 - 콘솔의 작업 기록 링크가 모든 서버의 기록을 보여 주던 것 → `#/audit?target=` 로 그 서버만(모두 보기 단추 있음).
 - 1366×768 에서 요약 카드가 커서 탭이 화면 아래쪽에 있던 것, 12px 미만 글자, `type` 속성이 없는 입력칸의 기본 모양.
 
-### 요구사항 대조 후 보완 (2026-12-13, `3bd01ba` 이후)
+#### 요구사항 대조 후 보완 (2026-12-13, `3bd01ba` 이후)
 v1.1 지시와 전문 콘솔 요구사항을 코드·테스트와 항목별로 대조했다: [docs/REQUIREMENTS_TRACEABILITY.md](docs/REQUIREMENTS_TRACEABILITY.md).
 **`lac/core` 가 다시 바뀌어 root 헬퍼 재설치가 필요하다.**
 
@@ -141,32 +155,32 @@ v1.1 지시와 전문 콘솔 요구사항을 코드·테스트와 항목별로 �
   - MariaDB 연결 목록·사슬 그림에 LAC 자신의 조회가 손님으로 보이던 것(쉬는 서버에 "1개"). `Threads_connected` 옆에는 "이 조회 자신 포함".
   - 토폴로지 데이터가 소유자를 모르는 포트의 충돌을 빈 목록으로 답하던 것 → `None`.
 
-## [미게시] — 중앙 통합 대시보드 (브랜치 `feature/lac-v1.1-experience`)
+### 중앙 통합 대시보드
 
 `lac/core`·root 헬퍼 변경 없음(헬퍼 재설치 불필요). `lac.db` 에 테이블 `fleet_last` 하나 추가. 설계·검증: [docs/FLEET_OVERVIEW.md](docs/FLEET_OVERVIEW.md).
 
-### 추가
+#### 추가
 - **통합 대시보드**(개요 메뉴): 등록된 모든 서버의 상태(정상·주의·위험·연결 불가·확인 불가), OS, 연결, CPU(30초 평균)·메모리·가장 찬 파일시스템, 실패 서비스, 마지막 정상 수집 시각. 에이전트 없이 기존 SSH 경로로 읽기 전용, 화면이 열려 있을 때만, 동시 4대·시간 제한·마지막 정상 요약 캐시. 행에서 서버 대시보드·기존 관리 화면으로 이동.
 - 선택한 원격 서버에 연결할 수 없으면 오류 스택 대신 안내 카드(다시 시도·연결 테스트·로컬 전환).
 - `scripts/e2e_fleet.py`, `tests/test_fleet.py` (24).
 
-### 수정
+#### 수정
 - **대상 혼동 수정**: 선택한 서버가 브라우저의 모든 탭에 공유되어, 다른 탭에서 서버를 바꾸면 기존 탭의 다음 명령이 새 서버로 갈 수 있었다. 이제 탭마다 고정(새로고침해도 유지). v1.0.1 에도 있는 동작이다.
 - 원격 대상 선택 시 사이드바 상태 점이 로컬 root 헬퍼 상태를 표시하던 것 → 중립색.
 - 메뉴 이름 `대시보드` → `서버 대시보드`.
 
-## [1.1.0] — 미게시 (브랜치 `feature/lac-v1.1-experience`) — 실무형 편집·탐색·토폴로지·공식 브랜드
+### 편집기 · 탐색기 · 토폴로지 · 공식 브랜드
 
 DB 스키마 변경 없음. **`lac/core` 변경 → root 헬퍼 재설치 필요** (설치된 헬퍼가 다르면 root 작업은 `permission_required` 로 거부되고 화면에 안내).
 
-### 디자인 (Juice-1 → 공통 디자인 시스템 HADS)
-- **최종 다듬기** ([docs/V1.1_UX_REVIEW.md](docs/V1.1_UX_REVIEW.md) "최종 다듬기"): 원형 **사용률 링 76 px**(큰 중앙 숫자, 정상·주의·위험 색 + 글자 + `role=meter`; 75/90 기준, CPU 는 30초 평균, 네트워크는 % 없음), 공식 **Prompt 마스코트·서버 정보 히어로 카드·프레임 셸 복원**, 차트 시간축·간격 표기(면 채우기 없음), 상단 바 **테마 스위치**(달/해, 설정과 동기화, 사이드바 버튼은 제거), 파일 탐색기 이름 열 복원(1440 에서 282 → 346 px)·선택 항목 이름 전체 표시, 110 % 확대 시 대시보드 오른쪽 넘침 수정, 상태 점검 `<= 90` → `≥ 90 = 위험`.
+#### 디자인 (Juice-1 → 공통 디자인 시스템 HADS)
+- **최종 다듬기** (화면 재검토): 원형 **사용률 링 76 px**(큰 중앙 숫자, 정상·주의·위험 색 + 글자 + `role=meter`; 75/90 기준, CPU 는 30초 평균, 네트워크는 % 없음), 공식 **Prompt 마스코트·서버 정보 히어로 카드·프레임 셸 복원**, 차트 시간축·간격 표기(면 채우기 없음), 상단 바 **테마 스위치**(달/해, 설정과 동기화, 사이드바 버튼은 제거), 파일 탐색기 이름 열 복원(1440 에서 282 → 346 px)·선택 항목 이름 전체 표시, 110 % 확대 시 대시보드 오른쪽 넘침 수정, 상태 점검 `<= 90` → `≥ 90 = 위험`.
 - **`hacknyang-design-system` v1.0.0** (`packages/hacknyang-design-system/`, 로컬 전용 — 별도 저장소·공개 없음): `lac/static/hn/` 에서 `scripts/build_design_package.py` 로 생성한 독립형 CSS/JS/예시/이식 문서·라이선스 기록, `--tarball` 은 글꼴 포함 아카이브. `tests/test_design_package.py` (6개).
 - Juice-1 방향 B 기준으로 LAC 화면을 **더 세련된 상용 콘솔**로: 어두운 mono 대상 칩(중간 단계의 평평한 셸은 최종 다듬기에서 기존 프레임 셸로 복원), 헤어라인 패널, 대시보드 헤더·점검 실측 칩·서비스 글자 버튼, 하단 바 `exit N` 칩(실제 종료 코드만), 파일 탐색기 mono 이름·8진수 칩·선택 행 막대. 글로우·반복·진입 애니메이션 제거, 비활성 메뉴 대비 9.5 → 10.0.
-- **공통 디자인 시스템** [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md): `lac/static/hn/` (`hn-tokens.css` 제품 중립 토큰, `brands/lac.css` + `_template.css` 브랜드·마스코트 분리, `hn-components.css` 참조 컴포넌트), 참조 화면 `docs/design-system/reference/`, Juice 원본 보존 `docs/design-system/juice/`. FAC Aegis 등은 추가 Juice 호출 없이 재사용. LAC 는 로드 파일 +2(약 7 KB), 프레임워크·이미지·폰트·외부 의존 추가 없음.
-- Before/After·성능·가독성·탐색기 비교: [docs/V1.1_UX_REVIEW.md](docs/V1.1_UX_REVIEW.md), 사용 기록: [docs/JUICE_USAGE.md](docs/JUICE_USAGE.md). `lac/core` 변경 없음 → 헬퍼 재설치 추가 불필요. `lac/static` 변경이므로 Trust Center 는 보안 평가 증거 재확인 전까지 "코드 변경" 으로 표시될 수 있다.
+- **공통 디자인 시스템** [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md): `lac/static/hn/` (`hn-tokens.css` 제품 중립 토큰, `brands/lac.css` + `_template.css` 브랜드·마스코트 분리, `hn-components.css` 참조 컴포넌트), 참조 화면 `docs/design-system/reference/`. 다른 HackNyang Admin Center 가 재사용할 수 있다. LAC 는 로드 파일 +2(약 7 KB), 프레임워크·이미지·폰트·외부 의존 추가 없음.
+- `lac/core` 변경 없음 → 헬퍼 재설치 추가 불필요. `lac/static` 변경이므로 Trust Center 는 보안 평가 증거 재확인 전까지 "코드 변경" 으로 표시될 수 있다.
 
-### 추가
+#### 추가
 - **GUI 설정 편집기** ([docs/EDITOR_GUIDE.md](docs/EDITOR_GUIDE.md)) — CodeMirror 6 로컬 번들. 파일과 권한의 `내용·편집 / 권한·ACL / 파일 상세 / 변경 비교` 탭, 텍스트 파일 더블클릭 = 읽기 전용 미리보기, 인프라 서비스 설정 경로의 `열기/편집`, 토폴로지 카드의 `설정 열기`.
   저장은 `file.save_text` 액션: 버전 충돌(409 성격 `conflict` 상태 신설), 심볼릭·하드 링크·상위 경로 바꿔치기 검사, 백업, O_EXCL 임시 파일 + fsync + rename, 소유자·모드·xattr/ACL·인코딩·줄바꿈 보존, 다시 읽어 검증, 실패 시 복원.
   보호 파일은 읽지 않음, root 쓰기는 서비스 설정 허용 목록만(헬퍼가 다시 검사), 감사 로그에 내용 미기록, 저장 ≠ reload(검사·적용은 별도 액션), 저장 전 JSON/YAML/systemd 검사, 원격은 Ansible copy + 대상 서버 백업.
@@ -176,15 +190,15 @@ DB 스키마 변경 없음. **`lac/core` 변경 → root 헬퍼 재설치 필요
 - **탐색기** — 대상 서버 표시, 폴더 내 찾기, 열 정렬, 열 우선순위(수정 시각 → 그룹(소유자:그룹으로 합침) → 크기 순으로 숨김, 이름·권한·소유자 유지), 전체 경로 툴팁, 가로 스크롤 안내, 키보드(↑↓ Enter Space Backspace).
 - **공식 Prompt 브랜드** ([docs/brand/PROVENANCE.md](docs/brand/PROVENANCE.md)) — 공식 참조 카드에서 잘라 낸 실제 픽셀(다시 그리기·확대 없음, `scripts/brand_crop.py` 로 재현): 사이드바 HackNyang LAC, 로그인·초기 설정, 대시보드 강조, 파비콘, README.
 
-### 변경
+#### 변경
 - 이전 README 마스코트(초록 고양이 `docs/screenshots/prompt.webp`)는 공식 정체성과 달라 삭제.
 - 장식용 광택 그라데이션(로그인·대시보드) 제거.
 
-### 수정
+#### 수정
 - 편집기 읽기에서 매우 긴 경로(ENAMETOOLONG) 등 OS 오류가 500 이 되던 문제 → `os_error` 로 보고 (v1.1 보안 검토에서 발견).
 - 실제 시나리오에서 발견: 설정에서 바꾼 포트(MariaDB 3307)를 "다른 LISTEN" 으로 보이던 문제 → 유닛 자신의 프로세스 소켓은 서비스 포트("기본 포트 아님"); 아무도 듣지 않는 443 에도 "포트 공유" 경고 → 제거; 헬퍼 저장 미리보기의 백업 경로 표시 오류 → `/var/backups/lac-editor`.
 
-### 검증 — [VERIFICATION.md](VERIFICATION.md) "v1.1" 절
+#### 검증 — [VERIFICATION.md](VERIFICATION.md) "v1.1" 절
 | 항목 | 결과 |
 |---|---|
 | pytest | 228 passed (v1.0.1: 157) |

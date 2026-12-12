@@ -1,7 +1,7 @@
 # HackNyang Admin Design System (HADS) v1.0.0
 
 HackNyang Admin Center 제품군(LAC, FAC Aegis 등)이 **같은 디자인 언어**를 쓰기 위한 공통 규칙이다.
-LAC v1.1 의 Juice-1 디자인 작업(2026-12-12)에서 나왔고, **추가 Juice 호출·크레딧 없이** 재사용하도록 모든 것을 이 저장소 안에 파일로 보존했다.
+LAC v1.1 의 Juice-1 디자인 작업(2026-12-12)에서 나왔고, **외부 디자인 도구 없이** 재사용하도록 모든 것을 이 저장소 안에 파일로 보존했다.
 
 > 이 문서는 LAC 의 현재 구현과 일치하게 쓰였다. LAC 가 아닌 제품에 대한 내용(§3 브랜드 파일, §7 새 제품 시작)은 **규칙과 템플릿**이며, 해당 제품의 공식 색·마스코트는 아직 받지 않았으므로 **채우지 않았다**.
 
@@ -17,13 +17,12 @@ LAC v1.1 의 Juice-1 디자인 작업(2026-12-12)에서 나왔고, **추가 Juic
 | 테마 스위치 | `lac/static/hn/hn-theme.js` | 라이트/다크 전환·저장·접근성 라벨 (일반 스크립트). LAC 는 자체 버튼을 쓰고 같은 `data-theme` 규칙만 공유 |
 | 참조 화면 | `docs/design-system/reference/dashboard.html`, `files.html` | 위 CSS/JS 만으로 만든 정적 페이지 (브라우저에서 바로 열기, 헤더 테마 스위치·브랜드 전환 버튼) |
 | **이식 패키지** | `packages/hacknyang-design-system/` | 위 공통 파일만 뽑아 낸 독립형 묶음 (§10). `scripts/build_design_package.py` 로 **생성** — 손으로 고치지 않음 |
-| Juice 원본 | `docs/design-system/juice/{dash-A,dash-B,files}/` | 생성된 HTML 그대로(`design.html`), 브리프·메타(`meta.json`), 스크린샷(`shot.webp`), `SHA256SUMS` |
 | LAC 구현 | `lac/static/css/app.css` | LAC 의 옛 클래스명(`.card`, `.btn`, `.nav`…)을 HADS 토큰에 연결해 구현. 토큰 블록은 `--hn-*` 의 별칭만 둔다 |
 | 로드 순서 | `index.html` | `hn-tokens.css` → `brands/lac.css` → `hn-gauge.css` → `app.css` |
 
 ## 1. 출처와 원칙
 
-* 방향: Juice-1 시안 **B** (사용자 선택). A(보라 포인트·면 채운 차트)는 채택하지 않았고 원본만 보존했다.
+* 방향: Juice-1 시안 **B** (사용자 선택). A(보라 포인트·면 채운 차트)는 채택하지 않았다.
 * Juice HTML 은 **시각 참조**였다. 앱에 덮어쓰지 않았고, 기존 FastAPI + 바닐라 JS 구조와 기능·실데이터·공식 마스코트를 유지한 채 토큰과 컴포넌트 규칙만 옮겼다 (지시서 §6.3 이 Skill 의 "그대로 사용" 규칙보다 우선).
 * **Juice 에서 의도적으로 바꾼 것** (읽기 편의·기능 보존): 보조 글자색을 한 단계 진하게(Juice `#6e6b76`/`#7b7882` → `#5f5c67`/`#66636e`, 모든 바탕에서 ≥ 4.35:1), 상태 글자색은 텍스트용 진한 색과 점·링용 Juice 색(`--hn-ok-dot` 등)을 분리, Google Fonts → 벤더링한 Pretendard/JetBrains Mono (CSP·오프라인), 서비스 표 대신 기존 행 목록 유지(좁은 화면), 가짜 숫자·가짜 mascot 없음.
 * 장식 없음: 그라데이션·글로우·반복 애니메이션·진입 애니메이션 없음. 그림자는 헤어라인 수준. 모션은 hover/focus 상태 전환(120–160 ms)뿐이고 `prefers-reduced-motion` 을 따른다.
@@ -172,7 +171,7 @@ LAC 는 안정성을 위해 자신의 클래스명을 유지하고 토큰만 공
 * 값을 바꾸려면 `hn-tokens.css` 만 고친다 (LAC 는 별칭이라 자동 반영). LAC `app.css` 에 색 리터럴을 새로 넣지 않는다 (코드 영역·편집기 구문 색 제외).
 * 새 토큰은 `--hn-*` 로 추가하고 이 문서 §2 에 적는다. 브랜드 슬롯은 5개에서 늘리지 않는다.
 * LAC 의 `lac/` 를 바꾸면 Trust Center 가 "평가 이후 코드 변경" 으로 표시한다 (README 의 보안 평가 안내 참고). 이 디자인 작업은 `lac/core` 를 바꾸지 않았으므로 **root 헬퍼 재설치는 필요 없다**.
-* Juice 시안을 다시 만들 필요는 없다. 새 화면은 §4–5 규칙과 참조 화면으로 직접 만든다. 새 방향이 필요할 때만 Juice 를 호출하고, 그때도 `docs/design-system/juice/dash-B` 를 `reference_ids` 로 넘기면 같은 시각 체계로 이어진다 (생성 ID는 각 `meta.json`).
+* 새 화면은 §4–5 규칙과 참조 화면으로 직접 만든다. 외부 디자인 도구를 다시 호출할 필요가 없다.
 
 ## 10. 독립형 이식 패키지 `hacknyang-design-system`
 

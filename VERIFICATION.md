@@ -21,7 +21,7 @@ PASS is **not** carried over to v1.1 (the Security & Trust page shows "code chan
 | Live topology vs CLI (local) | `systemctl is-active / show -p MainPID`, `dpkg-query`, `ss -ltnH` vs `/api/discovery?refresh=1` | identical: ssh active MainPID 18408 → `owner_unknown` (no root ss); timesyncd MainPID 607 → `running_client`; apache2 `un` → not installed; LISTEN 22, 53, 631, 8000, 8041 (manager, excluded from "other"), 36765 |
 | Topology scenarios (Apache run/stop, Nginx :80 conflict, MariaDB aliases, rc config-only, foreign mysqld) | `tests/test_discovery.py` (fake executor answering the real commands) + **real packages on the dev VM** (below) | PASS |
 | Remote discovery | pytest over the 127.0.0.1 sshd | only the remote node, every command over ssh, manager not placed on it; unreachable target = error |
-| UX before/after | `scripts/ux_shots.py` 1366×768, 1440×900 (100/110 %), 1920×1080, 390×844; light/dark; ko/en | Before 48 shots, After 96 shots: 0 JS errors, 0 page-level horizontal overflow; screenshots reviewed by eye (docs/V1.1_UX_REVIEW.md) |
+| UX before/after | `scripts/ux_shots.py` 1366×768, 1440×900 (100/110 %), 1920×1080, 390×844; light/dark; ko/en | Before 48 shots, After 96 shots: 0 JS errors, 0 page-level horizontal overflow; screenshots reviewed by eye |
 | SAST/SCA/secrets | `scripts/security/run_sast.sh` (Bandit 1.9.4, Semgrep 1.189.0, pip-audit 2.10.1, Gitleaks 8.30.1) | Bandit High 3 / Medium 57 / Low 113 — all High and the new-code Medium items reviewed: no new defect (B108 = `/tmp` strings in the policy list; B102/exec = the constant reader source shared with the remote reader). Semgrep 6 + LAC rules 7: new-code items are the same exec and a chmod that tightens to 0700. Gitleaks: 1 known false positive in vendored xterm.js. pip-audit: LAC venv 0; Ansible venv: ansible-core 2.17.14 CVE-2026-11332 (`ansible-galaxy role install` only — LAC never calls ansible-galaxy; no fixed 2.17 release) |
 | Security review finding | test `test_malformed_paths_never_reach_the_filesystem` | a 5000-char path raised OSError (HTTP 500) → fixed (`os_error`), commit 30cab66 |
 | Juice-1 design | official MCP `https://api.tryjuice.ai/mcp` registered, official skill installed | **BLOCKED**: OAuth not completed (needs the owner in a browser); no Juice call made |
@@ -176,15 +176,15 @@ Tailscale/Docker (not in this phase). The installed root helper is now outdated 
 
 Two different targets, kept apart:
 
-**1. Real remote node DB-01 (192.168.111.20, Ubuntu, account `guru`, passwordless sudo) — read-only.**
+**1. Real remote node DB-01 (<DB-01>, Ubuntu, the SSH account, passwordless sudo) — read-only.**
 Only queries and action *previews* (validation + guards + plan, nothing executed). No MariaDB/Galera, package, user,
 network, firewall or disk change was made on DB-01. Run with the core directly (same code as the API routes):
 
 | Check | Command shown (data source) | Result |
 |---|---|---|
-| hostname | `ssh -p 22 guru@192.168.111.20 hostname` | `db-01` (not the manager) |
+| hostname | `ssh -p 22 <계정>@<DB-01> hostname` | `db-01` (not the manager) |
 | users | `… 'getent passwd'`, `'head -c … /etc/login.defs'` | 51 accounts |
-| lock status (root read) | `ssh -p 22 guru@192.168.111.20 'sudo -n -- passwd -S -a'` | success (`root locked`, …) |
+| lock status (root read) | `ssh -p 22 <계정>@<DB-01> 'sudo -n -- passwd -S -a'` | success (`root locked`, …) |
 | groups | `… 'getent group'` | 78 groups |
 | file listing / detail | `… 'stat -L -c … -- /etc'`, `find … -printf`, `stat`/`ls -ld`/`getfacl` | 230 entries in /etc; `/lib → usr/lib` shown as link-to-dir. **First run failed** (Korean locale: `stat %F` = "디렉터리") → fixed with `LC_ALL=C.UTF-8`, re-run OK |
 | processes | `… 'ps -eo … --sort=-pcpu'` | 299 processes, `mariadbd` present |
@@ -214,7 +214,7 @@ refused (not silently run) meanwhile.
 
 ## Phase 4 P2-2 — real changes on DB-01 (2026-12-09)
 
-Target: **DB-01** (192.168.111.20, Ubuntu 22.04.5, ko_KR locale, account `guru` with passwordless sudo) — a reusable LAC
+Target: **DB-01** (<DB-01>, Ubuntu 22.04.5, ko_KR locale, the SSH account with passwordless sudo) — a reusable LAC
 test VM (REQUIREMENTS_PHASE4_6 §12). Manager: dev-linux-01 (not changed). Command:
 `.venv/bin/python scripts/verify_remote.py DB-01` — goes through the HTTP API with a scratch data dir (own admin and
 audit DB; the LAC key is symlinked, host keys are trusted only if the scan matches the fingerprints the admin already
@@ -325,7 +325,7 @@ open/format (no remote plan); multi-server runs (DB-02/DB-03 not registered).
 Topology (browser, Playwright on a scratch instance :8010 with DB-01 registered twice, as DB and as WEB):
 Client→DB-01:80 `Connection refused` (no web server on DB-01) shown red; DB-01→DB-01:3306 reachable, shown green;
 untested links dashed. ko/light, en/dark, 390 px; DB-01-targeted firewall/network/scheduler/storage pages show
-`ssh -p 22 guru@192.168.111.20 …` data sources; 0 JS errors.
+`ssh -p 22 <계정>@<DB-01> …` data sources; 0 JS errors.
 
 Regression on the manager: pytest 59 passed · i18n 0 missing · `verify_unprivileged.py` 22/22 · TUI import OK.
 `lac/core` changed → the root helper is outdated again; `verify_privileged.py` must be re-run after
@@ -564,7 +564,7 @@ pattern the local path already used. Test-side lessons: dhclient's AppArmor prof
 
 | Part | What ran | Result |
 |---|---|---|
-| DB | `/api/infra/mariadb` (`db.mariadb_read`, root over the unix socket) | MariaDB 11.8.10, 6 databases, accounts, bind 192.168.111.20:3306, wsrep OFF (Galera not running on DB-01 now) |
+| DB | `/api/infra/mariadb` (`db.mariadb_read`, root over the unix socket) | MariaDB 11.8.10, 6 databases, accounts, bind <DB-01>:3306, wsrep OFF (Galera not running on DB-01 now) |
 | WAS | `package.install nginx tomcat9`; HTTP request made on the node | Tomcat 200 on :8080, ROOT webapp listed |
 | Hand site | FIXTURE static site :8082 in sites-available + link | found in `nginx -T` with its root, not LAC's |
 | WEB → WAS | `web.site_set lac-test :8081 proxy_pass http://127.0.0.1:8080` | 200 through nginx (Server: nginx) |
@@ -582,19 +582,19 @@ Not yet: Apache vhost management, Tomcat deployment, MariaDB changes (users/data
   unchanged/modified+new, file touch/rename/delete): **26/26 OK** (full run before section J was added).
 - Section J (compression): zip + tar.xz create on the node, listing, extract, zip-slip refused — OK in the last run
   (35/35 up to that point), then the run **aborted** at "encrypted zip" with FileNotFoundError (bug, see
-  docs/NEXT_SESSION.md). "7z: local only" was not reached. **Section J is not passed.**
+  session notes). "7z: local only" was not reached. **Section J is not passed.**
 - 2026-12-10, after the fix (the extract guard no longer reads the archive on the manager for a remote target):
   **37/37 checks OK** for the whole script, incl. "encrypted: no remote password" → invalid and "7z: local only" → invalid.
   Local `verify_unprivileged.py` 22/22, pytest 86.
 - Browser (scratch instance, DB-01 selected): Backup (list read from the node's ~/LAC-Backups), Compression (explorer
-  on the node, zip listed), Integrity — ko/light, en/dark, 390px, 0 JS errors; data sources are `ssh … guru@192.168.111.20`.
+  on the node, zip listed), Integrity — ko/light, en/dark, 390px, 0 JS errors; data sources are `ssh … <계정>@<DB-01>`.
   The restore form validated the default target on DB-01 ("folder does not exist"); no restore was run from the GUI.
 - Local regression after these changes: pytest 85 passed, verify_unprivileged 22/22 (archive/backup/integrity included).
 
 ## Browser: topology app checks, time sync, MariaDB, Nginx, DHCP panels on DB-01 (2026-12-10)
 Scratch instance, DB-01 selected, nginx + isc-dhcp-server installed temporarily and removed afterwards:
 ko/light 1440, en/dark 1440, ko/light 390 — every panel opened with its real data, 0 JS errors.
-Topology shows the DB edge amber "port open, application failed" with MariaDB's "Host '192.168.111.124' is not allowed".
+Topology shows the DB edge amber "port open, application failed" with MariaDB's "Host '<manager>' is not allowed".
 DHCP panel shows `isc-dhcp-server failed` + `dhcpd -t OK` + `INTERFACESv4=""` — the real state of a fresh package without
 a subnet. Fixed: long data-source chips (MariaDB SQL) overflowed the card → they wrap now.
 
@@ -638,7 +638,7 @@ Not verified: local (manager) path — it would change dev-linux-01's sshd_confi
 - guards: drop `mysql` → deny, change `root` → deny, bad name → invalid, grant to a missing account → invalid.
 - create db (again → failed: ERROR 1007), account 'lac_test_app'@'localhost': login works; without a grant the database is
   denied; grant readwrite → INSERT/SELECT work, DROP refused; password with ' and \ → old refused, new works.
-- WAS→DB: account for the manager's IP → the topology DB check from the manager changes from "Host '192.168.111.124' is not
+- WAS→DB: account for the manager's IP → the topology DB check from the manager changes from "Host '<manager>' is not
   allowed" to the server greeting; account dropped → "not allowed" again. (Found+fixed: the greeting read used `head -c`,
   which waited for more bytes and lost the greeting when killed by timeout; now `dd bs=512 count=1`.)
 - revoke → denied; drop account (again → no_change); drop database (retype).
@@ -1034,10 +1034,10 @@ left, default route unchanged.
 ## UI/UX polish — browser verification (2026-12-10)
 - `scripts/ui_audit.py OUT --interact` (throwaway instance on :8011, DB-01 + local, 1366×768, 1920×1080, 1440 dark/en,
   390×844): **237 views, 0 flagged** (no JS errors, no failed API calls, nothing cut off, no wide sideways scroll on desktop).
-  Baseline before the changes: 192 views, 53 flagged. Screenshots: docs/screenshots/ui-polish/before-*.webp / after-*.webp.
+  Baseline before the changes: 192 views, 53 flagged.
 - `scripts/e2e_ui.py` against the throwaway instance: chmod through the explorer → real mode 0640; ZIP via the compression
   page → member compress_type 99 (AES); 0 page errors.
-- Services drawer ports vs CLI on DB-01: GUI mariadb `192.168.111.20:3306`, ssh `0.0.0.0:22`, `[::]:22` = `sudo ss -ltnp`.
+- Services drawer ports vs CLI on DB-01: GUI mariadb `<DB-01>:3306`, ssh `0.0.0.0:22`, `[::]:22` = `sudo ss -ltnp`.
 - Regression: pytest 116 passed; check_i18n 0 missing; verify_unprivileged 22/22.
 - Not re-run (no core/action change in this round, evidence kept as recorded above): local privileged 176/176 and the DB-01
   scenario scripts. Only `lac/core/queries/system.py` (alias dedupe, read-only) changed in core; covered by a unit test.

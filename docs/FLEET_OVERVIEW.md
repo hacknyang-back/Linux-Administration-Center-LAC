@@ -1,6 +1,6 @@
 # 중앙 통합 대시보드 (Fleet Overview) — 조사 · 설계 · 구현 · 검증
 
-v1.1 후보 `c73516e` 에서 작업해 개발 기준선 `feature/lac-v1.1-experience` 에 합쳤다. Push·Tag·Release 없음. 미해결 항목은 [PROJECT_STATUS.md](../PROJECT_STATUS.md).
+v1.1.0 에 포함. 여러 대의 실제 서버를 한꺼번에 올린 확인은 하지 않았다(미해결 항목은 [PROJECT_STATUS.md](../PROJECT_STATUS.md)).
 
 ## 1. Phase 1 — 기존 기능 조사
 

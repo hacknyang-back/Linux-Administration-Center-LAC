@@ -308,7 +308,7 @@
 
 ### Task E1: HADS 로 콘솔 시각 정리
 
-- Juice 는 D-2 승인 전에는 호출하지 않는다. 승인되면 요구사항 §19 의 5개 화면만, 이미 구현된 데이터 구조를 브리프에 넣어 요청하고 결과는 `docs/design-system/juice/` 에 원본 보존, 통합은 HADS 토큰으로.
+- Juice 는 D-2 승인 전에는 호출하지 않는다. 승인되면 요구사항 §19 의 5개 화면만, 이미 구현된 데이터 구조를 브리프에 넣어 요청하고 결과는 원본 보존, 통합은 HADS 토큰으로.
 - 출처 칩·콘솔 머리 같은 재사용 패턴은 `lac/static/hn/hn-components.css` 에 넣고 `python3 scripts/build_design_package.py` 로 패키지를 다시 만든다(`tests/test_design_package.py`).
 - 확인: `scripts/ux_shots.py`(110 % 포함), 내부 넘침 검사(`~/lac-v1.1-evidence/tools/inner_overflow.py` 방식을 `e2e_consoles.py` 에 포함).
 - 커밋 `feat(design): service consoles on HADS`.

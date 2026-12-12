@@ -16,12 +16,14 @@ English summary at the end.
 
 ## 2. 기능
 
-줄 번호, 현재 줄 강조, 문법 강조(nginx/apache·sshd·ini·shell·yaml·json·xml/html·toml·bind), 찾기/바꾸기(Ctrl+F),
+줄 번호, 현재 줄 강조, 문법 강조(Nginx, Apache, sshd, systemd 유닛, INI, named·dhcpd, DNS zone, 이름-값 설정, Shell, YAML, JSON,
+XML/HTML, TOML — 아래 편집기 바닥줄에 고른 형식이 표시됨), 찾기/바꾸기(Ctrl+F),
 실행 취소/다시 실행, 자동 들여쓰기, 들여쓰기 단위(탭 / 2·4·8칸), 긴 줄 줄바꿈, 저장 안 됨 표시(탭의 점),
 변경 비교(통합 diff), 저장(Ctrl+S), 디스크에서 다시 불러오기, 읽기 전용 모드, 전체 화면(Esc 로 복귀), 작업 영역 넓히기.
 Tab 은 들여쓰기입니다 — 편집기 밖으로 포커스를 옮기려면 Esc 다음 Tab.
 
-CodeMirror 6 을 `lac/static/vendor/codemirror/cm6.js` 로 로컬 번들(CDN 없음, CSP `script-src 'self'`).
+CodeMirror 6 을 `lac/static/vendor/codemirror/cm6.js` 로 로컬 번들(CDN 없음, CSP `script-src 'self'`). 번들에 없는 설정 형식의 강조 규칙은
+`lac/static/js/syntax.js` 에 있다(`tests/test_syntax.py`). 강조는 보기 편의이며 문법 검사가 아니다.
 재빌드: `tools/codemirror` 에서 `npm ci && npm run build` (버전 고정, `npm audit` 0건).
 
 ## 3. 무엇을 열 수 있나 (정책)
@@ -104,4 +106,4 @@ root helper. Saving is the `file.save_text` action: version check (409-like `con
 backup, O_EXCL temp file + fsync + rename keeping owner/group/mode/xattr/ACL/encoding/newlines, read-back verification, restore
 on failure; the audit log never stores the content. Saving never reloads a service: the active-configuration check
 (`nginx -t` …) and the reload are separate actions. Remote saves use Ansible `copy` with a backup on the target; remote
-xattr/ACL files are read-only. Remote tests ran against a throwaway sshd on 127.0.0.1, not a separate server.
+xattr/ACL files are read-only. Remote editing was verified on one separate Ubuntu 22.04 server (27 checks, see REMOTE_NODE_VERIFICATION.md).

@@ -17,15 +17,15 @@
 
 ```bash
 mkdir -p ~/lac && cd ~/lac
-V=1.0.1
+V=1.1.0
 wget https://github.com/hacknyang-back/linux-administration-center/releases/download/v$V/lac-$V.tar.gz
 wget https://github.com/hacknyang-back/linux-administration-center/releases/download/v$V/SHA256SUMS
-sha256sum -c SHA256SUMS          # "lac-1.0.1.tar.gz: OK" 가 아니면 설치하지 마세요
+sha256sum -c SHA256SUMS          # "lac-1.1.0.tar.gz: OK" 가 아니면 설치하지 마세요
 tar xzf lac-$V.tar.gz && cd lac-$V
 ```
 
 - `SHA256SUMS` 는 같은 릴리스 페이지에서 받으므로 **전송 중 손상·변조 여부**만 확인합니다. 배포자 신원을 증명하는 서명은 아직 제공하지 않습니다.
-- Git 사용 시: `git clone https://github.com/hacknyang-back/linux-administration-center.git && cd linux-administration-center && git checkout v1.0.1`.
+- Git 사용 시: `git clone https://github.com/hacknyang-back/linux-administration-center.git && cd linux-administration-center && git checkout v1.1.0`.
 - 원격 스크립트를 내려받아 바로 실행하는 `curl | bash` 설치는 제공하지 않습니다.
 
 ## 3. 설치 스크립트 (일반 사용자)
@@ -79,7 +79,7 @@ tar xzf lac-$V.tar.gz && cd lac-$V
 
 ```bash
 ./run.sh service remove                 # 사용자 유닛 제거
-rm -rf ~/lac/lac-1.0.1                  # 프로그램 폴더 (데이터는 남음)
+rm -rf ~/lac/lac-1.1.0                  # 프로그램 폴더 (데이터는 남음)
 # 데이터까지 지우려면(되돌릴 수 없음): ~/.local/share/lac  ~/.config/lac
 # root 헬퍼 제거(root): /etc/sudoers.d/lac-helper  /usr/local/libexec/lac  /usr/local/lib/lac  /etc/lac
 ```

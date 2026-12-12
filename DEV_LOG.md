@@ -123,7 +123,7 @@
 ## 2026-12-09 — topology app checks, remote data areas (WIP), suspend
 - Topology: after a successful TCP connect each edge gets an application check run on the same source machine
   (curl status for WEB/WAS, the MariaDB/MySQL greeting for DB without credentials). DB-01 answered
-  "Host '192.168.111.124' is not allowed to connect" — now shown amber "port open, application failed", not green.
+  "Host '<manager>' is not allowed to connect" — now shown amber "port open, application failed", not green.
 - Preview said "Ansible" for remote reads that actually run over SSH → `via` field (ssh / ansible) in the preview.
 - Remote backup/integrity: local API steps (hashlib/tarfile on the manager) replaced on remote targets by fixed
   `python3 -c` programs run on the node with values as argv; restore check is now `tar --compare` through ctx.executor
@@ -133,7 +133,7 @@
   so the baseline check never showed which file FAILED (local as well). Now returned when verified is False.
 - Remote compression (WIP): zip/tar formats without password; archive read on the node by LIST_PY. Open bug: encrypted
   zip on a remote target → `_extract_guards` still calls the local `A.is_encrypted` → FileNotFoundError. Not fixed
-  tonight on purpose (user asked to stop); next step in docs/NEXT_SESSION.md.
+  tonight on purpose (user asked to stop); next step recorded at the time.
 - Cleanup: removed 43 `/tmp/lac-test-*` scratch dirs of the verify harness; manager and DB-01 have no LAC test leftovers.
 
 ## 2026-12-10 — resume
@@ -159,7 +159,7 @@ Fixed (each re-checked in the browser):
   instead of red, long labels ellipsised, rows wrap on phones.
 - Disabled buttons now say why (RAID needs ≥2 unused devices, PV/VG prerequisites); empty "unused devices" says what that means.
 - Services: masked units offered "Start" (systemd refuses) → "Unmask"; the drawer shows the unit's listening ports
-  (cgroup PIDs from `systemctl status` joined with `ss -tulpn`) — DB-01 mariadb 192.168.111.20:3306, ssh :22, equal to
+  (cgroup PIDs from `systemctl status` joined with `ss -tulpn`) — DB-01 mariadb <DB-01>:3306, ssh :22, equal to
   `sudo ss -ltnp` on DB-01.
 - Tables built before their data arrived showed "No items" while loading → spinner until data (dataTable `pending`).
 - Action forms flagged untouched required fields red on open → the preview says which field to fill.
@@ -168,7 +168,7 @@ Fixed (each re-checked in the browser):
 - Logs: one-line ISO timestamps (fmt.time, explorer too), wider file list with a placeholder viewer, logrotate full width.
 - Readability: no text under 12px except sort arrows/kbd; code 12.5→13px; data-source chips show 4, rest on demand.
 - Data bug: server cards/dashboard listed alias units twice (sshd→ssh, mysql→mariadb); deduped by `Id` (unit test).
-Before/after: docs/screenshots/ui-polish/ (WebP).
+
 - End of day: plugins actually used — Playwright (the project's Python package) for every browser check; ponytail lite throughout.
   UI UX Pro Max search was not run this round (existing docs/DESIGN.md tokens followed); Frontend Design, Superpowers and
   Code Review plugins are not installed. Remaining UI limits: wide tables scroll sideways at 390px; users→groups, ACL, sudo,
@@ -187,7 +187,7 @@ Before/after: docs/screenshots/ui-polish/ (WebP).
 - Security & Trust Center: read-only page + `GET /api/security` from `docs/security-evidence/assurance.json`; the reader lives
   in `lac/web/` so it does not change `core_version` (no helper reinstall for a page that reads a docs file).
 - Pitfalls: a reused DOM node moves (badge shown once); `h()` drops a numeric 0 child — pass `String(n)`; the ens32 capture also
-  sees other VMs' traffic on the shared VMware segment (192.168.111.30 ↔ DB-01:3306 is not LAC) — filter by the manager address.
+  sees other VMs' traffic on the shared VMware segment (<another-host> ↔ DB-01:3306 is not LAC) — filter by the manager address.
 
 ## 2026-12-11 — STEP 06: v1.0.0 Stable Baseline
 - Fixed the DAST tooling leak (`TemporaryDirectory`, env restored) and re-ran passive ZAP; regenerated SHA256SUMS at 293b145.

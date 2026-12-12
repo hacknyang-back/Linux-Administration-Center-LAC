@@ -1,17 +1,11 @@
 # Project status
 
-**In development: v1.1.0 (branch `feature/lac-v1.1-experience`, not tagged, not pushed, not released).** GUI config editor,
-resizable explorer workspace, live auto-discovered topology, official Prompt brand — see CHANGELOG [1.1.0] and VERIFICATION
-"v1.1". Real Apache/Nginx/MariaDB topology scenarios and privileged editor saves were verified on the dev VM with the v1.1 helper
-(2026-12-12). The helper was reinstalled for the final core (`3d45585d`) and the privileged regression passed 181/181. Open items before a
-release: a separate remote server, Juice-1 design pass (OAuth), re-running DAST/traffic/strace for the Trust Center. The VM is now a dedicated v1.1 dev node: the v1.0.1 install (files, data) is
-kept but its service is stopped.
+**Current release: v1.1.0 (2026-12-13)** — service consoles, configuration editor, explorer workspace, live topology and relation
+diagrams, fleet overview, official Prompt brand. Scope: [CHANGELOG.md](CHANGELOG.md) [1.1.0]; evidence: [VERIFICATION.md](VERIFICATION.md)
+"v1.1.0 release" and [docs/REMOTE_NODE_VERIFICATION.md](docs/REMOTE_NODE_VERIFICATION.md). Open items are listed in the README
+("지원 환경과 알려진 제한"). Previous releases: v1.0.1 (packaging), v1.0.0 (stable baseline). No new development starts automatically.
 
-**Current release: v1.0.1 — packaging (2026-12-11, tag `v1.0.1`, local only, not pushed)** on top of v1.0.0 Stable Baseline.
-Install/update/rollback: docs/INSTALLATION.md, docs/UPGRADE.md. Clean-VM install and GitHub-Release download are **not verified yet**.
-**Current release: v1.0.0 — Stable Baseline (2026-12-11, tag `v1.0.0`).** Scope, verification and what is *not* verified:
-[CHANGELOG.md](CHANGELOG.md). Instructor guide: [docs/INSTRUCTOR_GUIDE.md](docs/INSTRUCTOR_GUIDE.md); classroom issues are
-collected in [docs/CLASSROOM_FEEDBACK.md](docs/CLASSROOM_FEEDBACK.md). No new development starts automatically after v1.0.0.
+The sections below are a dated record; "unreleased"/"미게시" in them describes the state on that date.
 
 Legend: ✅ implemented and verified on this VM · 🟡 implemented, real verification still pending · ⬜ not done
 
@@ -238,7 +232,7 @@ Tests: `pytest` 54 passed (기존 51 + 원격 3) · i18n 0 missing · 스크린�
 
 ## 2026-12-09 · Phase 4 (P2-1) 원격 관리 영역 확장 — 사용자·그룹·파일 권한·프로세스/포트
 
-실제 원격 노드 **DB-01 (192.168.111.20, 역할 DB, 계정 guru, 비밀번호 없는 sudo 있음)** 이 등록·연결되어 있다 (사용자 등록).
+실제 원격 노드 **DB-01 (<DB-01>, 역할 DB, SSH 계정, 비밀번호 없는 sudo 있음)** 이 등록·연결되어 있다 (사용자 등록).
 DB-01 에서는 **조회와 미리보기(실행 안 함)만** 수행했다. 변경 작업의 성공 경로는 같은 VM 의 일회용 비root sshd
 (loopback)에서만 검증했으며 **DB-01 에서 검증한 것이 아니다**.
 
@@ -301,7 +295,7 @@ DB-01 은 이제 재사용 가능한 LAC 테스트 노드다 (REQUIREMENTS_PHASE
   라우트 데코레이터 위치 오류(422), ④ 스토리지 화면의 데이터 출처가 고정 문자열이라 원격에서도 로컬 명령처럼 보임 → 실제 `_source`,
   ⑤ 원격 대상 미지원 안내의 화면 목록이 고정 문자열 → 메뉴에서 계산.
 - 브라우저(Playwright, 별도 인스턴스 :8010): 토폴로지 ko/light·en/dark·390px, DB-01 대상 방화벽·네트워크·스케줄러·스토리지
-  데이터 출처 = `ssh -p 22 guru@192.168.111.20 …`, JS 오류 0.
+  데이터 출처 = `ssh -p 22 <계정>@<DB-01> …`, JS 오류 0.
 - 로컬 회귀: pytest 59 통과, i18n 누락 0, `verify_unprivileged.py` 22/22, TUI import 정상.
   `lac/core` 변경으로 root 헬퍼는 다시 outdated → 재설치 후 `verify_privileged.py` 재실행 필요.
 
@@ -435,7 +429,7 @@ Phase 6(Docker)은 보류. 기준: CLI로 만든 구성이 GUI에 보이는가 /
 - **DB-01 실측 37/37** (`scripts/verify_data.py`): 백업·무결성·파일 작업·압축(zip/tar.xz 생성, 목록, 해제, zip-slip 거부, 암호화/7z 거부).
 - 화면: 백업·압축·무결성 페이지가 DB-01 대상에서 노드의 데이터를 표시(ko/en, light/dark, 390px, JS 오류 0).
 - :8000 을 새 코드로 재시작(DB 백업 후). Tailscale Serve 는 재개 후 "No serve config" 상태 — 선택 기능이라 변경하지 않음.
-- 남은 일: 헬퍼 재설치 후 최근 기능들의 로컬 root 경로 검증 (docs/NEXT_SESSION.md 5.1).
+- 남은 일: 헬퍼 재설치 후 최근 기능들의 로컬 root 경로 검증 (이후 완료).
 
 ## 2026-12-10 · 로컬 root 헬퍼 회귀 103/103
 - 헬퍼 재설치 후 `verify_privileged.py`(users, services, firewall, storage, luks, raid-lvm + 새 acl, quota, infra) 103/103.
@@ -521,7 +515,7 @@ Phase 6(Docker)은 보류. 기준: CLI로 만든 구성이 GUI에 보이는가 /
 - 자동 브라우저 점검 도구 `scripts/ui_audit.py` (모든 화면·탭·서랍·폼, 5개 화면 조건): 수정 전 192개 화면 중 53개 지적 → 수정 후 237개 화면 0개.
 - 모든 화면 상단에 관리 대상 서버 표시, 파일 탐색기 1366px 대응, 마운트 가상 파일시스템 표시 오류 수정, 비활성 버튼 이유 표시,
   마스크된 서비스의 잘못된 "시작" 버튼 수정, 서비스 ↔ 리스닝 포트 연결 표시, 네트워크 외부 경로 다이어그램, 로딩 중 "항목 없음" 오표시 수정,
-  별칭 서비스 중복 표시 수정. 전·후 스크린샷: docs/screenshots/ui-polish/.
+  별칭 서비스 중복 표시 수정.
 - 미검증: 실제 프로젝터 화면, 스크린 리더, 변경 후 실제 스마트폰.
 - 하루 마감 (2026-12-10): 자동 UI 점검 237개 화면 문제 0건, pytest 116 통과, 기존 실측(로컬 176/176, DB-01 시나리오)은 이번에 반복하지 않음.
   **root 헬퍼 outdated** (설치 f7a4877a, 앱 8e23a9d7) — 재설치 전까지 로컬 root 작업 거부. 다음 단계: Security Assurance & Trust 지시서 적용 (보안 검사 아직 시작 안 함).
