@@ -262,7 +262,7 @@ def fs_access(st: dict, acl: list | None, user: str, uid: int, groups: set[str])
     if uid == st["uid"]:
         return res(_bits(st["mode_octal"], 0), "owner")
     entries = [e for e in (acl or []) if e["scope"] == "access"]
-    named = next((e for e in entries if e["tag"] == "user" and e["name"] == user), None)
+    named = next((e for e in entries if e["tag"] == "user" and e["name"] and e["name"] == user), None)
     if named:
         return res(named["effective"], f"acl user {user}")
     matched = []

@@ -753,7 +753,8 @@ def test_samba_access_route_compares_smb_conf_with_the_directory(client, monkeyp
     grp = __import__("grp").getgrgid(__import__("os").getgid()).gr_name
     tp = f"[global]\n\tworkgroup = LAB\n[lab]\n\tpath = {d}\n\tread only = No\n\tvalid users = {me} @{grp} lac-test-nobody\n"
     ids = {me: (0, f"{grp}\n"), "lac-test-nobody": (1, "")}
-    _server(monkeypatch, cmds={"testparm": (0, tp), "getfacl": (1, ""),
+    acl = f"# file: {d}\n# owner: {me}\n# group: {grp}\nuser::rwx\ngroup::r-x\nother::---\n"      # minimal ACL = the mode bits
+    _server(monkeypatch, cmds={"testparm": (0, tp), "getfacl": (0, acl),
                                "id": lambda argv: (0, f"{__import__('os').getuid()}\n") if argv[1] == "-u" and argv[-1] == me
                                else ids.get(argv[-1], (1, "")) if argv[1] == "-nG" else (1, "")}, which=("testparm",))
     r = client.get("/api/infra/samba/access", params={"share": "lab"}).json()
@@ -782,3 +783,21 @@ def test_infra_status_carries_the_topology_state(client):
     assert {k: inf[k]["discovered"] for k in topo if k in inf} == {k: v for k, v in topo.items() if k in inf}
     one = client.get("/api/infra", params={"only": "ssh"}).json()["services"]
     assert len(one) == 1 and one[0]["discovered"] == topo["ssh"]
+
+
+def test_samba_access_without_a_readable_acl_is_unknown_except_for_the_owner(client, monkeypatch, tmp_path):
+    """getfacl failed (no acl package, refused): a named-user entry or a mask could change what groups and others get,
+    so only the owner (whose bits no ACL changes) is judged; the rest is unknown, not computed from the mode alone."""
+    d = tmp_path / "share"
+    d.mkdir()
+    d.chmod(0o775)
+    me = __import__("pwd").getpwuid(__import__("os").getuid()).pw_name
+    grp = __import__("grp").getgrgid(__import__("os").getgid()).gr_name
+    tp = f"[lab]\n\tpath = {d}\n\tread only = No\n\tvalid users = {me} @{grp}\n"
+    _server(monkeypatch, cmds={"testparm": (0, tp), "getfacl": (127, ""),
+                               "id": lambda argv: (0, f"{__import__('os').getuid()}\n") if argv[1] == "-u" else (0, f"{grp}\n")}, which=("testparm",))
+    r = client.get("/api/infra/samba/access", params={"share": "lab"}).json()
+    rows = {x["principal"]: x for x in r["rows"]}
+    assert r["acl"] is None and r["acl_unread"] is True
+    assert rows[me]["fs"]["via"] == "owner" and rows[me]["verdict"] == "write"
+    assert rows[f"@{grp}"]["fs"] is None and rows[f"@{grp}"]["verdict"] == "unknown"

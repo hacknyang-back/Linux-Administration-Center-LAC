@@ -651,6 +651,7 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                 why = None if path else "no path"
             fa = ex.run(["getfacl", "-p", "--", path]) if st_ else None
             acl = AC.parse(fa.stdout) if fa is not None and fa.returncode == 0 else None
+            acl_unread = st_ is not None and acl is None     # then a named entry or a mask could change groups and others
 
             def account(name):
                 u = ex.run(["id", "-u", "--", name])
@@ -674,10 +675,12 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                     acc = account(p_)
                     uid, groups, user, kind = (*acc, p_, "user") if acc else (None, set(), p_, "user")
                 fs = SB.fs_access(st_, acl, user, uid, groups) if st_ and uid is not None else None
+                if acl_unread and fs and fs["via"] not in ("owner", "root"):
+                    fs = None                                  # not computed from the mode bits alone
                 w = SB.smb_write(sh, user, groups)
                 rows.append({"principal": p_, "kind": kind, "smb_write": w, "fs": fs, "verdict": SB.verdict(w, fs)})
         return {"share": share, "path": path, "error": why, "owner": st_ and st_["owner"], "group": st_ and st_["group"],
-                "mode": st_ and st_["mode_octal"], "acl": None if acl is None else [e for e in acl if e["scope"] == "access"],
+                "mode": st_ and st_["mode_octal"], "acl": None if acl is None else [e for e in acl if e["scope"] == "access"], "acl_unread": acl_unread,
                 "rows": rows, "_source": calls}
 
     @app.get("/api/infra/samba/probe")

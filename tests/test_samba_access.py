@@ -36,3 +36,13 @@ def test_share_write_follows_read_only_and_lists():
     assert SB.smb_write(sh, "eve", {"guests"}) is False
     assert SB.smb_write({"path": "/srv/x"}, "alice", set()) is False                       # default: read only = yes
     assert SB.smb_write({"path": "/srv/x", "write list": "alice"}, "alice", set()) is True
+
+
+def test_the_owner_entry_is_never_taken_as_a_named_user_for_a_group():
+    """user::rwx has an empty name: a group or 'other' principal (no user name) must not match it as a named user."""
+    minimal = [{"scope": "access", "tag": "user", "name": "", "perms": "rwx", "effective": "rwx"},
+               {"scope": "access", "tag": "group", "name": "", "perms": "r-x", "effective": "r-x"},
+               {"scope": "access", "tag": "other", "name": "", "perms": "---", "effective": "---"}]
+    d = {**DIR, "mode_octal": "0750"}
+    assert SB.fs_access(d, minimal, "", -1, {"lab"}) == {"read": True, "write": False, "via": "group lab"}
+    assert SB.fs_access(d, minimal, "", -1, set()) == {"read": False, "write": False, "via": "other"}
