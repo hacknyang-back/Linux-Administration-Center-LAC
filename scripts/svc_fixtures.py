@@ -697,4 +697,61 @@ def unread_checks(open_page, settle, check, out, text):
     pg.close()
 
 
-CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks]
+def editor_apply_checks(open_page, settle, check, out, text):
+    """After a save, 'apply' (reload/restart) is offered only once the configuration check passed (B3).
+    Real save of a temporary file; the service link and the check result are injected."""
+    import json as _json
+    import tempfile
+    d = Path(tempfile.mkdtemp(prefix="lac-test-ed-"))
+    f = d / "lac-test.conf"
+    f.write_text("key = 1\n")
+    svc_info = {"check_action": "nginx", "check": "nginx -t", "units": ["nginx"], "can_reload": {"nginx": True}}
+
+    def inject(route):
+        r = route.fetch()
+        body = r.json()
+        if isinstance(body, dict) and body.get("path") == str(f):
+            body["service"] = svc_info
+        route.fulfill(response=r, body=_json.dumps(body), headers={**r.headers, "content-type": "application/json"})
+    try:
+        pg = open_page("#/topology?view=live", [("**/api/discovery*", {"node": {"name": "fixture", "address": "127.0.0.1", "remote": False, "port": None, "last_ok_at": None},
+            "services": [{"id": "lac-test", "title": "lac-test", "state": "running_noport", "packages": {"x": "1"}, "removed_packages": [], "aliases": [],
+                          "units": [], "pids": [], "ports": [], "configs_present": [str(f)], "conflicts": [], "shares_port_with": {}}],
+            "other_listeners": [], "owners_known": True, "manager": None, "checked_at": 1797000000, "ms": 1, "cached": False, "age": 0, "_source": []})])
+        pg.route("**/api/editor/open*", inject)
+        pg.route("**/api/actions/infra.check/run", lambda r: r.fulfill(json={"status": "failed", "action": "infra.check", "title": "nginx -t",
+                                                                             "message": "nginx: [emerg] unexpected end of file", "steps": [], "checks": []}))
+        pg.wait_for_selector(".lv-node")
+        pg.locator(".lv-svc button", has_text="설정 열기").first.click()
+        pg.wait_for_selector("[data-testid=ed-toggle]:not([disabled])")
+        pg.click("[data-testid=ed-toggle]")
+        pg.click(".cm-content")
+        pg.keyboard.type("# lac-test ")
+        pg.click("[data-testid=ed-save]")
+        run = pg.locator(".modal .btn.primary", has_text="저장")
+        run.last.wait_for()
+        pg.wait_for_function("() => [...document.querySelectorAll('.modal .btn.primary')].some(b => !b.disabled)")
+        run.last.click()
+        pg.wait_for_timeout(1500)
+        pg.locator(".modal button", has_text="닫기").last.click()
+        nxt = pg.locator(".ed-next")
+        nxt.wait_for()
+        apply_ = nxt.locator("button", has_text="reload")
+        check("editor apply: reload waits for the configuration check", apply_.count() == 1 and apply_.is_disabled(), nxt.inner_text())
+        nxt.locator("button", has_text="nginx -t").click()
+        go = pg.locator(".modal .btn.primary").last
+        pg.wait_for_function("() => [...document.querySelectorAll('.modal .btn.primary')].some(b => !b.disabled)")
+        go.click()
+        pg.wait_for_timeout(1000)
+        pg.locator(".modal button", has_text="닫기").last.click()
+        pg.wait_for_timeout(500)
+        check("editor apply: after a failed check reload stays disabled and says why", apply_.is_disabled() and "검사" in nxt.inner_text()
+              and "실패" in nxt.inner_text(), nxt.inner_text())
+        pg.close()
+    finally:
+        for x in d.iterdir():
+            x.unlink()
+        d.rmdir()
+
+
+CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks, editor_apply_checks]

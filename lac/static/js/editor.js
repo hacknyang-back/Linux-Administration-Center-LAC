@@ -54,6 +54,9 @@ addStrings({
   'ed.conflict_rebase': ['Keep my text, base it on the disk version', '내 텍스트 유지, 디스크 버전 기준으로 다시 저장'],
   'ed.next': ['Saved — the service still runs with its old configuration', '저장됨 — 서비스는 아직 이전 설정으로 실행 중'],
   'ed.next_p': ['Check the whole active configuration first, then apply it yourself. LAC does not reload or restart anything on save.', '먼저 실제 활성 구성 전체를 검사한 뒤 직접 적용하세요. LAC 는 저장할 때 아무것도 reload/restart 하지 않습니다.'],
+  'ed.apply_wait': ['Apply becomes available after the configuration check passes.', '설정 검사를 통과하면 적용할 수 있습니다.'],
+  'ed.apply_ok': ['Check passed: the service can load this configuration.', '검사 통과: 서비스가 이 설정을 읽을 수 있습니다.'],
+  'ed.apply_blocked': ['Check result: {s}. Not applied — fix the file, save and check again (the service keeps the old configuration).', '검사 결과: {s}. 적용하지 않음 — 파일을 고쳐 저장한 뒤 다시 검사하세요 (서비스는 이전 설정을 유지).'],
   'ed.run_check': ['Check active configuration ({c})', '활성 구성 검사 ({c})'], 'ed.apply_reload': ['Apply: reload {u}', '적용: {u} reload'], 'ed.apply_restart': ['Apply: restart {u} (it cannot reload)', '적용: {u} restart (reload 불가)'],
   'ed.daemon_reload': ['Apply: systemctl daemon-reload', '적용: systemctl daemon-reload'],
   'ed.check_scope_active': ['Scope: the ACTIVE configuration on {s} after saving (the program reads every included file), not just this file.', '검사 범위: 저장 후 {s} 의 실제 활성 구성 전체 (포함된 모든 파일), 이 파일만이 아닙니다.'],
@@ -385,24 +388,36 @@ export function createEditor({ onOpenPath, onState = () => {}, showFilesLink = f
   function nextSteps(f, svc) {
     const target = f.target;
     const cli = [`cat ${f.path}`, `ls -l ${f.path}`];
-    const actions = [];
-    if (svc && svc.check_action) {
+    const actions = [], apply = [];
+    // a service with a configuration check: applying (reload/restart) is offered only after that check passed on the
+    // server — a broken file is saved but never loaded by the running service from here
+    const gated = !!(svc && svc.check_action);
+    const gate = gated ? h('div.small.muted.ed-gate', t('ed.apply_wait')) : null;
+    if (gated) {
       cli.push(`sudo ${svc.check}`);
-      actions.push(h('button.btn.sm.primary', { onclick: () => runAction({ action: 'infra.check', title: t('ed.run_check', { c: svc.check }), iconName: 'shieldcheck', target,
-        intro: t('ed.check_scope_active', { s: f.server }), fixed: { service: svc.check_action } }) }, icon('shieldcheck', 'sm'), t('ed.run_check', { c: svc.check })));
+      actions.push(h('button.btn.sm.primary', { onclick: async () => {
+        const r = await runAction({ action: 'infra.check', title: t('ed.run_check', { c: svc.check }), iconName: 'shieldcheck', target,
+          intro: t('ed.check_scope_active', { s: f.server }), fixed: { service: svc.check_action } });
+        if (!r) return;
+        const ok = r.status === 'success';
+        apply.forEach(b => { b.disabled = !ok; });
+        gate.className = `small ed-gate ${ok ? 'ok' : 'err'}`;
+        gate.textContent = ok ? t('ed.apply_ok') : t('ed.apply_blocked', { s: t('status.' + r.status) });
+      } }, icon('shieldcheck', 'sm'), t('ed.run_check', { c: svc.check })));
     }
-    if (svc && svc.daemon_reload) actions.push(h('button.btn.sm', { onclick: () => runAction({ action: 'service.daemon_reload', title: t('ed.daemon_reload'), iconName: 'refresh', target }) }, icon('refresh', 'sm'), t('ed.daemon_reload')));
+    if (svc && svc.daemon_reload) apply.push(h('button.btn.sm', { disabled: gated, onclick: () => runAction({ action: 'service.daemon_reload', title: t('ed.daemon_reload'), iconName: 'refresh', target }) }, icon('refresh', 'sm'), t('ed.daemon_reload')));
     (svc ? svc.units : []).forEach(u => {
       if (svc.daemon_reload) return;
       cli.push(`systemctl status ${u}`);
       // a unit that cannot reload (CanReload=no) would fail: it takes the new configuration only with a restart
       const restart = svc.can_reload && svc.can_reload[u] === false;
       const verb = restart ? 'restart' : 'reload';
-      actions.push(h('button.btn.sm', { onclick: () => runAction({ action: `service.${verb}`, title: t(`ed.apply_${verb}`, { u }), iconName: 'refresh', target, fixed: { unit: u } }) },
+      apply.push(h('button.btn.sm', { disabled: gated, onclick: () => runAction({ action: `service.${verb}`, title: t(`ed.apply_${verb}`, { u }), iconName: 'refresh', target, fixed: { unit: u } }) },
         icon('refresh', 'sm'), t(`ed.apply_${verb}`, { u })));
     });
+    actions.push(...apply);
     return h('div.guard.ok.ed-next', icon('check'), h('div', { style: { flex: 1, minWidth: 0 } }, h('b', svc ? t('ed.next') : t('ed.clean')), svc ? h('div.small', t('ed.next_p')) : null,
-      actions.length ? h('div.row', { style: { gap: '6px', marginTop: '8px', flexWrap: 'wrap' } }, actions) : null,
+      actions.length ? h('div.row', { style: { gap: '6px', marginTop: '8px', flexWrap: 'wrap' } }, actions) : null, apply.length ? gate : null,
       h('details.small', { style: { marginTop: '6px' } }, h('summary', t('ed.cli_verify')), cli.map(c => cmdLine(c, 'edu')))));
   }
 

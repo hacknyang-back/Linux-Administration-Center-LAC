@@ -1115,3 +1115,4 @@ summary.lv-sec { cursor: pointer; }
 .card.stack-table > .card-head { flex-wrap: wrap; padding-block: 6px; }
 .card.stack-table > .card-head .actions { flex-wrap: wrap; }
 .infra-group { margin: 0; font-size: var(--hn-fs-lg); font-weight: 650; }
+.ed-gate { margin-top: 6px; } .ed-gate.ok { color: var(--ok); } .ed-gate.err { color: var(--err); font-weight: 600; }
