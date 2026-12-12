@@ -31,16 +31,17 @@ export async function render(root, ctx) {
 
   function drawHead() {
     const priv = d.privileged;
+    const known = k => d[k] !== undefined;          // absent = not read: shown as ?, never as inactive / 0
     const box = (cls, ic, title, lines) => h('div.box', { class: cls }, h('h4', icon(ic, 'sm'), title), h('div.small.muted', lines));
     clear(head, card(t('fw.relation'), h('div',
       h('div.diagram',
-        box(priv && d.ufw_active ? 'active' : '', 'shield', 'UFW', [t('fw.ufw_box'), h('br'),
-          priv ? h('span', h('b', d.ufw_active ? 'active' : 'inactive'), ` · ${(d.ufw_rules || []).length} ${t('fw.rules')}`) : '?']),
+        box(d.ufw_active ? 'active' : '', 'shield', 'UFW', [t('fw.ufw_box'), h('br'),
+          known('ufw_active') ? h('span', h('b', d.ufw_active ? 'active' : 'inactive'), ` · ${known('ufw_rules') ? d.ufw_rules.length : '?'} ${t('fw.rules')}`) : '?']),
         h('div.arrow', icon('arrowright'), t('fw.writes')),
         box('', 'list', 'iptables / ip6tables', [t('fw.ipt_box', { b: d.iptables_backend }), h('br'), h('span.mono.tiny', d.iptables_link), h('br'),
-          priv ? `${t('fw.ufw_chains_ipt')}: ${(d.iptables_ufw_chains || []).length}` : '']),
+          priv ? `${t('fw.ufw_chains_ipt')}: ${known('iptables_ufw_chains') ? d.iptables_ufw_chains.length : '?'}` : '']),
         h('div.arrow', icon('arrowright'), t('fw.translates')),
-        box('active', 'layers', 'nf_tables (nft)', [t('fw.nft_box'), h('br'), priv ? `${t('fw.nft_tables')}: ${(d.nft_tables || []).length} · ${t('fw.ufw_chains_nft')}: ${d.nft_ufw_chain_count}` : ''])),
+        box('active', 'layers', 'nf_tables (nft)', [t('fw.nft_box'), h('br'), priv ? `${t('fw.nft_tables')}: ${known('nft_tables') ? d.nft_tables.length : '?'} · ${t('fw.ufw_chains_nft')}: ${d.nft_ufw_chain_count ?? '?'}` : ''])),
       !priv ? h('div.guard.confirm', { style: { marginTop: '12px' } }, icon('lock'), h('div', t('fw.need_helper'), ' ', d.read_message || '')) : null), { iconName: 'info' }),
       h('div', { style: { height: '14px' } }));
   }
@@ -54,10 +55,10 @@ export async function render(root, ctx) {
         { key: 'from', label: t('fw.from'), render: r => h('span.mono', r.from) }, { key: 'v6', label: '', render: r => r.v6 ? h('span.badge', 'IPv6') : '' },
         { key: '', label: '', cls: 'actions', render: r => h('button.btn.sm.icon.danger', { title: t('delete'), onclick: () => runAction({ action: 'firewall.rule_delete', title: `${t('delete')} #${r.number}`, iconName: 'trash',
           fixed: { number: r.number, expect: r.text }, submitLabel: t('delete') }) }, icon('trash', 'sm')) }],
-        toolbar: [h('button.btn.sm.primary', { onclick: addRule }, icon('plus', 'sm'), t('fw.add_rule'))], empty: d.privileged ? t('no_items') : t('fw.need_helper') });
+        toolbar: [h('button.btn.sm.primary', { onclick: addRule }, icon('plus', 'sm'), t('fw.add_rule'))], empty: d.ufw_rules ? t('no_items') : t('fw.need_helper') });
       clear(body, h('div.grid.side',
         h('div.card', rules.el),
-        h('div.stack', card('UFW', h('div', kv([[t('status'), d.privileged ? h('span.badge', { class: d.ufw_active ? 'ok' : '' }, d.ufw_active ? 'active' : 'inactive') : '?'],
+        h('div.stack', card('UFW', h('div', kv([[t('status'), d.ufw_active !== undefined ? h('span.badge', { class: d.ufw_active ? 'ok' : '' }, d.ufw_active ? 'active' : 'inactive') : '?'],
           [t('fw.defaults'), d.ufw_defaults || '—'], [t('fw.logging'), d.ufw_logging || '—'], [t('fw.boot'), d.ufw_enabled_at_boot === null ? '—' : d.ufw_enabled_at_boot ? t('yes') : t('no')],
           ['ufw.service', d.ufw_service]]),
           h('div.row', { style: { marginTop: '12px' } }, d.ufw_active
@@ -68,17 +69,17 @@ export async function render(root, ctx) {
     } else if (tab === 'nft') {
       const lac = d.nft_lac_table || '';
       clear(body, h('div.grid.c2',
-        card(t('fw.nft_tables'), h('table.t', h('tbody', (d.nft_tables || []).map(x => h('tr', h('td.mono', `${x.family} ${x.name}`), h('td', x.ufw_chains ? h('span.badge.warn', `${x.ufw_chains} ufw chains`) : h('span.muted.small', '—')))))), { iconName: 'layers', flush: true }),
-        card(t('fw.lac_table'), h('div', lac ? h('pre.code', lac) : h('div.muted.small', t('no_items')), h('div.row', { style: { marginTop: '10px' } },
+        card(t('fw.nft_tables'), !d.nft_tables ? h('div.muted.small', { style: { padding: '12px' } }, t('fw.need_helper')) : h('table.t', h('tbody', d.nft_tables.map(x => h('tr', h('td.mono', `${x.family} ${x.name}`), h('td', x.ufw_chains ? h('span.badge.warn', `${x.ufw_chains} ufw chains`) : h('span.muted.small', '—')))))), { iconName: 'layers', flush: true }),
+        card(t('fw.lac_table'), h('div', lac ? h('pre.code', lac) : h('div.muted.small', d.nft_tables ? t('no_items') : t('fw.need_helper')), h('div.row', { style: { marginTop: '10px' } },
           h('button.btn.sm.primary', { onclick: addNft }, icon('plus', 'sm'), t('fw.add_nft')),
           lac ? h('button.btn.sm.danger', { onclick: () => runAction({ action: 'firewall.nft_table_delete', title: t('fw.delete_table'), iconName: 'trash', submitLabel: t('delete') }) }, icon('trash', 'sm'), t('fw.delete_table')) : null,
           lac ? h('button.btn.sm', { onclick: delNftRule }, icon('x', 'sm'), 'handle…') : null)), { iconName: 'layers' })),
         h('div', { style: { height: '14px' } }),
         card('nft list ruleset', h('div', h('div.small.muted', t('fw.highlight')), h('pre.code', { style: { maxHeight: '520px' } },
-          (d.nft_ruleset || '').split('\n').map(l => h('div', { style: /ufw/.test(l) ? { color: 'var(--code-hl)' } : null }, l || ' ')))), { iconName: 'terminal' }));
+          (d.nft_ruleset ?? t('fw.need_helper')).split('\n').map(l => h('div', { style: /ufw/.test(l) ? { color: 'var(--code-hl)' } : null }, l || ' ')))), { iconName: 'terminal' }));
     } else {
-      clear(body, h('div.grid.c2', card('iptables -S (IPv4)', h('pre.code', { style: { maxHeight: '520px' } }, (d.iptables_rules || '').split('\n').map(l => h('div', { style: /ufw/.test(l) ? { color: 'var(--code-hl)' } : null }, l || ' '))), { iconName: 'list' }),
-        card('ip6tables -S (IPv6)', h('pre.code', { style: { maxHeight: '520px' } }, d.ip6tables_rules || ''), { iconName: 'list' })), h('div', { style: { height: '14px' } }),
+      clear(body, h('div.grid.c2', card('iptables -S (IPv4)', h('pre.code', { style: { maxHeight: '520px' } }, (d.iptables_rules ?? t('fw.need_helper')).split('\n').map(l => h('div', { style: /ufw/.test(l) ? { color: 'var(--code-hl)' } : null }, l || ' '))), { iconName: 'list' }),
+        card('ip6tables -S (IPv6)', h('pre.code', { style: { maxHeight: '520px' } }, d.ip6tables_rules ?? t('fw.need_helper')), { iconName: 'list' })), h('div', { style: { height: '14px' } }),
         card(t('fw.legacy'), h('pre.code.plain', d.iptables_legacy_rules || '—'), { iconName: 'info' }));
     }
   }

@@ -70,7 +70,7 @@ export async function render(root, ctx) {
         { key: '', label: '', cls: 'actions', render: e => h('div.row', { style: { gap: '4px', flexWrap: 'nowrap', justifyContent: 'flex-end' } },
           h('button.btn.sm', { onclick: () => runAction({ action: 'cron.update', title: t('cron.edit'), iconName: 'edit', submitLabel: t('save'), fixed: loc(e), values: { schedule: e.schedule, command: e.command }, fields: jobFields }) }, icon('edit', 'sm')),
           h('button.btn.sm.danger', { onclick: () => runAction({ action: 'cron.delete', title: `${t('delete')}: ${e.schedule} ${e.command}`, iconName: 'trash', fixed: loc(e), submitLabel: t('delete') }) }, icon('trash', 'sm'))) }],
-        empty: t('cron.no_jobs'), toolbar: [h('span.small', t('cron.of_user')), userSel] });
+        empty: d.status === 'success' ? t('cron.no_jobs') : d.message || d.status, toolbar: [h('span.small', t('cron.of_user')), userSel] });
       clear(body, h('div.card', tbl.el), d.status !== 'success' ? h('div.guard.confirm', { style: { marginTop: '10px' } }, icon('lock'), h('div', d.message)) : null,
         d.raw ? h('details', { style: { marginTop: '12px' } }, h('summary.small', t('cron.raw')), h('pre.code.plain', d.raw)) : null, sourceLine(d._source));
     } else if (tab === 'at') {

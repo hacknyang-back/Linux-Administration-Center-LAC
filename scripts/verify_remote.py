@@ -171,6 +171,24 @@ def main():
     RESULTS.append(c.post(f"/api/rollbacks/{r['data']['rollback']['id']}/confirm").json()["ok"])
     do(t, "firewall.nft_table_delete", {}, "success")
 
+    print("\n== UFW active (22 and 8443 allowed first; the node disables UFW by itself unless confirmed): the page = the node")
+    keep = lambda res: (res.get("data") or {}).get("rollback") and c.post(f"/api/rollbacks/{res['data']['rollback']['id']}/confirm").json()
+    for port in ("22", "8443"):
+        keep(do(t, "firewall.rule_add", dict(rule, port=port), ("success", "no_change"), confirm=True, label=f"allow {port}"))
+    r = do(t, "firewall.enable", {}, "success", confirm=True)
+    keep(r)
+    page = c.get("/api/firewall", headers={"X-LAC-Target": str(t)}).json()
+    node = FX.run(["sudo", "-n", "--", "ufw", "status", "numbered"]).stdout
+    tables = FX.run(["sudo", "-n", "--", "nft", "list", "tables"]).stdout.split("\n")
+    want = sum(1 for ln in node.splitlines() if ln.startswith("["))
+    same = (page.get("ufw_active") is True and "Status: active" in node and len(page.get("ufw_rules") or []) == want > 0
+            and {f"table {x['family']} {x['name']}" for x in page.get("nft_tables") or []} == {x for x in tables if x})
+    print(f"   page: active={page.get('ufw_active')} rules={len(page.get('ufw_rules') or [])} tables={len(page.get('nft_tables') or [])} | "
+          f"node: rules={want} tables={len([x for x in tables if x])} → same = {same}")
+    RESULTS.append(same)
+    keep(do(t, "firewall.disable", {}, "success", confirm=True))
+    FX.run(["sh", "-c", "for p in 22 8443; do sudo -n ufw delete allow in proto tcp from any to any port $p >/dev/null 2>&1; done"])
+
     # This step really cuts new SSH sessions and relies on the node's rollback timer: only on an isolated node with console access.
     if os.environ.get("LAC_VERIFY_CUT_SSH") != "1":
         print("\n== SKIP management cut + self-recovery (set LAC_VERIFY_CUT_SSH=1 on an isolated node) — not verified")
@@ -235,7 +253,7 @@ def cleanup():
     q = lambda p: c.get(p, headers={"X-LAC-Target": str(t)}).json()  # noqa: E731
     users = {x["name"] for x in q("/api/users")["users"]}
     fixture(["sh", "-c", "crontab -u lac-test-u1 -r 2>/dev/null; ufw --force disable >/dev/null; "
-                         "for p in 9999 9998 9997; do ufw delete allow in proto tcp from any to any port $p >/dev/null 2>&1; done; "
+                         "for p in 9999 9998 9997 8443 22; do ufw delete allow in proto tcp from any to any port $p >/dev/null 2>&1; done; "
                          "nft delete table inet lac_filter 2>/dev/null; "
                          "nmcli connection delete lac-test-dummy0 >/dev/null 2>&1; "
                          "for u in $(systemctl list-units --all --plain --no-legend 'lac-rollback-*' | cut -d' ' -f1); do systemctl stop $u; done; true"])

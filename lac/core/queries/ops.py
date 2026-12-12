@@ -101,37 +101,43 @@ def firewall(ex, read_result=None) -> dict:
             "ufw_enabled_at_boot": (ufw_boot.group(1) == "yes") if ufw_boot else None,
             "nftables_service": ex.run(["systemctl", "is-active", "nftables"]).stdout.strip(),
             "ufw_service": ex.run(["systemctl", "is-active", "ufw"]).stdout.strip(), "privileged": False}
-    if not read_result or read_result.status != "success" and not read_result.steps:
+    if not read_result or read_result.status == "permission_required" or not read_result.steps:
         return info
-    outs = {s.display: s for s in read_result.steps}
-    get = lambda k: next((s.stdout for d, s in outs.items() if d.startswith(k)), "")  # noqa: E731
-    verbose, numbered, nft, ipt, ip6t = get("ufw status verbose"), get("ufw status numbered"), get("nft list ruleset"), get("iptables -S"), get("ip6tables -S")
-    legacy = get("iptables-legacy -S")
-    info["privileged"] = True
-    info["ufw_active"] = "Status: active" in verbose
-    m = re.search(r"Default: (.*)", verbose)
-    info["ufw_defaults"] = m.group(1) if m else ""
-    m = re.search(r"Logging: (.*)", verbose)
-    info["ufw_logging"] = m.group(1) if m else ""
-    rules = []
-    for line in numbered.splitlines():
-        m = re.match(r"^\[\s*(\d+)\]\s+(.*)$", line)
-        if m:
-            text = re.sub(r"\s+", " ", m.group(2)).strip()
-            parts = re.split(r"\s{2,}", m.group(2).strip())
-            rules.append({"number": int(m.group(1)), "text": text, "to": parts[0] if parts else "",
-                          "action": parts[1] if len(parts) > 1 else "", "from": parts[2] if len(parts) > 2 else "",
-                          "v6": "(v6)" in text})
-    info["ufw_rules"] = rules
-    tables = re.findall(r"^table (\w+) (\S+) \{", nft, re.M)
-    info["nft_tables"] = [{"family": f, "name": n, "ufw_chains": len(re.findall(r"chain ufw6?-", _table_block(nft, f, n)))} for f, n in tables]
-    info["nft_ruleset"] = nft
-    info["nft_lac_table"] = _table_block(nft, "inet", "lac_filter")
-    info["iptables_rules"] = ipt
-    info["ip6tables_rules"] = ip6t
-    info["iptables_ufw_chains"] = sorted(set(re.findall(r"^-N (ufw-\S+)", ipt, re.M)))
-    info["iptables_legacy_rules"] = legacy.strip()
-    info["nft_ufw_chain_count"] = len(re.findall(r"chain ufw6?-", nft))
+    # By position, in firewall.read's plan order: the display text depends on the transport (`ssh … 'sudo -n -- ufw status'`).
+    # A command that failed sets nothing: a value that was not read is absent, never "inactive" or an empty list.
+    out = [s.stdout if s.returncode == 0 else None for s in read_result.steps] + [None] * 6
+    verbose, numbered, nft, ipt, ip6t, legacy = out[:6]
+    info["privileged"] = any(x is not None for x in out)
+    if verbose is not None:
+        info["ufw_active"] = "Status: active" in verbose
+        m = re.search(r"Default: (.*)", verbose)
+        info["ufw_defaults"] = m.group(1) if m else ""
+        m = re.search(r"Logging: (.*)", verbose)
+        info["ufw_logging"] = m.group(1) if m else ""
+    if numbered is not None:
+        rules = []
+        for line in numbered.splitlines():
+            m = re.match(r"^\[\s*(\d+)\]\s+(.*)$", line)
+            if m:
+                text = re.sub(r"\s+", " ", m.group(2)).strip()
+                parts = re.split(r"\s{2,}", m.group(2).strip())
+                rules.append({"number": int(m.group(1)), "text": text, "to": parts[0] if parts else "",
+                              "action": parts[1] if len(parts) > 1 else "", "from": parts[2] if len(parts) > 2 else "",
+                              "v6": "(v6)" in text})
+        info["ufw_rules"] = rules
+    if nft is not None:
+        tables = re.findall(r"^table (\w+) (\S+) \{", nft, re.M)
+        info["nft_tables"] = [{"family": f, "name": n, "ufw_chains": len(re.findall(r"chain ufw6?-", _table_block(nft, f, n)))} for f, n in tables]
+        info["nft_ruleset"] = nft
+        info["nft_lac_table"] = _table_block(nft, "inet", "lac_filter")
+        info["nft_ufw_chain_count"] = len(re.findall(r"chain ufw6?-", nft))
+    if ipt is not None:
+        info["iptables_rules"] = ipt
+        info["iptables_ufw_chains"] = sorted(set(re.findall(r"^-N (ufw-\S+)", ipt, re.M)))
+    if ip6t is not None:
+        info["ip6tables_rules"] = ip6t
+    if legacy is not None:
+        info["iptables_legacy_rules"] = legacy.strip()
     return info
 
 
