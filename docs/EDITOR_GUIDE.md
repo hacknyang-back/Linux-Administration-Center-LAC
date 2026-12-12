@@ -78,7 +78,9 @@ CodeMirror 6 을 `lac/static/vendor/codemirror/cm6.js` 로 로컬 번들(CDN 없
 * 저장: 기존 Ansible 경로 — `file`(백업 디렉터리), `copy remote_src`(백업), `copy`(관리 서버의 0600 임시 파일 → 대상, owner/group/mode 지정). 시스템 파일은 연결 테스트에서 비밀번호 없는 sudo 가 확인된 경우만(`--become`). 실패는 실패로 표시.
 * 백업을 만든 뒤, 파일을 바꾸기 직전에 서버의 파일을 **다시 읽어** 연 버전과 다르면 저장하지 않습니다(2026-12-12 감사 후 추가, 127.0.0.1 sshd 로 시험).
 * 원격 백업 이름은 로컬과 같은 형식(`<경로 키>-<파일 이름>-<시각>-<임의값>.bak`)이고, 저장할 때마다 그 서버의 백업 폴더에서 **같은 파일의
-  30일(`REMOTE_BACKUP_DAYS`)보다 오래된 백업**을 지웁니다(`find . -maxdepth 1 -name '<키>-*.bak' -mtime +30 -delete`, 셸 없이 Ansible command).
+  30일(`REMOTE_BACKUP_DAYS`) 이상 된 백업**을 지웁니다(`find . -maxdepth 1 -name '<키>-*.bak' ! -name <방금 만든 백업> -mtime +29 -delete`, 셸 없이
+  Ansible command). Ansible copy 는 원본의 수정 시각을 백업에 그대로 남기므로, 백업을 만든 직후 그 시각을 지금으로 바꿉니다(`file state=touch`) —
+  그렇지 않으면 오래 손대지 않은 설정 파일의 새 백업이 바로 지워집니다(리뷰에서 발견, 오래된 파일로 시험).
   방금 만든 백업과 다른 파일의 백업은 남습니다. 로컬은 파일마다 최신 10개를 남기는 방식 그대로입니다 — 원격은 SSH 로 목록을 정렬할 수 없어
   기간 기준입니다(2026-12-13, 127.0.0.1 sshd + Ansible 로 시험).
 * 한계(문서화된 잔여 위험): 그 재확인과 Ansible copy 사이의 마지막 SSH 왕복 하나만큼의 TOCTOU 창은 남습니다(Ansible copy 에는 비교 후 교체 기능이 없음). 원격 xattr/ACL 은 보존할 수 없어 그런 파일은 읽기 전용.

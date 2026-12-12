@@ -570,6 +570,8 @@ def test_remote_save_prunes_old_backups_of_that_file_only(client, sshd, tmp_path
     h = _remote_server(client, sshd)
     f = tmp_path / "prune.conf"
     f.write_text("x = 1\n")
+    old_time = time.time() - 86400 * (TF.REMOTE_BACKUP_DAYS + 100)     # a config file nobody touched for months (the usual case):
+    os.utime(f, (old_time, old_time))                                 # copy keeps that mtime on the backup it makes
     bdir = Path.home() / ".cache/lac-editor-backups"
     bdir.mkdir(parents=True, exist_ok=True)
     key = hashlib.sha256(str(f).encode()).hexdigest()[:10]

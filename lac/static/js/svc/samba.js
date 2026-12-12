@@ -15,6 +15,8 @@ addStrings({
   'smb.v.write': ['can read and write', '읽기·쓰기 가능'], 'smb.v.read': ['read only', '읽기만 가능'], 'smb.v.fs_denies_write': ['smb.conf allows writing, the folder does not: writes fail', 'smb.conf 는 쓰기를 허용하지만 폴더가 막음: 쓰기 실패'],
   'smb.v.fs_denies': ['the folder denies access: the share cannot be opened', '폴더 권한이 막음: 공유를 열 수 없음'], 'smb.v.smb_read_only': ['folder writable, smb.conf read only: read only', '폴더는 쓰기 가능, smb.conf 가 읽기 전용: 읽기만'],
   'smb.v.unknown': ['unknown', '알 수 없음'],
+  'smb.why_acl': ['unknown: ACL not readable', '알 수 없음: ACL 을 읽지 못함'], 'smb.why_folder': ['unknown: folder not readable', '알 수 없음: 폴더를 읽지 못함'],
+  'smb.forced': ['Files are opened as this account for every client: the folder column is judged for it.', '모든 클라이언트의 파일 접근이 이 계정으로 이루어집니다: 폴더 열은 이 계정 기준입니다.'],
   'smb.acl_unread': ['getfacl could not read the folder\'s ACL: only the owner is judged, the others are unknown.', 'getfacl 로 폴더의 ACL 을 읽지 못했습니다: 소유자만 판단하고 나머지는 알 수 없음입니다.'],
   'smb.probe': ['What the server announces (anonymous client)', '서버가 알리는 공유 (익명 클라이언트)'], 'smb.probe_run': ['Ask the server', '서버에 묻기'],
   'smb.no_smbclient': ['smbclient is not installed on this server (apt install smbclient), so no client-side check can be made.', '이 서버에 smbclient 가 없어 클라이언트 쪽 확인을 할 수 없습니다 (apt install smbclient).'],
@@ -70,10 +72,11 @@ function accessTable(a) {
     h('div.row', { style: { gap: '8px', flexWrap: 'wrap', alignItems: 'center' } }, h('b.small', t('smb.access')), prov('config'),
       h('span.mono.small', `${a.owner}:${a.group} ${a.mode}`), a.acl?.some(e => e.name || e.tag === 'mask') ? badge('info', 'ACL') : null),
     a.acl_unread ? h('div.small.muted', t('smb.acl_unread')) : null,
+    a.force_user ? h('div.small', badge('info', `force user = ${a.force_user}`), ' ', t('smb.forced')) : null,
     h('div.table-wrap', h('table.t', h('thead', h('tr', [t('smb.who'), 'smb.conf', t('smb.fs'), t('smb.result')].map(x => h('th', x)))),
       h('tbody', a.rows.map(r => h('tr', h('td.mono', r.principal === '*' ? t('smb.others') : r.principal),
         h('td', badge(r.smb_write ? 'warn' : '', r.smb_write ? 'read/write' : 'read only')),
-        h('td.mono.small', r.fs ? `${rw(r.fs)} · ${r.fs.via}` : h('span.muted', t('smb.no_account'))),
+        h('td.mono.small', r.fs ? `${rw(r.fs)} · ${r.fs.via}` : h('span.muted', t({ no_account: 'smb.no_account', acl_unread: 'smb.why_acl', no_folder: 'smb.why_folder' }[r.why] || 'smb.v.unknown'))),
         h('td', badge(VERDICT[r.verdict][0], t(VERDICT[r.verdict][1])))))))),
     h('p.tiny.muted', t('smb.access_p')));
 }

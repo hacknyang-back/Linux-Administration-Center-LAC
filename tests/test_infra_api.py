@@ -801,3 +801,61 @@ def test_samba_access_without_a_readable_acl_is_unknown_except_for_the_owner(cli
     assert r["acl"] is None and r["acl_unread"] is True
     assert rows[me]["fs"]["via"] == "owner" and rows[me]["verdict"] == "write"
     assert rows[f"@{grp}"]["fs"] is None and rows[f"@{grp}"]["verdict"] == "unknown"
+
+
+def _samba_env(monkeypatch, tp, getfacl=(1, ""), tp_rc=0, ids=None):
+    os_, pwd_, grp_ = __import__("os"), __import__("pwd"), __import__("grp")
+    me, grp = pwd_.getpwuid(os_.getuid()).pw_name, grp_.getgrgid(os_.getgid()).gr_name
+    ids = ids or {me: (str(os_.getuid()), grp)}
+
+    def id_(argv):
+        name = argv[-1]
+        if name not in ids:
+            return (1, "")
+        return (0, ids[name][0] + "\n") if argv[1] == "-u" else (0, ids[name][1] + "\n")
+    _server(monkeypatch, cmds={"testparm": (tp_rc, tp), "getfacl": getfacl, "id": id_}, which=("testparm",))
+    return me, grp
+
+
+def test_samba_access_follows_a_symlinked_share_path(client, monkeypatch, tmp_path):
+    """path = a symlink to the folder: judge the folder (stat follows like smbd), never the link's own 0777."""
+    real = tmp_path / "real"
+    real.mkdir()
+    real.chmod(0o700)
+    link = tmp_path / "share"
+    link.symlink_to(real)
+    me, grp = _samba_env(monkeypatch, f"[lab]\n\tpath = {link}\n\tread only = No\n")
+    r = client.get("/api/infra/samba/access", params={"share": "lab"}).json()
+    rows = {x["principal"]: x for x in r["rows"]}
+    assert r["mode"].endswith("700")
+    assert rows["*"]["fs"] is None or rows["*"]["fs"]["read"] is False
+
+
+def test_samba_access_force_user_and_unread_reasons(client, monkeypatch, tmp_path):
+    """force user: the folder is accessed as that account for everyone; an unread ACL row says why, not 'no account'."""
+    d = tmp_path / "share"
+    d.mkdir()
+    d.chmod(0o700)
+    me = __import__("pwd").getpwuid(__import__("os").getuid()).pw_name
+    grp = __import__("grp").getgrgid(__import__("os").getgid()).gr_name
+    _samba_env(monkeypatch, f"[lab]\n\tpath = {d}\n\tread only = No\n\tvalid users = lac-test-other\n\tforce user = {me}\n",
+                         getfacl=(0, "user::rwx\ngroup::---\nother::---\n"),
+                         ids={me: (str(__import__("os").getuid()), grp), "lac-test-other": ("4242", "lac-test-other")})
+    r = client.get("/api/infra/samba/access", params={"share": "lab"}).json()
+    row = r["rows"][0]
+    assert r["force_user"] == me and row["fs"]["via"].startswith("force user") and row["verdict"] == "write"
+    me, grp = _samba_env(monkeypatch, f"[lab]\n\tpath = {d}\n\tvalid users = @{grp} lac-test-nobody\n")
+    rows = {x["principal"]: x for x in client.get("/api/infra/samba/access", params={"share": "lab"}).json()["rows"]}
+    assert rows[f"@{grp}"]["why"] == "acl_unread" and rows["lac-test-nobody"]["why"] == "no_account"
+
+
+def test_samba_access_unreadable_config_is_not_404(client, monkeypatch, tmp_path):
+    _samba_env(monkeypatch, "Load smb config files from /etc/samba/smb.conf\nError loading services.\n", tp_rc=1)
+    r = client.get("/api/infra/samba/access", params={"share": "lab"})
+    assert r.status_code == 200 and r.json()["error"] and r.json()["rows"] == []
+
+
+def test_samba_probe_word_failed_in_a_comment_is_not_an_error(client, monkeypatch):
+    _server(monkeypatch, cmds={"smbclient": (0, "Disk|lab|backups that failed last week\nIPC|IPC$|IPC Service\n"
+                                               "SMB1 disabled -- no workgroup available\n")}, which=("smbclient",))
+    assert client.get("/api/infra/samba/probe").json()["error"] is None

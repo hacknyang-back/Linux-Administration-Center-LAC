@@ -636,19 +636,25 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         from ..core.actions import acl as AC
         from ..core.actions import samba as SB
         ex = ex_for(request)
+        empty = lambda why_: {"share": share, "path": None, "error": why_, "owner": None, "group": None, "mode": None, "acl": None,
+                              "acl_unread": False, "force_user": None, "rows": [], "_source": calls}
         with trace() as calls:
             tp = ex.run(["testparm", "-s", "--suppress-prompt"]) if ex.which("testparm") else None
-            shares = SB.parse_testparm(tp.stdout) if tp is not None and tp.returncode == 0 else {}
+            if tp is None or tp.returncode:             # a configuration that could not be read is not "no such share"
+                return empty("testparm is not installed" if tp is None else (tp.stderr or tp.stdout or f"testparm: exit {tp.returncode}").strip()[-300:])
+            shares = SB.parse_testparm(tp.stdout)
             sh = shares.get(share)
             if not sh or share == "global":
                 raise HTTPException(404, "no share of that name")
             path = sh.get("path")
             try:
-                st_ = ex.stat(path) if path else None
+                st_ = ex.stat(path, follow=True) if path else None      # smbd follows a symlinked share path: judge the folder
             except OSError as e:
                 st_, why = None, str(e)
             else:
                 why = None if path else "no path"
+            if st_ and st_["type"] != "dir":
+                st_, why = None, f"{path} is not a directory"
             fa = ex.run(["getfacl", "-p", "--", path]) if st_ else None
             acl = AC.parse(fa.stdout) if fa is not None and fa.returncode == 0 else None
             acl_unread = st_ is not None and acl is None     # then a named entry or a mask could change groups and others
@@ -660,6 +666,9 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                     return None
                 return int(u.stdout.strip()), set(g.stdout.split())
 
+            # force user / force group: smbd opens the files as that account for every client (smb.conf(5))
+            forced_user, forced_group = sh.get("force user"), (sh.get("force group") or "").lstrip("+")
+            forced = account(forced_user) if forced_user else None
             principals = SB._names(sh.get("valid users"))
             if not principals and st_:
                 principals = [st_["owner"], f"@{st_['group']}", "*"]
@@ -674,14 +683,23 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                 else:
                     acc = account(p_)
                     uid, groups, user, kind = (*acc, p_, "user") if acc else (None, set(), p_, "user")
-                fs = SB.fs_access(st_, acl, user, uid, groups) if st_ and uid is not None else None
+                w = SB.smb_write(sh, user, groups)             # smb.conf lists are checked against the connecting account
+                fs_uid, fs_user, fs_groups = uid, user, set(groups)
+                if forced_user:
+                    fs_uid, fs_groups, fs_user = (forced[0], set(forced[1]), forced_user) if forced else (None, set(), forced_user)
+                if forced_group:
+                    fs_groups.add(forced_group)
+                fs = SB.fs_access(st_, acl, fs_user, fs_uid, fs_groups) if st_ and fs_uid is not None else None
                 if acl_unread and fs and fs["via"] not in ("owner", "root"):
                     fs = None                                  # not computed from the mode bits alone
-                w = SB.smb_write(sh, user, groups)
-                rows.append({"principal": p_, "kind": kind, "smb_write": w, "fs": fs, "verdict": SB.verdict(w, fs)})
+                if fs and (forced_user or forced_group):
+                    fs = {**fs, "via": f"force user {forced_user} · {fs['via']}" if forced_user else f"force group {forced_group} · {fs['via']}"}
+                why_row = (None if fs else "no_folder" if not st_ else "no_account" if fs_uid is None
+                           else "acl_unread")
+                rows.append({"principal": p_, "kind": kind, "smb_write": w, "fs": fs, "verdict": SB.verdict(w, fs), "why": why_row})
         return {"share": share, "path": path, "error": why, "owner": st_ and st_["owner"], "group": st_ and st_["group"],
                 "mode": st_ and st_["mode_octal"], "acl": None if acl is None else [e for e in acl if e["scope"] == "access"], "acl_unread": acl_unread,
-                "rows": rows, "_source": calls}
+                "force_user": forced_user, "rows": rows, "_source": calls}
 
     @app.get("/api/infra/samba/probe")
     def infra_samba_probe(request: Request, sess=Depends(require)):
@@ -694,8 +712,9 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
             r = ex.run(["smbclient", "-N", "-L", "//127.0.0.1", "-g"], timeout=20)
         shares = [{"type": p[0], "name": p[1], "comment": p[2] if len(p) > 2 else ""} for p in (ln.split("|") for ln in r.stdout.splitlines())
                   if len(p) >= 2 and p[0] in ("Disk", "IPC", "Printer")]
-        err = next((ln.strip() for ln in (r.stderr + "\n" + r.stdout).splitlines() if "NT_STATUS" in ln or "failed" in ln.lower()), "")
-        return {"installed": True, "returncode": r.returncode, "shares": shares, "error": err or (None if r.returncode == 0 else f"exit {r.returncode}"),
+        # an answer is an error only when smbclient failed: share comments and the SMB1 workgroup trailer may say "failed"
+        err = None if r.returncode == 0 else next((ln.strip() for ln in (r.stderr + "\n" + r.stdout).splitlines() if "NT_STATUS" in ln), f"exit {r.returncode}")
+        return {"installed": True, "returncode": r.returncode, "shares": shares, "error": err,
                 "_source": calls}
 
     @app.get("/api/infra/mariadb")

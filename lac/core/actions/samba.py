@@ -271,8 +271,9 @@ def fs_access(st: dict, acl: list | None, user: str, uid: int, groups: set[str])
         matched.append((own["effective"] if own else _bits(st["mode_octal"], 1), f"group {st['group']}"))
     matched += [(e["effective"], f"acl group {e['name']}") for e in entries if e["tag"] == "group" and e["name"] and e["name"] in groups]
     if matched:
-        best = max(matched, key=lambda m: (("w" in m[0] and "x" in m[0]), ("r" in m[0] and "x" in m[0])))
-        return res(best[0], best[1])
+        # the kernel checks each permission on its own (open = r, lookup = x, create = w): granted if ANY matching group entry has it
+        bits = "".join(c if any(c in m[0] for m in matched) else "-" for c in "rwx")
+        return res(bits, ", ".join(m[1] for m in matched))
     return res(_bits(st["mode_octal"], 2), "other")
 
 
@@ -283,10 +284,10 @@ def _names(v: str | None) -> list[str]:
 def smb_write(share: dict, user: str, groups: set[str]) -> bool:
     """Write access by smb.conf alone: 'read only' (default yes) / writable, then 'read list' and 'write list' (smb.conf(5))."""
     member = lambda lst: any(n == user or (n.startswith(("@", "+")) and n.lstrip("@+&") in groups) for n in _names(lst))
+    if member(share.get("write list")):          # checked after read list by Samba and wins over it
+        return True
     if member(share.get("read list")):
         return False
-    if member(share.get("write list")):
-        return True
     ro = share.get("read only", share.get("readonly"))
     w = share.get("writable", share.get("writeable", share.get("write ok")))
     if ro is not None:

@@ -101,7 +101,9 @@ def local_links(ss_text: str, serving: dict[str, str]) -> list[dict]:
     """Established TCP connections with BOTH ends on this server, grouped by the catalog service that listens on the server
     end. `ss -tnH state established` lists such a connection twice (once from each end), so a line whose mirror is also
     there is local; one from another machine has no mirror. Columns: Recv-Q Send-Q Local:Port Peer:Port."""
-    pairs = [(p[2], p[3]) for p in (ln.split() for ln in ss_text.splitlines()) if len(p) >= 4]
+    def norm(a: str) -> str:        # a dual-stack socket shows an IPv4 peer as [::ffff:a.b.c.d]:port; the other end as a.b.c.d:port
+        return a[8:].replace("]:", ":", 1) if a.startswith("[::ffff:") and "." in a else a
+    pairs = [(norm(p[2]), norm(p[3])) for p in (ln.split() for ln in ss_text.splitlines()) if len(p) >= 4]
     seen, out = set(pairs), {}
     for loc, peer in pairs:
         port = loc.rsplit(":", 1)[-1]

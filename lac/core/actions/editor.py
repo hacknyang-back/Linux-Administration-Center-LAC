@@ -230,12 +230,17 @@ def _remote(a, ctx):
     return [Step(api=write, api_label=f"write the new text to {local} (0600, on the manager)"),
             ansible_step(ctx, "ansible.builtin.file", {"path": bdir, "state": "directory", "mode": "0700"}, become=become),
             ansible_step(ctx, "ansible.builtin.copy", {"src": path, "dest": bname, "remote_src": True, "mode": "0600"}, become=become),
+            # copy keeps the original's mtime: stamp the backup with the time it was made, so pruning counts backup age
+            ansible_step(ctx, "ansible.builtin.file", {"path": bname, "state": "touch", "modification_time": "now", "access_time": "now"},
+                         become=become),
             Step(api=recheck, api_label=f"read {path} on the server again: still the version you opened?"),
             ansible_step(ctx, "ansible.builtin.copy", {"src": local, "dest": path, "owner": st["owner"], "group": st["group"],
                                                        "mode": st["mode_octal"], "force": True}, become=become),
             # this file's backups older than REMOTE_BACKUP_DAYS (never the one just made, never other files'); argv only
+            # find -mtime +N = more than N whole days, i.e. at least N+1: +29 = 30 days or older. The new backup is excluded by name too.
             ansible_step(ctx, "ansible.builtin.command", {"argv": ["find", ".", "-maxdepth", "1", "-type", "f", "-name", f"{TF.path_key(path)}-*.bak",
-                                                                   "-mtime", f"+{TF.REMOTE_BACKUP_DAYS}", "-delete"], "chdir": bdir}, become=become),
+                                                                   "!", "-name", os.path.basename(bname),
+                                                                   "-mtime", f"+{TF.REMOTE_BACKUP_DAYS - 1}", "-delete"], "chdir": bdir}, become=become),
             Step(api=unlink, api_label=f"remove {local}")]
 
 

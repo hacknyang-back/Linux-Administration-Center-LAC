@@ -287,3 +287,9 @@ def test_discover_reports_local_links_and_unknown_when_ss_fails():
     assert QD.discover(ex, ex.ss_text())["local_links"] == [{"to": "mariadb", "port": "3306/tcp", "count": 1, "clients": ["127.0.0.1"]}]
     ex = FakeEx(**sc, est=None)
     assert QD.discover(ex, ex.ss_text())["local_links"] is None          # not read: unknown, never "no connections"
+
+
+def test_local_links_match_an_ipv4_client_of_a_dual_stack_listener():
+    """Apache '*:80' / Java: the server end shows IPv4-mapped addresses, the client end plain IPv4 — still one local connection."""
+    est = "0 0 [::ffff:127.0.0.1]:80 [::ffff:127.0.0.1]:51000\n0 0 127.0.0.1:51000 127.0.0.1:80\n"
+    assert QD.local_links(est, {"80": "apache"}) == [{"to": "apache", "port": "80/tcp", "count": 1, "clients": ["127.0.0.1"]}]

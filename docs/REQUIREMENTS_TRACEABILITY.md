@@ -93,7 +93,7 @@ Push·Tag·Release 없음. 이 문서도 다른 문서처럼 **검증한 것보�
 | S§8 NFS(설정 ↔ 실제 공유 대조, 옵션, 마운트, 원격 클라이언트는 미확인 표시) | 충족 | `svc/nfs.js` (2026-12-13: 공유 행에서 설정 파일 열기) | `tests/test_nfs.py`, `nfs_checks`, `entry_checks` | 미설치 |
 | S§9 Samba 상태·공유·정책·유효 사용자·Guest·세션·열린 파일·로그 | 충족 | `svc/samba.js` | `samba_checks` | 미설치 |
 | S§9 공유 접근 검증 결과 | **충족(2026-12-13)** | `/api/infra/samba/probe`: 이 서버가 자신에게 `smbclient -N -L //127.0.0.1` | `test_samba_probe_lists_announced_shares_or_says_refused`, `samba_access_checks` | 미설치 — 실측 없음 |
-| S§9 smb.conf 와 파일시스템 권한·ACL 의 관계 시각화 | **충족(2026-12-13)** | `/api/infra/samba/access`: 계정·그룹마다 smb.conf 허용(read only, read/write list) ↔ 폴더 mode·ACL(소유자→ACL 사용자(mask)→그룹→기타, 디렉터리 x) → 클라이언트가 겪는 결과 | `tests/test_samba_access.py`, `test_samba_access_route_compares_smb_conf_with_the_directory`, `samba_access_checks` | 미설치. 상위 폴더와 smbpasswd 등록 여부는 판단하지 않음 |
+| S§9 smb.conf 와 파일시스템 권한·ACL 의 관계 시각화 | **충족(2026-12-13)** | `/api/infra/samba/access`: 계정·그룹마다 smb.conf 허용(read only, read/write list) ↔ 폴더 mode·ACL(소유자→ACL 사용자(mask)→그룹→기타, 디렉터리 x) → 클라이언트가 겪는 결과 | `tests/test_samba_access.py` (그룹 비트 결합, write list 우선, 소유자 항목), 라우트 시험(심볼릭 링크 경로, force user, 읽지 못한 ACL·smb.conf), `samba_access_checks` | 미설치. 상위 폴더·smbpasswd 등록·`%U` 치환·`hosts allow` 는 판단하지 않음 |
 | S§10 Apache/Nginx(사이트·listen·root·프록시·TLS·검사·Reload/Restart·로그), ProxyPass ≠ 연결 성공 | 충족 | `svc/web.js` (2026-12-13: 실행 중이면 reload 버튼) | `web_checks`, `unread_checks` | Apache 기본 사이트가 `apache2ctl -S` 와 일치. Nginx 사이트 비교는 미검증(root) |
 | S§11 Tomcat(커넥터·앱·WAR 경로·상태·배포·재배포·오류 로그·HTTP 검사) | 충족 | `svc/tomcat.js` (2026-12-13: WAR 경로·시각, 앱별 재배포, Tomcat 로그 파일) | `test_tomcat_war_paths_and_log_files`, `tomcat_ops_checks` | 미설치 |
 | S§11 앱별 중지 | **결정(미구현)** | Tomcat Manager(자격증명 필요)를 쓰지 않는다는 결정 — 하드코딩 금지 조항 | — | 해제(undeploy)는 있음 |
@@ -109,7 +109,7 @@ Push·Tag·Release 없음. 이 문서도 다른 문서처럼 **검증한 것보�
 | 요구 | 판정 | 근거 |
 |---|---|---|
 | 기존 v1.0.1 PASS 를 새 코드의 PASS 로 단정하지 않음 | 충족 | Trust Center 는 "평가 후 코드 변경" 표시 유지. 평가 증거(`docs/security-evidence/`)는 **갱신하지 않음** |
-| SAST·SCA·비밀정보 재점검 | 충족(부분 재실행) | 2026-12-13 `scripts/security/run_sast.sh` (커밋 `c00ce6c`): Bandit 의 새 항목은 시험 fixture 의 `0.0.0.0` 문자열 2개뿐, Tomcat XML 관련 항목은 사라짐. Semgrep(LAC 규칙 포함) 새 항목 0. Gitleaks: 기존 `xterm.js` 오탐 1건. pip-audit: ansible-core `PYSEC-2026-3458`(기존). DAST·악성코드·트래픽·strace 는 재실행하지 않음 |
+| SAST·SCA·비밀정보 재점검 | 충족(부분 재실행) | 2026-12-13 `scripts/security/run_sast.sh` (커밋 `c00ce6c`, `f08cbb5` — 결과 같음): Bandit 의 새 항목은 시험 fixture 의 `0.0.0.0` 문자열 2개뿐, Tomcat XML 관련 항목은 사라짐. Semgrep(LAC 규칙 포함) 새 항목 0. Gitleaks: 기존 `xterm.js` 오탐 1건. pip-audit: ansible-core `PYSEC-2026-3458`(기존). DAST·악성코드·트래픽·strace 는 재실행하지 않음 |
 | root helper 변경 시 버전 불일치 차단 + 재설치 요청, 몰래 설치하지 않음 | 충족 | `lac/core` 가 2026-12-13 작업으로 바뀌어 **설치된 헬퍼는 다시 이전 버전** → root 작업은 `permission_required`. 재설치는 사용자가 `sudo bash scripts/setup-privileged.sh` |
 | 원격 노드 없으면 BLOCKED 로 기록 | 충족 | DB-01 등 별도 원격 서버 검증은 **NOT VERIFIED** (127.0.0.1 임시 sshd 만) |
 | 관리망 DNS·DHCP 변경 금지, 위험한 서비스·네트워크 변경 금지 | 충족 | 이번 작업은 읽기만. `verify_privileged.py --only infra`, `time.sync_now` 실행 안 함 |

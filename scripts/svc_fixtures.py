@@ -895,6 +895,10 @@ def flow_checks(open_page, settle, check, out, text):
         links = f.locator(".flow-link").evaluate_all("els => els.map(e => e.className)") if f.count() else []
         check(f"flow {sid}: the overview draws the service chain ({n} stages)", stages == n, [stages, links])
         check(f"flow {sid}: configured links are dashed, observed links solid", f.count() and any("cfg" in c for c in links + ["cfg"]) and all(("cfg" in c) != ("obs" in c) for c in links), links)
+        # an arrow into a step that was not requested or not read is never drawn as observed (solid)
+        into = f.evaluate("el => [...el.querySelectorAll('.flow-link')].map(l => [l.className, l.nextElementSibling.className])") if f.count() else []
+        bad = [x for x in into if "obs" in x[0] and "unknown" in x[1]]
+        check(f"flow {sid}: no solid arrow into a step that was not requested or read", not bad, into)
         if sid in ("dhcp", "samba") and f.count():
             f.scroll_into_view_if_needed()
             f.screenshot(path=out / f"fixture-flow-{sid}.png")
@@ -904,6 +908,8 @@ def flow_checks(open_page, settle, check, out, text):
     pg = open_page("#/svc/samba/overview", samba(known=False))
     st = pg.locator(".svc-flow .flow-stage.unknown").count()
     check("flow samba: unread sessions are an 'unknown' stage, not 0", st >= 1, st)
+    into = pg.locator(".svc-flow").evaluate("el => [...el.querySelectorAll('.flow-link')].map(l => [l.className, l.nextElementSibling.className])")
+    check("flow samba: the arrow into unread sessions is not solid", not [x for x in into if "obs" in x[0] and "unknown" in x[1]], into)
     pg.close()
 
 
