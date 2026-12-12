@@ -7,6 +7,7 @@ own policy is exercised in test mode (LAC_HELPER_DEV_LIB, non-root) like tests/t
 import getpass
 import json
 import os
+import re
 import sqlite3
 import stat
 import subprocess
@@ -448,24 +449,24 @@ def test_remote_read_and_ansible_save_over_real_ssh(client, sshd, tmp_path):
     d = op(client, f, h)
     assert d["remote"] and d["content"] == "listen 80\n" and d["access"]["mode"] == "remote" and d["address"].endswith(str(sshd["port"]))
     assert d["_source"] and all(x.startswith("ssh ") for x in d["_source"])
-    bdir = Path.home() / ".cache/lac-editor-backups"
-    before = set(bdir.iterdir()) if bdir.exists() else set()
+    # the real home: every run on this machine shares this folder, so look only at the backup this run's steps name (O-4)
+    bdir, made = Path.home() / ".cache/lac-editor-backups", set()
     try:
         r = save(client, d, "listen 8080\n", h)
+        made = {bdir / n for st in r["steps"] for n in re.findall(r"lac-editor-backups/(remote\.conf\.[0-9a-f]{6}\.bak)", st["display"])}
         assert r["status"] == "success", r
         assert f.read_text() == "listen 8080\n" and stat.S_IMODE(f.stat().st_mode) == 0o640
-        assert any("ansible.builtin.copy" in s["display"] for s in r["steps"]) and all(c["passed"] for c in r["checks"])
+        assert any("ansible.builtin.copy" in s["display"] for s in r["steps"]) and all(c["passed"] for c in r["checks"]), r["checks"]
         assert r["data"]["remote"]["via"] == "ansible+ssh" and "8080" not in json.dumps(r["args"])
-        new = set(bdir.iterdir()) - before
-        assert len(new) == 1 and next(iter(new)).read_text() == "listen 80\n"
+        assert len(made) == 1 and next(iter(made)).read_text() == "listen 80\n", [st["display"] for st in r["steps"]]
         # conflict: changed on the server after opening
         d2 = op(client, f, h)
         f.write_text("listen 81\n")
         assert save(client, d2, "listen 82\n", h)["status"] == "conflict" and f.read_text() == "listen 81\n"
         assert not list(Path(load_settings().state_dir).glob("lac-edit-*"))      # manager-side temp file removed
     finally:
-        for p in set(bdir.iterdir()) - before if bdir.exists() else ():
-            p.unlink()
+        for p in made:
+            p.unlink(missing_ok=True)
     # system file: read on the target, never written without its sudo
     d = op(client, "/etc/hostname", h)
     assert d["content"] and d["access"]["mode"] == "read_only"
