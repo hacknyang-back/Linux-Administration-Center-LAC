@@ -25,13 +25,14 @@ addStrings({
   'srv.st.unreachable': ['Unreachable', '연결 불가'], 'srv.st.host_key_unknown': ['Host key not trusted', '호스트 키 미신뢰'],
   'srv.st.host_key_changed': ['Host key CHANGED', '호스트 키 변경됨'], 'srv.st.ssh_error': ['SSH error', 'SSH 오류'],
   cli_equiv_remote: ['Ansible ran a module on the server; this is the Linux command with the same effect (not executed).', 'Ansible 이 서버에서 모듈을 실행했습니다. 아래는 같은 효과의 Linux 명령입니다 (실행되지 않음).'],
-  'tg.switch_local': ['Switch to this server (local)', '이 서버(로컬)로 전환'], 'tg.gone': ['The selected server was removed; switched back to local.', '선택한 서버가 삭제되어 로컬로 전환했습니다.'],
+  'tg.all': ['All servers', '전체 서버'], 'tg.down': ['Cannot reach {name}', '{name} 에 연결할 수 없습니다'], 'tg.check': ['Test the connection', '연결 테스트'],
+  'srv.st.timeout': ['Timed out', '응답 시간 초과'], 'tg.switch_local': ['Switch to this server (local)', '이 서버(로컬)로 전환'], 'tg.gone': ['The selected server was removed; switched back to local.', '선택한 서버가 삭제되어 로컬로 전환했습니다.'],
 });
 // pages whose API reads/changes follow the selected target (see REMOTE_OK in lac/web/app.py)
-export const REMOTE_PAGES = new Set(['dashboard', 'servers', 'topology', 'users', 'groups', 'permissions', 'processes', 'services', 'logs', 'packages', 'scheduler', 'storage', 'encryption', 'infra', 'compression', 'backup', 'integrity', 'firewall', 'network', 'terminal', 'audit', 'guide', 'security', 'settings', 'sysconf']);
+export const REMOTE_PAGES = new Set(['fleet', 'dashboard', 'servers', 'topology', 'users', 'groups', 'permissions', 'processes', 'services', 'logs', 'packages', 'scheduler', 'storage', 'encryption', 'infra', 'compression', 'backup', 'integrity', 'firewall', 'network', 'terminal', 'audit', 'guide', 'security', 'settings', 'sysconf']);
 
 export const NAV = [
-  { section: 'nav.s.overview', items: [['dashboard', 'dashboard'], ['servers', 'layers'], ['topology', 'network']] },
+  { section: 'nav.s.overview', items: [['fleet', 'gauge'], ['dashboard', 'dashboard'], ['servers', 'layers'], ['topology', 'network']] },
   { section: 'nav.s.identity', items: [['users', 'user'], ['groups', 'users'], ['permissions', 'key']] },
   { section: 'nav.s.network', items: [['network', 'network'], ['firewall', 'shield']] },
   { section: 'nav.s.system', items: [['processes', 'activity'], ['services', 'server'], ['infra', 'database'], ['logs', 'logs'], ['packages', 'package'], ['scheduler', 'clock'], ['sysconf', 'sliders']] },
@@ -162,7 +163,7 @@ function palette() {
 }
 function renderHelperBadge() {
   const hs = state.meta.helper;
-  hostDot.className = 'dot ' + (hs.usable && hs.current ? 'ok' : hs.usable ? 'warn' : 'perm');
+  hostDot.className = 'dot ' + (state.target ? '' : hs.usable && hs.current ? 'ok' : hs.usable ? 'warn' : 'perm');   // the helper says nothing about a remote server
   clear(topHelper, hs.usable ? (hs.current ? h('span.badge.ok', { title: t('helper_ok_tip') }, h('span.hide-sm', t('helper_ok')))
     : h('span.badge.warn', { title: t('helper_outdated_tip') }, h('span.hide-sm', t('helper_outdated'))))
     : h('span.badge.perm-req', { title: t('helper_missing_tip') }, h('span.hide-sm', t('helper_missing'))));
@@ -186,7 +187,8 @@ export function helperNotice() {
 // ---------------------------------------------------------------- target switcher (Phase 4)
 async function openTargets() {
   const body = h('div', h('div.loading', h('span.spinner')));
-  const dr = drawer({ title: t('tg.title'), iconName: 'layers', body, foot: [h('a.btn', { href: '#/servers', onclick: () => dr.close() }, icon('cog', 'sm'), t('tg.manage'))] });
+  const dr = drawer({ title: t('tg.title'), iconName: 'layers', body, foot: [h('a.btn', { href: '#/fleet', onclick: () => dr.close() }, icon('gauge', 'sm'), t('nav.fleet')),
+    h('a.btn', { href: '#/servers', onclick: () => dr.close() }, icon('cog', 'sm'), t('tg.manage'))] });
   let items = [];
   try { items = (await api.get('/api/servers')).items; } catch { items = []; }
   const cur = getTarget();
@@ -196,11 +198,13 @@ async function openTargets() {
     row('local', 'server', state.meta.host, `${t('tg.local')} · ${state.meta.app_user}`, null),
     items.map(s => row(s.id, 'globe', s.name, `${s.role} · ${s.user}@${s.host}:${s.port}`, h('span.badge', { class: s.status === 'ok' ? 'ok' : s.status === 'new' ? 'info' : 'err' }, t('srv.st.' + s.status)))));
 }
-export async function selectTarget(id) {
+export async function selectTarget(id, hash = null) {
   if (state.page && state.page.canLeave && !(await state.page.canLeave())) return;
   if (state.page && state.page.destroy) { state.page.destroy(); state.page = null; }
   setTarget(id);
-  location.hash = location.hash || '#/dashboard';
+  // pushState (not location.hash =) : no hashchange may render the next page before boot() has switched the target
+  if (hash && hash !== location.hash) { window.history.pushState(null, '', hash); lastHash = hash; }
+  else if (!location.hash) window.history.replaceState(null, '', '#/dashboard');
   boot();
 }
 
@@ -254,8 +258,10 @@ async function route() {
   const pg = PAGE[id] || { section: '', icon: 'info' };
   navEl.querySelectorAll('a').forEach(a => a.classList.toggle('active', a.dataset.id === id));
   const tg = state.target;    // which machine this page reads and changes — on every page, next to its title
-  clear(crumbEl, h('button.tgt-chip', { class: tg ? 'remote' : '', title: `${t('tg.title')}: ${tg ? `${tg.name} — ${tg.user}@${tg.host}` : state.meta.host}`, onclick: openTargets },
-    icon(tg ? 'globe' : 'server', 'sm'), h('b', tg ? tg.name : state.meta.host), h('span.hide-sm', tg ? t('tg.remote_short') : t('tg.local_short'))),
+  const fleetPage = id === 'fleet';   // the overview is about every server, so no single target is shown as "current"
+  clear(crumbEl, fleetPage ? h('button.tgt-chip', { title: t('tg.title'), onclick: openTargets }, icon('layers', 'sm'), h('b', t('tg.all')))
+    : h('button.tgt-chip', { class: tg ? 'remote' : '', title: `${t('tg.title')}: ${tg ? `${tg.name} — ${tg.user}@${tg.host}` : state.meta.host}`, onclick: openTargets },
+      icon(tg ? 'globe' : 'server', 'sm'), h('b', tg ? tg.name : state.meta.host), h('span.hide-sm', tg ? t('tg.remote_short') : t('tg.local_short'))),
     h('span.sep', '/'), pg.section ? [h('span.hide-sm', t(pg.section)), h('span.sep.hide-sm', '/')] : null, h('b', t('nav.' + id)));
   setPageContext(pg.section ? t(pg.section) : '', pg.icon);
   if (state.page && state.page.destroy) state.page.destroy();
@@ -271,11 +277,22 @@ async function route() {
   try {
     const mod = await import(`./pages/${id}.js`);
     const container = h('div');
-    clear(mainEl, state.target ? null : helperNotice(), container);   // the local helper is irrelevant for a remote target
+    clear(mainEl, state.target || fleetPage ? null : helperNotice(), container);   // the local helper is irrelevant for a remote target
     mainEl.scrollTop = 0;
     state.page = (await mod.render(container, { meta: state.meta, params, refreshMeta, target: state.target })) || {};
     refreshRollbacks();
   } catch (e) {
+    const remote = String(e.detail || '').match(/^remote:(\w+)/);
+    if (remote && state.target) {   // the selected server cannot be reached: say which one and why, offer the way back
+      clear(mainEl, h('div.card', h('div.card-body', h('div.empty', icon('globe'), h('h3', t('tg.down', { name: state.target.name })),
+        h('p.small.muted', `${state.target.user}@${state.target.host}:${state.target.port} · ${t('srv.st.' + remote[1]) || remote[1]}`),
+        h('div.row', { style: { gap: '8px', justifyContent: 'center', flexWrap: 'wrap' } },
+          h('button.btn.primary', { onclick: () => route() }, icon('refresh', 'sm'), t('refresh')),
+          h('a.btn', { href: '#/fleet' }, icon('gauge', 'sm'), t('nav.fleet')),
+          h('a.btn', { href: '#/servers' }, icon('pulse', 'sm'), t('tg.check')),
+          h('button.btn', { onclick: () => selectTarget('local') }, icon('server', 'sm'), t('tg.switch_local')))))));
+      return;
+    }
     console.error(e);
     clear(mainEl, h('div', h('div.card', h('div.card-body', h('div.empty', icon('alert'), h('div', t('page_error')), h('pre.code.plain', { style: { textAlign: 'left', marginTop: '10px' } }, String(e.stack || e)))))));
   }

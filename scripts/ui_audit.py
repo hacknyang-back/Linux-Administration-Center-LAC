@@ -31,7 +31,7 @@ from lac.core.inventory import Inventory, parse_keyscan  # noqa: E402
 PORT = 8011
 URL = f"http://127.0.0.1:{PORT}"
 PASS = "Lac-Ui-Audit-1"
-PAGES = ["dashboard", "servers", "topology", "users", "groups", "permissions", "network", "firewall", "processes", "services", "infra",
+PAGES = ["fleet", "dashboard", "servers", "topology", "users", "groups", "permissions", "network", "firewall", "processes", "services", "infra",
          "logs", "packages", "scheduler", "sysconf", "storage", "encryption", "compression", "backup", "integrity", "guide", "audit",
          "terminal", "settings"]
 VARIANTS = {   # name: (target, lang, theme, width, height, visit tabs)
@@ -135,7 +135,7 @@ def main():
                 pg.on("response", lambda r, bad=bad: "/api/" in r.url and r.status >= 400 and bad.append(f"{r.status} {r.url.split(URL)[-1][:90]}"))
                 pg.goto(URL + "/")
                 pg.evaluate(f"localStorage.setItem('lac.lang','{lang}'); localStorage.setItem('lac.theme','{theme}'); "
-                            f"localStorage.setItem('lac.target','{'local' if target == 'local' else sid}')")
+                            f"sessionStorage.removeItem('lac.target'); localStorage.setItem('lac.target','{'local' if target == 'local' else sid}')")
                 pg.goto(URL + "/")
                 pg.wait_for_selector("form")
                 ins = pg.query_selector_all("form input")

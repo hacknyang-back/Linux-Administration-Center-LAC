@@ -33,6 +33,7 @@ from ..core.queries import system as QS
 from ..core.rollback import RollbackManager
 from ..core.runner import Runner, core_version
 from .auth import AuthStore, password_problem
+from .fleet import FleetMonitor
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 COOKIE = "lac_session"
@@ -43,7 +44,7 @@ REMOTE_OK = ("/api/dashboard", "/api/metrics", "/api/services", "/api/logs", "/a
              "/api/users", "/api/groups", "/api/files", "/api/processes", "/api/ports", "/api/cron", "/api/storage",
              "/api/firewall", "/api/network", "/api/infra", "/api/sysconf", "/api/backups", "/api/archive/list", "/api/luks/dump",
              "/api/editor", "/api/discovery")
-TARGET_FREE = ("/api/session", "/api/login", "/api/logout", "/api/setup", "/api/password", "/api/meta", "/api/servers",
+TARGET_FREE = ("/api/session", "/api/login", "/api/logout", "/api/setup", "/api/password", "/api/meta", "/api/servers", "/api/fleet",
                "/api/audit", "/api/guide", "/api/security", "/api/rollbacks", "/api/cron/describe", "/api/terminal/ticket",
                "/api/topology")
 
@@ -72,6 +73,7 @@ def create_app(s: Settings | None = None) -> FastAPI:
     inv = Inventory(s.data_dir, s.ansible_bin)
     st = State(s, ex, audit, AuthStore(s.db_path, s.session_hours), runner, QS.Sampler(ex), rollbacks, inv)
     remote_samplers: dict = {}
+    fleet = FleetMonitor(inv, ex, st.sampler, s.db_path)     # read-only overview of all servers; collects only when asked
     @asynccontextmanager
     async def lifespan(_app):
         st.sampler.start()
@@ -79,6 +81,7 @@ def create_app(s: Settings | None = None) -> FastAPI:
             yield
         finally:
             st.sampler.stop()
+            fleet.close()
 
     app = FastAPI(title="Linux Administration Center", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.lac = st
@@ -289,6 +292,15 @@ def create_app(s: Settings | None = None) -> FastAPI:
             smp.sample()              # remote: sampled on each poll (the page polls every 2 s)
         h = smp.snapshot()
         return {"latest": h[-1] if h else None, "memory": QS.meminfo(ex), "load": ex.loadavg(), "uptime": QS.uptime(ex)}
+
+    # ------------------------------------------------------------------ fleet overview (all servers, read-only)
+    @app.get("/api/fleet")
+    def fleet_view(sess=Depends(require)):
+        return fleet.snapshot()
+
+    @app.post("/api/fleet/refresh")
+    def fleet_refresh(sess=Depends(require)):
+        return fleet.snapshot(force=True)
 
     # ------------------------------------------------------------------ users & groups
     def _lock_status(runner, lang):

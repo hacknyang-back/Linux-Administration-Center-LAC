@@ -29,7 +29,7 @@ def parse(spec):
 
 def login(page, lang, theme):
     page.goto(URL + "/")
-    page.evaluate(f"localStorage.setItem('lac.lang','{lang}'); localStorage.setItem('lac.theme','{theme}'); localStorage.setItem('lac.target','local')")
+    page.evaluate(f"localStorage.setItem('lac.lang','{lang}'); localStorage.setItem('lac.theme','{theme}'); sessionStorage.removeItem('lac.target'); localStorage.setItem('lac.target','local')")
     page.goto(URL + "/")
     page.wait_for_selector("form, .app", timeout=15000)
     if page.query_selector("form"):

@@ -5,8 +5,13 @@ let csrf = null;
 export const setCsrf = v => { csrf = v; };
 // Management target: 'local' (this server) or a registered server id. Sent with every API call;
 // the server refuses (409) pages that are not available for remote targets.
-export const getTarget = () => localStorage.getItem('lac.target') || 'local';
-export const setTarget = v => localStorage.setItem('lac.target', String(v || 'local'));
+// The target is pinned PER TAB (sessionStorage keeps it across a reload): switching servers in one tab must never redirect
+// the next command of another tab, which still shows the old server's name. localStorage only seeds a new tab.
+const TKEY = 'lac.target';
+let target = sessionStorage.getItem(TKEY) || localStorage.getItem(TKEY) || 'local';
+sessionStorage.setItem(TKEY, target);
+export const getTarget = () => target;
+export const setTarget = v => { target = String(v || 'local'); sessionStorage.setItem(TKEY, target); localStorage.setItem(TKEY, target); };
 export class ApiError extends Error { constructor(status, detail) { super(detail); this.status = status; this.detail = detail; } }
 
 async function req(method, url, body, target = getTarget()) {

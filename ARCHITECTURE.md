@@ -156,3 +156,10 @@ Facts are cached with their timestamp; the Servers page labels them "last good d
 * **Router guard** — a page may return `canLeave()`; the router and the target switch ask before dropping unsaved edits.
 * Because `lac/core` changed, the root helper's `core_version` differs from a v1.0.x helper: privileged actions answer
   `permission_required` until `scripts/setup-privileged.sh` is re-run (no silent reinstall).
+
+## Fleet Overview (branch `feature/lac-fleet-overview`)
+
+`lac/web/fleet.py` — `FleetMonitor` builds the all-servers summary with the existing query functions through `LocalExecutor` or
+a time-bounded `SSHExecutor`, on demand, in a 4-thread pool; last good summary per server in `lac.db` (`fleet_last`). Web layer
+only: the root helper neither imports nor runs it. The selected target is now held per browser tab. See
+[docs/FLEET_OVERVIEW.md](docs/FLEET_OVERVIEW.md).

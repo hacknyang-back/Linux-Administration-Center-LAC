@@ -97,6 +97,8 @@ tests/                     pytest (core, archive, web, helper protocol)
   that honour it (they must use `ex_for()` / `runner_for()`); every other path answers 409 for a remote target.
 - Remote reads/validation/verification run through `SSHExecutor` on that server; remote changes only through
   `Action.remote` (Ansible module steps run on the manager). No remote plan → `unsupported`. Never fall back to local.
+- Fleet Overview (`lac/web/fleet.py`, `docs/FLEET_OVERVIEW.md`): read-only summary of all servers; keep it out of `lac/core`
+  (no helper), never show stale values as current. The selected target is pinned per tab (`api.js`).
 - SSH: LAC key + LAC known_hosts only, StrictHostKeyChecking=yes, BatchMode; host keys are trusted only after the admin
   compares the fingerprint. No password auth, no TOFU. Remote privilege = passwordless sudo of that account (`--become`).
 - Network/firewall remote plans exist only together with the on-target rollback (runner `_arm_step`: a

@@ -46,6 +46,7 @@ Reports: `docs/SECURITY_ASSURANCE_REPORT.md` (internal), `docs/SECURITY_AND_TRUS
 | 18 | Audit | ✅ | — | ✅ entries, detail view, no secrets stored | |
 | — | Config editor (v1.1) | ✅ | file.save_text, service.daemon_reload | ✅ local LAC-account saves (browser + tests) · ✅ remote via 127.0.0.1 sshd · 🟡 root-helper saves (helper reinstall pending) · 🟡 separate remote server | docs/EDITOR_GUIDE.md |
 | — | Live topology (v1.1) | ✅ | — (read) | ✅ local vs CLI · ✅ scenarios in tests · 🟡 real apache/nginx/mariadb (not installed on this VM) | docs/TOPOLOGY.md |
+| — | Fleet Overview (all servers, unreleased) | ✅ | — (read) | ✅ local vs CLI · ✅ SSH to 127.0.0.1 test sshd · 🟡 warning/critical states (fixtures only) · 🟡 separate remote server | docs/FLEET_OVERVIEW.md |
 | — | Security & Trust | ✅ | — (read-only, stored evidence) | ✅ 58 browser views (ko/en, light/dark, 1366–1920, 390), API tests | never runs a scanner; shows build-fingerprint match |
 | — | Web Terminal | ✅ | — | ✅ ticket requires password (test); PTY as app user | xterm colours come from `--term-*` tokens; interactive use not screenshot-tested |
 | — | TUI (Textual) | ✅ | reuses Runner | ✅ headless pilot: preview → run → audit | |
