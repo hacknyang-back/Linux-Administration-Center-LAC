@@ -39,6 +39,9 @@
 | remote server: `Permission denied (publickey)` | LAC key not in that account: run the `ssh-copy-id` line shown on the Servers page |
 
 ## [AI-PITFALL] entries (mistakes an AI agent is likely to make here)
+- [AI-PITFALL] Filtering pytest output with `grep -E "passed|failed"` keeps source context lines that contain those words (e.g.
+  `c["passed"]`) and drops the failing `>` / `E ` lines, so the wrong line gets recorded as the failure (O-4). Keep
+  `^>|^E |^FAILED|py:[0-9]+` or the whole log.
 - [AI-PITFALL] `zip -e` / `zip -P` create **ZipCrypto**, not AES. Use pyzipper (`WZ_AES`, 256-bit) and verify
   each member has `compress_type == 99` and the AE-x extra field 0x9901.
 - [AI-PITFALL] `7z a -pPASSWORD` puts the password in argv → visible in `ps`. Use py7zr in-process.

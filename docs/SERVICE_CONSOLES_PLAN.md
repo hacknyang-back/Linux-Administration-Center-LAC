@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**진행 상태(2026-12-12):** C0~C3, D0~D2 완료(구현), D3 이후 미착수. 실제 상태·한계: [SERVICE_CONSOLES.md](SERVICE_CONSOLES.md).
+
 **Goal:** 이미 있는 서비스 조회·변경 엔진을 서비스별 전문 관리 콘솔(`#/svc/<id>/<tab>`)로 재구성하고, 설정·적용·운영·실측 데이터를 구분해 보여 준다.
 
 **Architecture:** `#/infra` 요약 화면은 그대로 두고, 공통 작업 공간(`lac/static/js/svc/workspace.js`) 위에 서비스 모듈(`lac/static/js/svc/<id>.js`)을 얹는다. 백엔드는 기존 `/api/infra/*` 를 `lac/web/infra_api.py` 로 옮겨 넓히고, root 가 필요한 추가 조회는 **한 번에 묶은 core 변경(Task D0)** 으로만 더한다. 모든 변경은 기존 Action(`runAction`)으로, 모든 파일 편집은 v1.1 편집기(`openEditorModal`)로만 한다.

@@ -33,7 +33,7 @@ URL = f"http://127.0.0.1:{PORT}"
 PASS = "Lac-Ui-Audit-1"
 PAGES = ["fleet", "dashboard", "servers", "topology", "users", "groups", "permissions", "network", "firewall", "processes", "services", "infra",
          "logs", "packages", "scheduler", "sysconf", "storage", "encryption", "compression", "backup", "integrity", "guide", "audit",
-         "terminal", "settings"]
+         "terminal", "settings", "svc", "svc/dns", "svc/dhcp"]
 VARIANTS = {   # name: (target, lang, theme, width, height, visit tabs)
     "local-1366": ("local", "ko", "light", 1366, 768, True),
     "db-1366": ("DB-01", "ko", "light", 1366, 768, True),

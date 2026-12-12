@@ -70,7 +70,22 @@ auto-rollback) + 9/9 (storage, LUKS).
 | O-4 | `tests/test_editor.py::test_remote_read_and_ansible_save_over_real_ssh` 간헐 실패. 조사(2026-12-12): 이 시험은 127.0.0.1 sshd 를 거쳐 실제 사용자 홈의 `~/.cache/lac-editor-backups` 에 백업을 쓰고 "새 파일이 정확히 1개" 를 확인했다. 같은 컴퓨터에서 시험 두 개가 겹치면 서로의 백업을 세거나 지운다(반복 실행과 전체 실행을 동시에 돌려 2건 재현, 개수 2 와 0). 시험이 자기 실행 단계에 적힌 백업만 확인·삭제하도록 고쳤고, 수정 후 반복 30회와 전체 2회를 겹쳐 돌려 모두 통과. 단, 처음 기록한 실패(전체 1회)는 출력을 `passed\|failed` 로 걸러 보아 실패한 줄이 남지 않았다. 이전의 "검증 단계에서 실패" 라는 표현은 근거가 없었다 | 동시 실행 경합 1건 수정. 최초 1회 실패의 원인은 확정하지 못함(다시 나면 검증 항목·실행 단계가 오류 메시지에 남음) |
 | O-3 | 공개 v1.0.1 은 선택 대상이 모든 탭에 공유된다(태그의 `api.js` 코드로 확인, v1.0.1 화면에서 재현하지는 않음) | 알려진 문제. 릴리스는 유지하기로 결정 |
 
-다음 단계(지시 후 진행): 실제 원격 노드 연결·검증 → 서비스별 전문 관리 콘솔.
+| O-5 | 전문 콘솔 D0 에서 `lac/core` 변경 → 설치된 root 헬퍼가 이전 버전. 재설치 전까지 로컬 root 작업이 모두 `permission_required` | 사용자 재설치 대기 (`sudo bash scripts/setup-privileged.sh`, 이후 `verify_privileged.py`) |
+| O-6 | DNS·DHCP 콘솔과 새 root 조회의 **실제 서비스 검증** 없음 (손으로 작성한 fixture 만). DB-01 은 두 데이터 디렉터리 어디에도 등록돼 있지 않아 원격 검증 불가 | 미검증. DB-01 주소·계정 등록과 호스트 키 지문 확인이 필요 |
+
+## 서비스별 전문 관리 콘솔 (v1.2.0 후보, 2026-12-12, 브랜치 `feature/lac-service-consoles`)
+
+설명·한계: [docs/SERVICE_CONSOLES.md](docs/SERVICE_CONSOLES.md). 미게시(Push·Tag·Release 없음).
+
+| 작업 | 구현 | 검증 |
+|---|---|---|
+| C0 간헐 실패 조사 | ✅ | 동시 실행 경합 1건 수정 (O-4) |
+| C1~C3 `infra_api.py` 분리 · `#/svc` 경로 · 공통 작업 공간·출처 칩 | ✅ | ✅ pytest + 브라우저 |
+| D0 파서·root 조회 확장 | ✅ | 🟡 손으로 작성한 fixture. 갱신한 헬퍼에서는 미실행 |
+| D1 DNS 콘솔 · D2 DHCP 콘솔 | ✅ | 🟡 API·화면은 fixture. 실제 BIND/dhcpd 없음 |
+| D3~D10 (NFS, Samba, 웹·WAS·DB, 시간, SSH, sysctl 배치), E1, F, G1 | ⬜ | — |
+
+다음 단계: 헬퍼 재설치·확인 → DB-01 등록 후 조회 검증 → D3 이후 (계획 [docs/SERVICE_CONSOLES_PLAN.md](docs/SERVICE_CONSOLES_PLAN.md)).
 전문 관리 콘솔 1차 분석(2026-12-12, 코드 변경 없음): [docs/SERVICE_CONSOLES_AUDIT.md](docs/SERVICE_CONSOLES_AUDIT.md), 계획 [docs/SERVICE_CONSOLES_PLAN.md](docs/SERVICE_CONSOLES_PLAN.md).
 
 ## Next steps

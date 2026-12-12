@@ -77,6 +77,12 @@ LAC는 Cockpit이나 Windows Admin Center처럼 브라우저에서 Linux를 관�
 개발 브랜치 `feature/lac-v1.1-experience`: 등록한 서버들의 상태·CPU·메모리·파일시스템·실패 서비스를 한 화면에서 보고, 서버를 골라 기존 대시보드와 관리 화면으로 들어갑니다.
 다른 머신의 실제 원격 서버로는 아직 확인하지 않았습니다. [docs/FLEET_OVERVIEW.md](docs/FLEET_OVERVIEW.md)
 
+## 서비스별 전문 관리 콘솔 (일부, 미게시)
+
+인프라 서비스 개요의 DNS·DHCP 카드에서 **전문 콘솔**을 열 수 있습니다(`#/svc/dns`, `#/svc/dhcp`). DNS 는 영역·레코드·질의와 "영역 파일 ↔ 실제 응답" 비교,
+DHCP 는 주소 풀·임대·예약·로그를 봅니다. 데이터마다 설정 파일인지 실행 상태인지 표시하고, 읽지 못한 것은 "없음" 과 구분합니다.
+다른 서비스의 콘솔은 아직 없으며, **실제 BIND·DHCP 서버에서의 검증은 하지 않았습니다**. 자세한 범위: [docs/SERVICE_CONSOLES.md](docs/SERVICE_CONSOLES.md).
+
 ## 미리보기 → 실행 → 검증
 
 ![chmod 미리보기, 실행 결과와 종료 코드, AES-256 ZIP 압축의 실행 결과와 검증을 순서대로 보여 주는 세 화면](docs/screenshots/workflow.webp)

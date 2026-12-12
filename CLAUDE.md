@@ -75,6 +75,8 @@ lac/helper/lac_helper.py   root helper (installed to /usr/local/libexec/lac/lac-
 lac/web/                   FastAPI app, auth (scrypt, sessions, CSRF, throttling), terminal (PTY↔WS)
 lac/tui/app.py             Textual UI reusing the core
 lac/static/                vanilla-JS ES modules SPA (no build step); vendor/xterm
+lac/web/infra_api.py       /api/infra* reads (services and their consoles)
+lac/static/js/svc/         service consoles (#/svc/<id>/<tab>): workspace + one module per service (docs/SERVICE_CONSOLES.md)
 tests/                     pytest (core, archive, web, helper protocol)
 ```
 

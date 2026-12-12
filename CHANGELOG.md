@@ -4,6 +4,25 @@
 작업 기준점 태그(`ui-polish-base`, `sec-base`)만 있었다. 이후 수업 피드백 수정은 `1.0.x`(버그·긴급 수정) 또는
 `1.x.0`(누적 개선) 으로 올린다.
 
+## [미게시] — 1.2.0 후보: 서비스별 전문 관리 콘솔 1단계 (브랜치 `feature/lac-service-consoles`)
+
+**`lac/core` 변경 → root 헬퍼 재설치 필요.** 설명·한계·검증 범위: [docs/SERVICE_CONSOLES.md](docs/SERVICE_CONSOLES.md).
+DNS·DHCP 콘솔은 실제 서버에서 검증하지 않았다(fixture 만).
+
+### 추가
+- 서비스 콘솔 `#/svc/<id>/<탭>`: 공통 작업 공간(상태·설정 파일·조작·출처 칩), DNS 콘솔(영역·레코드·질의·파일/응답 비교·검사·로그),
+  DHCP 콘솔(주소 풀·임대 유효 기간·예약·DHCP 로그 메시지).
+- `GET /api/infra?only=`, `/api/infra/dns/compare`, `/api/infra/dhcp/events`. 읽기 전용 액션 `tomcat.read`, `samba.read`·`db.mariadb_read` 확장.
+- `#/audit?q=` 검색어 링크. 좁은 화면에서 콘솔 표는 행 단위 카드.
+
+### 변경
+- 인프라 개요의 DNS·DHCP 인라인 패널 → 전문 콘솔. `/api/infra*` 처리기를 `lac/web/infra_api.py` 로 이동.
+- DHCP·BIND 설정을 중괄호 깊이로 해석. 해석하지 못한 구성은 알리고 사용률을 계산하지 않음. view 는 읽기 전용.
+
+### 수정
+- DHCP 서브넷의 `pool` 블록 뒤 설정이 사라지던 것, 임대 시각(UTC)을 그대로 보여 주던 것, 여러 view 의 같은 영역 중 첫 번째를 조용히 고치던 것.
+- 시험 `test_remote_read_and_ansible_save_over_real_ssh` 가 동시 실행에서 서로의 백업을 세던 것.
+
 ## [미게시] — 중앙 통합 대시보드 (브랜치 `feature/lac-v1.1-experience`)
 
 `lac/core`·root 헬퍼 변경 없음(헬퍼 재설치 불필요). `lac.db` 에 테이블 `fleet_last` 하나 추가. 설계·검증: [docs/FLEET_OVERVIEW.md](docs/FLEET_OVERVIEW.md).

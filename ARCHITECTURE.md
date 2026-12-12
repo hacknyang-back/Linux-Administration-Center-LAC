@@ -163,3 +163,13 @@ Facts are cached with their timestamp; the Servers page labels them "last good d
 a time-bounded `SSHExecutor`, on demand, in a 4-thread pool; last good summary per server in `lac.db` (`fleet_last`). Web layer
 only: the root helper neither imports nor runs it. The selected target is now held per browser tab. See
 [docs/FLEET_OVERVIEW.md](docs/FLEET_OVERVIEW.md).
+
+## Service consoles (branch `feature/lac-service-consoles`)
+
+* `lac/web/infra_api.py` — every `/api/infra*` read; `register(app, require, ex_for, runner_for, lang_of, traced)`. No changes happen here.
+* `lac/core/confblocks.py` — brace/semicolon configuration as a tree (dhcpd.conf, `named-checkconf -p`); unknown blocks are reported by
+  the caller, never skipped silently.
+* UI: `lac/static/js/pages/svc.js` (route `#/svc/<id>/<tab>`), `svc/workspace.js` (summary, tabs, pinned target, request sequence),
+  `svc/summary.js` (also used by the overview cards), `svc/prov.js` (data provenance chips), `svc/catalog.js`, one module per console:
+  `svc/<id>.js` exports `meta`, `load(api)`, `tabs[]` with `render(el, data, ws)`.
+
