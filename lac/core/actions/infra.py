@@ -99,6 +99,15 @@ def status(ex, ss_text: str | None = None) -> dict:
                      else "other" if hits else "closed")
             listening.append({"port": want, "state": state, "addrs": sorted({x["addr"] for x in (mine or hits)}),
                               "others": others})
+        # sockets of the unit's OWN processes on a port the catalog does not expect (port = 3307 in the config): still the
+        # service's. Only with root's ss (owners known); ephemeral UDP client sockets are not listeners worth showing.
+        extra: dict[str, set] = {}
+        for x in socks if (ss_text is not None and pids) else []:
+            key = f"{x['port']}/{x['proto']}"
+            if key not in ports and not (x["proto"] == "udp" and x["port"] > 49151) and any(pr["pid"] in pids for pr in x["procs"]):
+                extra.setdefault(key, set()).add(x["addr"])
+        for key in sorted(extra, key=lambda k: (int(k.split("/")[0]), k)):
+            listening.append({"port": key, "state": "listening", "addrs": sorted(extra[key]), "others": [], "extra": True})
         out.append({"id": sid, "title": title, "packages": {p: inst.get(p) for p in ps},
                     "units": [{"unit": u, **{k: show.get(u, {}).get(k, "") for k in ("LoadState", "ActiveState", "SubState", "UnitFileState", "MainPID")}}
                               for u in us],

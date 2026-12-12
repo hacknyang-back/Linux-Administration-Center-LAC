@@ -41,6 +41,7 @@ addStrings({
   'lv.s.stopped': ['Installed · stopped', '설치됨 · 중지'], 'lv.s.config_only': ['Config only (package removed)', '설정만 남음 (패키지 제거)'], 'lv.s.not_installed': ['Not installed', '미설치'],
   'lv.s.not_checked': ['Not checked', '확인 안 됨'],
   'lv.p.listening': ['LISTEN (owned)', 'LISTEN (소유)'], 'lv.p.unknown': ['in use, owner unknown', '사용 중, 소유자 모름'], 'lv.p.other': ['held by {p}', '{p} 가 사용 중'], 'lv.p.closed': ['not listening', 'LISTEN 없음'],
+  'lv.p.extra': ['not the default port: found on the unit\'s own process', '기본 포트 아님: 이 유닛의 프로세스가 LISTEN'],
   'lv.pkg': ['Package', '패키지'], 'lv.unit': ['Unit', '유닛'], 'lv.pid': ['PID', 'PID'], 'lv.sock': ['Sockets', '소켓'], 'lv.conf': ['Config', '설정'],
   'lv.detail': ['Service detail', '서비스 상세'], 'lv.logs': ['Logs', '로그'], 'lv.edit': ['Open config', '설정 열기'],
   'lv.shares': ['{p} is also wanted by {s}: only one program can listen on it.', '{p} 는 {s} 도 사용하려는 포트입니다: 한 프로그램만 LISTEN 할 수 있습니다.'],
@@ -116,6 +117,7 @@ export async function render(root, ctx) {
     const tg = getTarget();
     const portRow = p => h('span.lv-port', { class: p.state, title: (p.addrs || []).join(', ') },
       h('b.mono', p.port), ' ', p.state === 'other' ? t('lv.p.other', { p: p.others.join(', ') || '?' }) : t('lv.p.' + p.state),
+      p.extra ? h('span.tiny.muted', ' · ' + t('lv.p.extra')) : null,
       p.state === 'listening' && p.addrs.length ? h('span.tiny.muted', ' ' + [...new Set(p.addrs.map(a => ['0.0.0.0', '*', '::'].includes(a) ? t('lv.all_addr') : a))].join(', ')) : null);
     const installed = Object.entries(s.packages).filter(([, v]) => v);
     const compact = !ACTIVE.has(s.state);

@@ -109,13 +109,17 @@ def discover(ex, ss_root: str | None, *, manager: dict | None = None, remote: bo
             if p["state"] in ("listening", "unknown") and c["state"] not in ("not_installed", "config_only", "stopped"):
                 claimed.add(p["port"])
         services.append({**s, **c, "aliases": ALIASES.get(s["id"], [])})
-    # a port two installed services both want (nginx and apache on 80): flag it on both even if only one runs
+    # a port two installed services both want (nginx and apache on 80) AND something listens on: flag it on both even if
+    # only one runs. A port nobody listens on (443 without TLS sites) is not worth a warning.
     wanted: dict[str, list[str]] = {}
+    in_use: set[str] = set()
     for s in services:
         if s["installed"]:
             for p in s["ports"]:
                 wanted.setdefault(p["port"], []).append(s["id"])
-    shared = {p: ids for p, ids in wanted.items() if len(ids) > 1}
+                if p["state"] != "closed":
+                    in_use.add(p["port"])
+    shared = {p: ids for p, ids in wanted.items() if len(ids) > 1 and p in in_use}
     for s in services:
         s["shares_port_with"] = {p: [i for i in ids if i != s["id"]] for p, ids in shared.items() if s["id"] in ids}
     mgr_port = None

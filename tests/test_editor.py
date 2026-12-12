@@ -206,6 +206,22 @@ def test_conflict_when_file_changed_after_open(client, tmp_path):
     assert p["ok"] and "content not recorded" in p["args"]["content"]
 
 
+def test_preview_names_the_backup_directory_the_save_will_really_use(client, tmp_path, monkeypatch):
+    """The preview runs in the app process; a save routed through the root helper backs up to the root-only directory —
+    the preview must say so (seen on the VM: it showed the LAC data directory for /etc/ssh/sshd_config)."""
+    import json as J
+    from lac.core.actions import editor as ED
+    f = tmp_path / "b.conf"
+    f.write_text("a=1\n")
+    d = op(client, f)
+    args = {"args": {"path": d["path"], "content": "a=2\n", "expect": d["version"], "host": d["node"]}}
+    own = J.dumps(client.post("/api/actions/file.save_text/preview", json=args).json())
+    assert "editor-backups" in own and TF.ROOT_BACKUP_DIR not in own
+    monkeypatch.setattr(ED, "_needs_root", lambda a, ctx: True)
+    root = J.dumps(client.post("/api/actions/file.save_text/preview", json=args).json())
+    assert TF.ROOT_BACKUP_DIR in root and "editor-backups" not in root
+
+
 def test_safe_replace_detects_change_between_check_and_rename(tmp_path, monkeypatch):
     f = tmp_path / "race.conf"
     f.write_text("a\n")

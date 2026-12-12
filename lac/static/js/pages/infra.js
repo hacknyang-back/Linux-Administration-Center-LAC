@@ -14,6 +14,7 @@ addStrings({
   'inf.not_installed': ['Not installed', '미설치'], 'inf.running': ['Running', '실행 중'], 'inf.stopped': ['Stopped', '중지됨'], 'inf.failed': ['Failed', '실패'],
   'inf.pkg': ['Package', '패키지'], 'inf.unit': ['Unit', '유닛'], 'inf.ports': ['Ports', '포트'], 'inf.config': ['Config', '설정 파일'],
   'inf.p.listening': ['listening', 'LISTEN'], 'inf.p.closed': ['not listening', 'LISTEN 안 함'], 'inf.p.other': ['used by {p}', '{p} 가 사용 중'], 'inf.p.unknown': ['in use (owner unknown)', '사용 중 (소유자 모름)'],
+  'inf.p.extra': ['not the default port', '기본 포트 아님'],
   'inf.check': ['Config check', '설정 검사'], 'inf.install': ['Install', '설치'], 'inf.logs': ['Logs', '로그'], 'inf.start': ['Start', '시작'], 'inf.stop': ['Stop', '중지'], 'inf.restart': ['Restart', '재시작'],
   'inf.owners_unknown': ['Socket owners could not be read as root (helper / sudo -n); ports are shown as "in use" only.', 'root 로 소켓 소유자를 읽지 못했습니다(헬퍼 / sudo -n). 포트는 "사용 중"으로만 표시합니다.'],
   'inf.nfs': ['NFS exports & mounts', 'NFS 공유와 마운트'], 'inf.nfs_desc': ['Configured exports come from /etc/exports and /etc/exports.d/*.exports (LAC writes only its own blocks in lac.exports); "exported" means exportfs -v (root) lists it right now. Connected clients = established TCP sessions on port 2049.',
@@ -111,7 +112,8 @@ export async function render(root, ctx) {
     const st = !installed.length ? ['', 'inf.not_installed'] : main ? UNIT_ST(main) : ['warn', 'inf.stopped'];
     const svcBtn = (verb, u) => h('button.btn.sm', { onclick: () => runAction({ action: `service.${verb}`, title: `systemctl ${verb} ${u}`, iconName: 'server', fixed: { unit: u } }).then(load) }, t('inf.' + verb));
     const portBadge = p => h('span.badge', { class: p.state === 'listening' ? 'ok' : p.state === 'closed' ? '' : 'warn', title: p.addrs.join(', '), style: { height: 'auto', minHeight: '22px', flexWrap: 'wrap', whiteSpace: 'normal', padding: '3px 8px', rowGap: '2px' } },
-      h('b.mono', { style: { whiteSpace: 'nowrap' } }, p.port), ' ', p.state === 'other' ? t('inf.p.other', { p: p.others.join(', ') || '?' }) : t('inf.p.' + p.state));
+      h('b.mono', { style: { whiteSpace: 'nowrap' } }, p.port), ' ', p.state === 'other' ? t('inf.p.other', { p: p.others.join(', ') || '?' }) : t('inf.p.' + p.state),
+      p.extra ? h('span.tiny', ' · ' + t('inf.p.extra')) : null);
     return card(h('span', s.title), h('div.stack', { style: { gap: '8px' } },
       h('div.infra-chain',
         h('div.infra-step', h('div.tiny.muted', t('inf.pkg')), pkgs.map(([p, v]) => h('div', h('div.mono.small', { class: v ? '' : 'muted' }, p, v ? null : ' —'), v ? h('div.mono.tiny.muted', v) : null))),

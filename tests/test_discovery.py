@@ -103,6 +103,8 @@ def test_nginx_holds_80_apache_failed_is_a_port_conflict():
     assert n["state"] == "running"
     assert a["state"] == "port_conflict" and a["conflicts"] == [{"port": "80/tcp", "held_by": ["nginx"]}]
     assert a["shares_port_with"]["80/tcp"] == ["nginx"] and n["shares_port_with"]["80/tcp"] == ["apache"]
+    # 443: both want it but nobody listens on it — not worth a warning (seen on a real VM: noise on both cards)
+    assert "443/tcp" not in a["shares_port_with"] and "443/tcp" not in n["shares_port_with"]
 
 
 def test_removed_package_with_config_is_config_only():
@@ -124,6 +126,23 @@ def test_mariadb_alias_and_foreign_mysqld():
     assert by_id(d)["mariadb"]["state"] == "not_installed"
     o = next(o for o in d["other_listeners"] if o["port"] == "3306/tcp")
     assert o["procs"] == ["mysqld"] and o["looks_like"] == ["mariadb"] and o["loopback"] is False
+
+
+def test_non_default_port_of_the_units_own_process_belongs_to_the_service():
+    """port = 3307 in 50-server.cnf (seen on a real VM): the socket of the unit's own process is the service's, marked extra."""
+    ex = FakeEx(pkgs={"mariadb-server": ("ii", "10.6")}, units={"mariadb": ("active", "running", 300)}, cgroups={"mariadb": [300]},
+                socks=[("tcp", "127.0.0.1", 3307, [("mariadbd", 300)]), ("udp", "0.0.0.0", 55000, [("mariadbd", 300)])])
+    d = QD.discover(ex, ex.ss_text())
+    m = by_id(d)["mariadb"]
+    assert m["state"] == "running"
+    assert [(p["port"], p["state"], p.get("extra")) for p in m["ports"]] == [("3306/tcp", "closed", None), ("3307/tcp", "listening", True)]
+    assert not [o for o in d["other_listeners"] if o["port"] == "3307/tcp"]
+    # without root the owner is unknown: never guess that a port is the service's
+    ex2 = FakeEx(pkgs={"mariadb-server": ("ii", "10.6")}, units={"mariadb": ("active", "running", 300)}, cgroups={"mariadb": [300]},
+                 socks=[("tcp", "127.0.0.1", 3307, [])])
+    d2 = QD.discover(ex2, None)
+    assert all(not p.get("extra") for p in by_id(d2)["mariadb"]["ports"])
+    assert [o["port"] for o in d2["other_listeners"]] == ["3307/tcp"]
 
 
 def test_owner_unknown_without_root_is_never_reported_as_owned():

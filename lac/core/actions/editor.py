@@ -191,7 +191,8 @@ def _plan(a, ctx):
         except TF.EditConflict as e:
             raise RuntimeError(f"CONFLICT: {e}") from None
     save.lac_managed = True
-    where = TF.ROOT_BACKUP_DIR if ctx.in_helper else "<LAC data>/state/editor-backups"
+    # the preview runs in the app process: say where the save that will really run (helper or not) puts the backup
+    where = TF.ROOT_BACKUP_DIR if (ctx.in_helper or _needs_root(a, ctx)) else "<LAC data>/state/editor-backups"
     return [Step(api=save, api_label=f"textfile.safe_replace({path}): version check, backup → {where} (0600), temp file "
                                      "O_EXCL|O_NOFOLLOW + fsync, keep owner/group/mode/xattrs, rename, read back")]
 
