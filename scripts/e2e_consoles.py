@@ -102,6 +102,12 @@ def run(out: Path, tmp: Path, sshd_port: int):
             pg.wait_for_timeout(200)
 
         main_text = lambda pg: pg.inner_text(".main")
+        only = os.environ.get("E2E_ONLY")      # debugging: run only these fixture check groups (comma-separated names)
+        if only:
+            for fn in X.CHECKS:
+                if fn.__name__ in only.split(","):
+                    fn(open_page, settle, check, out, main_text)
+            return
 
         # ------------------------------------------------------------- C2: routing
         pg = open_page("#/svc/dns/records")
@@ -193,6 +199,40 @@ def run(out: Path, tmp: Path, sshd_port: int):
         settle(pg)
         check("switching the server reloads the console for it", sent and set(sent) <= {"local"}, sent)
         check("switching the server drops the old server's screen", "lac-test-up" not in pg.inner_text(".tgt-chip"))
+        pg.close()
+
+        # ------------------------------------------------------------- full product audit: switching servers with things open
+        pg = open_page("#/users", target="local")
+        pg.locator(".main tbody tr").first.click()
+        pg.wait_for_selector(".drawer")
+        pg.locator(".host-card").click()
+        pg.locator(".drawer button", has_text="lac-test-up").first.click()
+        settle(pg)
+        check("audit switch: a detail panel of the old server is closed by a server switch", pg.locator(".drawer").count() == 0 and "lac-test-up" in pg.inner_text(".tgt-chip"),
+              pg.locator(".drawer").all_inner_texts()[:1])
+        late = pg.evaluate("""async () => {
+          const m = await import('/static/js/api.js'); const f = window.fetch, old = m.getTarget();
+          window.fetch = (...a) => new Promise(r => setTimeout(() => r(f(...a)), 400));
+          let got = 'dropped'; m.api.get('/api/meta').then(() => { got = 'painted'; });
+          m.setTarget('local'); await new Promise(r => setTimeout(r, 1200)); m.setTarget(old); window.fetch = f; return got; }""")
+        check("audit switch: an answer for the server that was selected before is dropped", late == "dropped", late)
+        pg.close()
+        pg = open_page("#/svc/ssh/overview", target="local")
+        pg.locator(".main button", has_text="재시작").first.click()
+        pg.wait_for_selector(".modal .cmd")
+        check("audit switch: an action dialog names the server it will run on (the manager too)", os.uname().nodename in pg.inner_text(".modal"), pg.inner_text(".modal")[:300])
+        pg.close()
+        f = tmp / "lac-test-batch.sh"
+        f.write_text("#!/bin/sh\n")
+        f.chmod(0o755)
+        pg = open_page("#/dashboard", target="local")
+        pg.evaluate("""p => import('/static/js/actions.js').then(m => { m.runBatch('chmod 4755', [{ action: 'file.chmod', args: { path: p, mode: '4755' }, label: p }]); })""", str(f))
+        pg.wait_for_selector(".modal .cmd")
+        body, run_disabled = pg.inner_text(".modal"), pg.locator(".modal-foot .btn.primary").is_disabled()
+        check("audit bulk: every item is previewed (command + guard) and confirm guards need the admin's tick",
+              "chmod" in body and "SetUID" in body and run_disabled and pg.locator(".modal input[type=checkbox]").count() == 1, body[:300])
+        pg.locator(".modal-foot .btn", has_text="취소").click()
+        check("audit bulk: cancelling runs nothing", oct(f.stat().st_mode & 0o7777) == "0o755", oct(f.stat().st_mode))
         pg.close()
 
         keys = set()

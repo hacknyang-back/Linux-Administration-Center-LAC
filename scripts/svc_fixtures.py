@@ -420,10 +420,10 @@ def review_checks(open_page, settle, check, out, text):
     check("review time: unread port and allow lines are not 'closed' or empty", "closed" not in text(pg) and text(pg).count("알 수 없") >= 2, text(pg)[:600])
     pg.close()
     pg = open_page("#/svc/time/sources", _patched(timesync("systemd-timesyncd"), "/api/infra/time$", lambda b: b.update(timesync=None)))
-    check("review time: unread timesyncd status is unknown", "알 수 없" in text(pg), text(pg)[:400])
+    check("review time: unread timesyncd status is unknown", "알 수 없" in text(pg), text(pg)[:1200])
     pg.close()
     pg = open_page("#/svc/time/overview", _patched(timesync(), "/api/infra/time$", lambda b: b.update(daemon=None, daemon_unknown=True)))
-    check("review time: no answer about the daemon is not 'no daemon'", "실행 중인 시간 데몬 없음" not in text(pg) and "알 수 없음" in text(pg), text(pg)[:400])
+    check("review time: no answer about the daemon is not 'no daemon'", "실행 중인 시간 데몬 없음" not in text(pg) and "알 수 없음" in text(pg), text(pg)[:1200])
     pg.close()
 
     pg = open_page("#/svc/ssh/logins", _patched(ssh(), "/api/logs/logins", lambda b: b.update(last_status={"status": "failed", "message": "last: cannot open wtmp"})))
@@ -434,6 +434,101 @@ def review_checks(open_page, settle, check, out, text):
     pg.locator(".main button", has_text="lab.access.log").click()
     pg.wait_for_timeout(800)
     check("review web: a refused log file is said, not an endless spinner", pg.locator(".main .loading").count() == 0 and "not under /var/log" in text(pg), text(pg)[-300:])
+    pg.close()
+
+
+SMALL_TEXT = """() => { const out = {}; for (const el of document.querySelectorAll('.main *')) {
+  if (![...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+  const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
+  const fs = parseFloat(getComputedStyle(el).fontSize); if (fs < 12) out[el.tagName.toLowerCase() + '.' + el.className + ' ' + fs] = 1; }
+  return Object.keys(out); }"""
+
+
+def audit_checks(open_page, settle, check, out, text):
+    """Full product audit (after 5023ca9): layout on 1366x768, small text, sorting, and states that looked like another one."""
+    pg = open_page("#/svc/ssh/settings", ssh())
+    top = pg.locator(".main .svc-tabs").bounding_box()["y"]
+    # the helper notice is a page-wide banner that only shows while the helper is missing or outdated; it is not the console
+    banner = pg.evaluate("() => { const b = document.querySelector('.main .helper-warning'); return b ? b.getBoundingClientRect().height + parseFloat(getComputedStyle(b).marginBottom) : 0 }")
+    check("audit layout: on 1366x768 the console tabs start in the upper half", top - banner <= 384, f"tabs at y={top} (helper banner {banner}px)")
+    box = pg.locator(".main input.input").first.evaluate("e => [getComputedStyle(e).height, getComputedStyle(e).borderTopLeftRadius]")
+    check("audit layout: a text field without a type attribute is styled like the others", box[0] == "34px" and box[1] != "0px", box)
+    pg.screenshot(path=out / "audit-ssh-1366.png")
+    pg.close()
+    for path, routes in (("#/svc/dhcp/leases", dhcp()), ("#/svc/dns/zones", dns()), ("#/svc/ssh/settings", ssh())):
+        pg = open_page(path, routes)
+        small = pg.evaluate(SMALL_TEXT)
+        check(f"audit text: nothing under 12px on {path}", not small, small[:6])
+        pg.close()
+
+    def with_abandoned(b):
+        b["leases"] = b["leases"] + [
+            {"ip": "192.0.2.103", "starts": "2027/01/15 07:00:00", "ends": "2027/01/16 07:00:00", "starts_ts": NOW - 3600, "ends_ts": NOW + 80000,
+             "state": "abandoned", "mac": "", "hostname": None, "validity": "valid", "status": "abandoned"},
+            {"ip": "192.0.2.104", "starts": "2027/01/15 07:00:00", "ends": "never", "starts_ts": NOW - 3600, "ends_ts": None,
+             "state": "active", "mac": "02:aa:00:00:00:04", "hostname": "bootp", "validity": "valid", "status": "valid"}]
+        for x in b["leases"][:2]:
+            x["status"] = x["validity"]
+    pg = open_page("#/svc/dhcp/overview", _patched(dhcp(), "/api/infra/dhcp$", with_abandoned))
+    check("audit dhcp: an abandoned address is not counted as a lease in use", "만료 전 임대 2개" in text(pg) and "abandoned 1" in text(pg), text(pg)[200:700])
+    pg.close()
+    pg = open_page("#/svc/dhcp/leases", _patched(dhcp(), "/api/infra/dhcp$", with_abandoned))
+    row_ = pg.locator(".main tbody tr", has_text="192.0.2.103").inner_text()
+    check("audit dhcp: an abandoned lease is not badged 'not expired'", "만료 전" not in row_ and "abandoned" in row_, row_)
+    pg.locator(".main th", has_text="끝").click()
+    rows = pg.locator(".main tbody tr").all_inner_texts()
+    check("audit dhcp: sorted by end, a lease that never ends comes last", "192.0.2.104" in rows[-1] and "192.0.2.102" in rows[0], [r[:14] for r in rows])
+    pg.close()
+
+    pg = open_page("#/svc/nginx/sites", web("nginx"))
+    first = lambda: pg.locator(".main tbody tr").first.inner_text()
+    pg.locator(".main th", has_text="server name").click()
+    a = first()
+    pg.locator(".main th", has_text="server name").click()
+    check("audit web: the server name column really sorts", "lab.test" in a and "plain.test" in first(), [a[:20], first()[:20]])
+    pg.close()
+
+    def inherited(b):
+        b["servers"][1].update(listen=["443 ssl"], tls=None)
+    pg = open_page("#/svc/nginx/sites", _patched(web("nginx"), "/api/infra/nginx$", inherited))
+    row_ = pg.locator(".main tbody tr", has_text="plain.test").inner_text()
+    check("audit web: HTTPS with the certificate set outside the block is not shown as no TLS", "상위 블록" in row_, row_)
+    pg.close()
+
+    def with_boot(b):
+        b["last"] = {"rows": [{"user": "reboot", "tty": "system boot", "host": "6.8.0-149-generic", "start": "2026-12-11T22:25:15+09:00", "end": None, "state": "still running", "kind": "boot"},
+                              {"user": "guru", "tty": "tty2", "host": "0.0.0.0", "start": "2026-12-11T22:25:30+09:00", "end": None, "state": "still logged in", "kind": "login"}], "since": None}
+        b["last_status"] = {"status": "success", "message": None}
+    pg = open_page("#/svc/ssh/logins", _patched(ssh(), "/api/logs/logins", with_boot))
+    check("audit ssh: boot records are not listed as logins, a console login has no network address", "system boot" not in text(pg) and "0.0.0.0" not in text(pg) and "tty2" in text(pg), text(pg)[-500:])
+    pg.close()
+
+    def odd_zones(b):
+        b["zones"] = [_zone("ref.test", type="", file=None, records=None, check=None, builtin=True, in_view="internal", view="external"),
+                      _zone("locked.test", records=None, check=None, unread="zone locked.test/IN: loading from master file /etc/bind/db.locked failed: permission denied")]
+        b["views"] = []
+    pg = open_page("#/svc/dns/zones", _patched(dns(), "/api/infra/dns$", odd_zones))
+    row_ = pg.locator(".main tbody tr", has_text="ref.test").inner_text()
+    check("audit dns: an in-view reference is not 'not the primary here'", "원본이 아님" not in row_ and "in-view" in row_, row_)
+    row_ = pg.locator(".main tbody tr", has_text="locked.test").inner_text()
+    check("audit dns: a zone file LAC cannot read is 'could not be read'", "읽지 못함" in row_, row_)
+    pg.close()
+    pg = open_page("#/svc/dns/check", _patched(dns(), "/api/infra/dns$", odd_zones))
+    card_ = pg.locator(".main", has_text="locked.test").inner_text()
+    check("audit dns: a zone file that cannot be read is 'not read', not a failed check", "읽지 못" in card_ and "permission denied" in card_, card_[-400:])
+    pg.close()
+
+    pg = open_page("#/logs", [(re.compile(r"/api/logs/logins"), {"last": {"rows": [], "since": None}, "last_status": {"status": "failed", "message": "last: cannot open /var/log/wtmp"},
+                                                                          "failed": {"rows": [], "since": None}, "failed_status": {"status": "success", "message": ""},
+                                                                          "by_host": [], "by_user": [], "_source": SRC})])
+    pg.locator(".main .tabs button", has_text="로그인 기록").click()
+    settle(pg)
+    check("audit logs: a failed 'last' is said on the Logs page", "cannot open /var/log/wtmp" in text(pg), text(pg)[-400:])
+    pg.close()
+
+    pg = open_page("#/svc/ssh/overview", ssh())
+    href = pg.locator(".main a", has_text="작업 기록").get_attribute("href")
+    check("audit history: the console's history link names the server it shows", "target=local" in href, href)
     pg.close()
 
 
@@ -460,4 +555,51 @@ def nfs_checks(open_page, settle, check, out, text):
     pg.close()
 
 
-CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks]
+def review2_checks(open_page, settle, check, out, text):
+    """Independent review after the audit fixes."""
+    def unread_zone(b):
+        b["zones"] = b["zones"] + [_zone("locked.test", records=None, check=None, unread="loading from master file /etc/bind/db.locked failed: permission denied")]
+    pg = open_page("#/svc/dns/overview", _patched(dns(), "/api/infra/dns$", unread_zone))
+    b = pg.locator(".main .badge").all_inner_texts()
+    check("review2 dns: an unread zone file is not a green 'check OK' in the overview",
+          "정상" not in [x.strip() for x in b] and any("읽지 못" in x for x in b), b)
+    pg.close()
+
+
+def explorer_checks(open_page, settle, check, out, text):
+    """Ownership card: a file whose owner has no account (a bare UID) and an account list that could not be read."""
+    me = {"path": "/srv/lac-test", "name": "lac-test", "type": "dir", "size": 4096, "mtime": 1797000000, "uid": 0, "gid": 0, "owner": "root",
+          "group": "root", "mode_octal": "0755", "mode_symbolic": "drwxr-xr-x", "inode": 1, "nlink": 2, "readable": True, "writable": False,
+          "owner_is_app": False, "change_direct": False, "change_via_helper": True, "delete_direct": False, "reasons": ["not_owner"], "in_group": False}
+    f = {**me, "path": "/srv/lac-test/orphan.conf", "name": "orphan.conf", "type": "file", "size": 3, "uid": 1234, "gid": 1234, "owner": "1234",
+         "group": "1234", "mode_octal": "0644", "mode_symbolic": "-rw-r--r--", "special": {"setuid": False, "setgid": False, "sticky": False}}
+    listing = {"path": "/srv/lac-test", "parent": "/srv", "self": me, "entries": [f], "_source": [], "server": {"name": "fixture", "remote": False}}
+    for groups in ((500, {"detail": "boom"}), {"users": [{"name": "root"}, {"name": "lac-test-u"}], "groups": [{"name": "root"}]}):
+        pg = open_page("#/permissions?path=/srv/lac-test", [("**/api/files?*", listing), ("**/api/groups*", groups)])
+        pg.locator(".main tbody tr", has_text="orphan.conf").first.click()
+        settle(pg)
+        tab = pg.locator(".main button, .main [role=tab]", has_text="권한")
+        if tab.count():
+            tab.first.click()
+            settle(pg)
+        sel = pg.locator(".main select").first
+        val = sel.evaluate("e => [e.value, e.options.length, e.options[e.selectedIndex].text]") if sel.count() else None
+        unread = isinstance(groups, tuple)
+        check(f"audit explorer: an owner without an account stays selected ({'groups unread' if unread else 'groups read'})",
+              val and val[0] == "1234" and (("계정 없음" in val[2]) != unread), val)     # 'no account' only once the list was read
+        pg.close()
+
+
+def dashboard_checks(open_page, settle, check, out, text):
+    """The server dashboard says 'Live' only while new samples arrive."""
+    pg = open_page("#/dashboard")
+    badges = lambda: pg.locator(".main .badge").all_inner_texts()
+    check("audit dashboard: live while samples arrive", "실시간" in badges(), badges())
+    pg.route("**/api/metrics*", lambda r: r.fulfill(status=502, json={"detail": "remote:unreachable"}))
+    pg.wait_for_timeout(4500)
+    b = badges()
+    check("audit dashboard: a failed sample turns 'Live' into 'not updated since'", "실시간" not in b and any("갱신 안 됨" in x for x in b), b)
+    pg.close()
+
+
+CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks]
