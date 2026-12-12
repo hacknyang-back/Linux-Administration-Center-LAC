@@ -10,6 +10,7 @@ addStrings({
   'web.sites': ['Sites the server loaded', '서버가 읽은 사이트'], 'web.no_sites': ['No site.', '사이트가 없습니다.'],
   'web.check_failed': ['The configuration test failed; the list may be incomplete or unknown.', '설정 검사에 실패해 목록이 불완전하거나 알 수 없습니다.'],
   'web.includes': ['This block includes other files, so this is only a part of the site: {f}', '이 블록은 다른 파일을 포함하므로 사이트의 일부만 보입니다: {f}'],
+  'web.unread': ['The file of this site could not be read, so its root, proxy targets, certificate and logs are unknown.', '이 사이트의 파일을 읽지 못해 문서 루트, 프록시 대상, 인증서, 로그를 알 수 없습니다.'],
   'web.partial': ['partial', '일부'], 'web.tls': ['HTTPS certificate', 'HTTPS 인증서'], 'web.no_tls': ['No certificate in this block', '이 블록에는 인증서 설정 없음'],
   'web.days': ['{n} days left', '{n}일 남음'], 'web.expired': ['expired', '만료됨'], 'web.cert_error': ['certificate could not be read', '인증서를 읽지 못함'],
   'web.logs': ['Log files', '로그 파일'], 'web.default': ['distribution default', '배포판 기본값'],
@@ -47,6 +48,8 @@ const KINDS = {
 /** http(s) targets LAC can request with curl; an upstream name or a unix socket is shown but not requested. */
 const requestable = url => /^https?:\/\/[A-Za-z0-9.-]+(:\d+)?(\/[A-Za-z0-9._~/-]*)?$/.test(url);
 
+const unknown = () => h('span.muted.small', t('svc.unknown'));
+
 function tlsBadge(tls) {
   if (!tls) return h('span.muted.small', '—');
   if (tls.error) return badge('warn', t('web.cert_error'));
@@ -81,8 +84,9 @@ export function webConsole(kind) {
   function detail(ws, s) {
     const name = K.names(s);
     ws.detail(name, h('div.stack', { style: { gap: '10px' } },
+      s.unread ? warn(t('web.unread'), h('div.small.mono', s.unread)) : null,
       s.includes?.length ? warn(t('web.includes', { f: s.includes.join(', ') })) : null,
-      kv([['listen', mono(K.listen(s).join(', '))], ['server name', mono(name)], [t('web.root'), mono(s.root)],
+      s.unread ? kv([['listen', mono(K.listen(s).join(', '))], ['server name', mono(name)]]) : kv([['listen', mono(K.listen(s).join(', '))], ['server name', mono(name)], [t('web.root'), mono(s.root)],
         [t('web.targets'), K.proxy(s).length ? h('div', K.proxy(s).map(p => row(mono(p), badge('', t('web.not_probed'))))) : '—'],
         [t('web.tls'), s.tls ? h('div', row(tlsBadge(s.tls), mono(s.tls.cert)), h('div.tiny.muted', { style: wrap }, s.tls.error || `${s.tls.subject || ''} · ${s.tls.not_after}`)) : t('web.no_tls')],
         [t('web.logs'), h('div', ['access', 'error'].map(k => row(h('span.tiny.muted', k), mono(s.logs[k]), s.logs.default.includes(k) ? badge('', t('web.default')) : null)))]]),
@@ -105,8 +109,8 @@ export function webConsole(kind) {
       el.append(listCard(t('web.sites'), [
         { key: 'names', label: 'server name', sort: true, render: r => h('div', h('b.mono', { style: wrap }, K.names(r)), h('div.tiny.muted.mono', { style: wrap }, r.file)) },
         { key: 'listen', label: 'listen', render: r => mono(K.listen(r).join(', ')) },
-        { key: 'target', label: 'proxy / root', render: r => mono(K.proxy(r).join(', ') || r.root) },
-        { key: 'tls', label: 'TLS', render: r => tlsBadge(r.tls) },
+        { key: 'target', label: 'proxy / root', render: r => r.unread ? unknown() : mono(K.proxy(r).join(', ') || r.root) },
+        { key: 'tls', label: 'TLS', render: r => r.unread ? unknown() : tlsBadge(r.tls) },
         { key: 'ops', label: '', render: r => { const nm = K.lacName(r.file);
           return row(r.includes?.length ? badge('warn', t('web.partial')) : null, nm ? badge('info', 'LAC') : h('span.tiny.muted', t('inf.nfs_manual')),
             nm ? h('button.btn.sm.danger', { onclick: e => { e.stopPropagation(); ws.action({ action: K.remove, title: `${t('inf.nfs_remove')}: lac-${nm}`, iconName: 'x', fixed: { name: nm } }); } }, t('inf.nfs_remove')) : null); } }],
@@ -116,7 +120,9 @@ export function webConsole(kind) {
     { id: 'probe', label: ['HTTP check', 'HTTP 실측'], icon: 'search', render(el, data, ws) {
       el.append(card('HTTP', httpBox(ws)));
       const targets = [...new Set((sites(data) || []).flatMap(K.proxy))];
-      el.append(card(t('web.targets'), sites(data) === null ? h('div.muted.small', t('svc.unknown'))
+      const unread = (sites(data) || []).filter(s => s.unread);
+      if (unread.length) el.append(warn(t('web.unread'), h('div.small.mono', unread.map(s => s.file).join(', '))));
+      el.append(card(t('web.targets'), sites(data) === null || (unread.length && !targets.length) ? h('div.muted.small', t('svc.unknown'))
         : targets.length ? h('div.stack', { style: { gap: '10px' } }, targets.map(url => {
           const out = h('div', badge('', t('web.not_probed')));
           const ask = async () => {
@@ -133,12 +139,17 @@ export function webConsole(kind) {
     { id: 'logs', label: ['Logs', '로그'], icon: 'logs', render(el, data, ws) {
       el.append(h('div', prov('history')));
       ws.logs(el, { unit: K.unit });
-      const files = [...new Set((sites(data) || []).flatMap(s => [s.logs.access, s.logs.error]))].filter(f => f.startsWith('/var/log/'));
+      const files = [...new Set((sites(data) || []).flatMap(s => [s.logs.access, s.logs.error]))].filter(f => f && f.startsWith('/var/log/'));
       const out = h('div');
+      let asked = 0;                       // a slower answer for another file must not replace the one asked for last
       const open = async path => {
+        const my = ++asked;
         clear(out, loading());
-        const r = await ws.get('/api/logs/file', { path, lines: 200 });
-        clear(out, r.returncode ? warn(t('web.log_unreadable'), h('div.small.mono', r.error))
+        let r;
+        try { r = await ws.get('/api/logs/file', { path, lines: 200 }); }
+        catch (e) { if (my === asked) clear(out, deny(String(e.detail || e))); return; }
+        if (my !== asked) return;
+        clear(out, h('div.small.mono.muted', path), r.returncode ? warn(t('web.log_unreadable'), h('div.small.mono', r.error))
           : r.content.trim() ? h('pre.code.plain.small', r.content) : h('div.muted.small', t('web.log_empty')), sourceLine(r._source));
       };
       if (files.length) el.append(card(t('web.logs'), h('div.stack', { style: { gap: '10px' } }, row(...files.map(f => h('button.btn.sm', { onclick: () => open(f) }, f))), out), { actions: [prov('history')] }));

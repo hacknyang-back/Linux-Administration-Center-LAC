@@ -22,3 +22,9 @@ def test_apache_names_from_both_vhost_layouts():
     named = ("*:443                  is a NameVirtualHost\n         default server a.lab (/x.conf:1)\n"
              "         port 443 namevhost a.lab (/x.conf:1)\n         port 443 namevhost b.lab (/y.conf:1)\n")
     assert C.apache_names(single) == {"127.0.1.1"} and C.apache_names(named) == {"a.lab", "b.lab"}
+
+
+def test_console_site_names_use_the_keys_of_each_server():
+    nginx = [{"server_name": ["a.lab", "_"], "file": "/x"}, {"server_name": [], "file": "/y"}]
+    apache = [{"name": "127.0.1.1", "aliases": [], "addr": "*:80"}]
+    assert C.console_names(nginx) == {"a.lab"} and C.console_names(apache) == {"127.0.1.1"}

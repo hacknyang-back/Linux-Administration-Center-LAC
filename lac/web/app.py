@@ -640,11 +640,13 @@ def create_app(s: Settings | None = None) -> FastAPI:
         n = max(1, min(n, 1000))
         ex = ex_for(request)
         with trace() as calls:
-            last = LI.parse(ex.run(["last", *LI.ARGS, "-n", str(n)]).stdout)
+            ran = ex.run(["last", *LI.ARGS, "-n", str(n)])
+            last = LI.parse(ran.stdout)
         r = runner_for(request).read("logins.failed", {"count": n}, lang_of(request))
         calls += [st_.display for st_ in r.steps]
         failed = LI.parse(r.steps[0].stdout) if r.status == "success" and r.steps else {"rows": [], "since": None}
-        return {"last": last, "failed": failed, "failed_status": {"status": r.status, "message": r.message},
+        return {"last": last, "last_status": {"status": "failed" if ran.returncode else "success", "message": ran.stderr.strip()[-300:] or None},
+                "failed": failed, "failed_status": {"status": r.status, "message": r.message},
                 "by_host": Counter(x["host"] for x in failed["rows"]).most_common(8),
                 "by_user": Counter(x["user"] for x in failed["rows"]).most_common(8), "_source": calls}
 

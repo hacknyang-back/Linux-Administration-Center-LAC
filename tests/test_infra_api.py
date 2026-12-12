@@ -574,3 +574,89 @@ def test_sysctl_exact_keys(client, monkeypatch):
     assert [(r["key"], r["value"]) for r in d["rows"]] == [("net.ipv4.ip_forward", "1"), ("net.ipv4.tcp_syncookies", "1"), ("net.ipv4.nope", None)]
     assert client.get("/api/sysconf/sysctl", params={"keys": "../../etc/shadow"}).status_code == 400
     assert client.get("/api/sysconf/sysctl", params={"keys": ",".join(["vm.swappiness"] * 21)}).status_code == 400
+
+
+# ------------------------------------------------------------- final review findings (0229e3f..cd37fca)
+
+def test_sshd_file_and_effective_are_compared_as_sshd_reads_them():
+    """sshd -T normalises what was written (whitespace, the old name of a value, time units): that is not a difference."""
+    from lac.web.infra_api import sshd_differs
+    written = {"subsystem": "sftp\t/usr/lib/openssh/sftp-server", "permitrootlogin": "prohibit-password", "logingracetime": "2m",
+               "clientaliveinterval": "1h30m", "x11forwarding": "Yes", "forcecommand": '"internal-sftp"', "maxauthtries": "3",
+               "passwordauthentication": "yes", "allowusers": "a"}
+    effective = {"subsystem": "sftp /usr/lib/openssh/sftp-server", "permitrootlogin": "without-password", "logingracetime": "120",
+                 "clientaliveinterval": "5400", "x11forwarding": "yes", "forcecommand": "internal-sftp", "maxauthtries": "3",
+                 "passwordauthentication": "no", "allowusers": "a b", "port": ["22"]}
+    assert sshd_differs(written, effective) == ["passwordauthentication"]
+
+
+def test_sshd_file_values_equals_sign_and_old_keyword():
+    from lac.web.infra_api import sshd_file_values
+    got = sshd_file_values("PasswordAuthentication=no\nX11Forwarding = yes\nChallengeResponseAuthentication no\n", {})
+    assert got == {"passwordauthentication": "no", "x11forwarding": "yes", "kbdinteractiveauthentication": "no"}
+
+
+@pytest.mark.parametrize("how", ["file", "directory"])
+def test_ssh_unreadable_dropin_makes_match_incomplete(client, monkeypatch, how):
+    from lac.core.executor import LocalExecutor
+    real = LocalExecutor.list_dir
+
+    def list_dir(self, path):
+        if path != "/etc/ssh/sshd_config.d":
+            return real(self, path)
+        if how == "directory":
+            raise PermissionError("Permission denied")
+        return [{"name": "x.conf"}]
+    monkeypatch.setattr(LocalExecutor, "list_dir", list_dir)
+    _server(monkeypatch, files={"/etc/ssh/sshd_config": "Port 22\n", "/etc/ssh/sshd_config.d/x.conf": PermissionError("Permission denied")})
+    d = client.get("/api/infra/ssh").json()
+    assert "Permission denied" in d["file_error"] and d["file_values"] is None and d["differs"] == []
+
+
+def test_apache_unreadable_vhost_file_is_not_an_empty_site(client, monkeypatch):
+    f = "/etc/apache2/sites-enabled/lac-x.conf"
+    _server(monkeypatch, files={f: PermissionError("Permission denied")}, cmds={"date": (0, "1800000000\n")}, which=("apache2ctl",))
+    _read_answers(monkeypatch, {"apache.vhosts": [(0, f"*:80                   a.test ({f}:1)\n")]})
+    v = client.get("/api/infra/apache").json()["vhosts"][0]
+    assert "Permission denied" in v["unread"] and v["tls"] is None and v["logs"]["access"] is None
+
+
+def test_nfs_failed_ss_and_findmnt_are_unknown(client, monkeypatch):
+    _server(monkeypatch, files={"/etc/exports": ""}, cmds={"ss": (1, ""), "findmnt": (2, "")}, which=("exportfs",))
+    _read_answers(monkeypatch, {"nfs.read": [(0, "")]})
+    d = client.get("/api/infra/nfs").json()
+    assert d["peers"] is None and d["mounts"] is None
+
+
+def test_nfs_findmnt_without_nfs_mounts_is_none_mounted(client, monkeypatch):
+    _server(monkeypatch, files={"/etc/exports": ""}, cmds={"ss": (0, ""), "findmnt": (1, "")}, which=("exportfs",))
+    _read_answers(monkeypatch, {"nfs.read": [(0, "")]})
+    d = client.get("/api/infra/nfs").json()
+    assert d["peers"] == [] and d["mounts"] == []
+
+
+def test_time_failed_reads_are_unknown(client, monkeypatch):
+    _server(monkeypatch, cmds={"timedatectl": lambda argv: (1, "") if "timesync-status" in argv else (0, "NTPSynchronized=yes\n"),
+                               "systemctl": lambda argv: (0, "active\n") if argv[-1] == "systemd-timesyncd" else (3, "inactive\n"),
+                               "ss": (1, "")})
+    d = client.get("/api/infra/time").json()
+    assert d["daemon"] == "systemd-timesyncd" and d["timesync"] is None and d["port123"] is None and d["daemon_unknown"] is False
+
+
+def test_time_no_answer_from_systemctl_is_not_no_daemon(client, monkeypatch):
+    _server(monkeypatch, cmds={"systemctl": (1, ""), "timedatectl": (0, ""), "ss": (0, "")})
+    d = client.get("/api/infra/time").json()
+    assert d["daemon"] is None and d["daemon_unknown"] is True
+
+
+def test_time_unreadable_chrony_conf_and_odd_tracking_are_unknown(client, monkeypatch):
+    _server(monkeypatch, files={"/etc/chrony/chrony.conf": PermissionError("Permission denied")},
+            cmds={"systemctl": (0, "active\n"), "timedatectl": (0, ""), "ss": (0, ""), "chronyc": (0, "odd\n")}, which=("chronyc",))
+    d = client.get("/api/infra/time").json()
+    assert d["allow"] is None and d["tracking"] is None
+
+
+def test_logins_says_when_last_failed(client, monkeypatch):
+    _server(monkeypatch, cmds={"last": (1, "")})
+    d = client.get("/api/logs/logins").json()
+    assert d["last_status"]["status"] == "failed" and d["last"]["rows"] == []

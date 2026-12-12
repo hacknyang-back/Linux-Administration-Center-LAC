@@ -12,7 +12,8 @@ SRC = ["[fixture] no command ran"]
 
 
 def route(pg, pattern, body):
-    pg.route(pattern, lambda r: r.fulfill(json=body))
+    status, body = body if isinstance(body, tuple) else (200, body)
+    pg.route(pattern, lambda r: r.fulfill(status=status, json=body))
 
 
 def _summary(sid, title, package, unit, port, config, check, state):
@@ -303,7 +304,7 @@ def ssh(known=True):
             "lac": {}, "file_values": {"passwordauthentication": "yes", "port": "22"}, "file_error": None,
             "effective": {"port": ["22"], "listenaddress": ["0.0.0.0:22", "[::]:22"], "passwordauthentication": "no", "x11forwarding": "yes",
                           "subsystem": "sftp internal-sftp"} if known else {},
-            "chroot": {}, "sftp": known, "lac_settings": {}, "setting_choices": {"PasswordAuthentication": ["yes", "no"]}, "_source": SRC}
+            "chroot": {}, "sftp": known, "lac_settings": {}, "differs": ["passwordauthentication"] if known else [], "setting_choices": {"PasswordAuthentication": ["yes", "no"]}, "_source": SRC}
     if not known:
         body["error"] = {"status": "permission_required", "message": "sshd -T needs root"}
     return [_svc("ssh", "running", "openssh-server", "ssh", "22/tcp"), (re.compile(r"/api/infra/ssh(\?.*)?$"), body),
@@ -380,6 +381,62 @@ def kernel_checks(open_page, settle, check, out, text):
     pg.close()
 
 
+def _patched(routes, endswith, change):
+    """The same fixture with its console answer changed (the route whose pattern ends with `endswith`)."""
+    for pattern, body in routes:
+        if pattern.pattern.endswith(endswith):
+            change(body)
+    return routes
+
+
+def review_checks(open_page, settle, check, out, text):
+    ssh_part = lambda: _patched(ssh(), r"/api/infra/ssh(\?.*)?$", lambda b: b.update(match=[], file_values=None, differs=[], file_error="x.conf: Permission denied"))
+    pg = open_page("#/svc/ssh/match", ssh_part())
+    check("review ssh: an unreadable drop-in is not 'no Match blocks'", "Match 블록 없음" not in text(pg) and "알 수 없음" in text(pg), text(pg)[:400])
+    pg.close()
+    pg = open_page("#/svc/ssh/overview", ssh_part())
+    row_ = pg.locator(".main .card", has_text="SFTP").last.inner_text()
+    check("review ssh: the Match count is unknown, not 0", "알 수 없음" in row_, row_)
+    pg.close()
+
+    def unread(b):
+        b["vhosts"] = [{"addr": "*:80", "name": "hidden.test", "aliases": [], "file": "/etc/apache2/sites-enabled/lac-x.conf", "line": 1, "unread": "Permission denied",
+                        "root": None, "proxy": [], "includes": [], "lac": False, "tls": None, "logs": {"access": None, "error": None, "default": []}}]
+    pg = open_page("#/svc/apache/sites", _patched(web("apache"), "/api/infra/apache$", unread))
+    row_ = pg.locator(".main tbody tr").first.inner_text()
+    check("review apache: an unread site file shows unknown", "알 수 없음" in row_, row_)
+    pg.close()
+    pg = open_page("#/svc/apache/probe", _patched(web("apache"), "/api/infra/apache$", unread))
+    check("review apache: unread sites are not 'no proxy target'", "프록시 대상이 없습니다" not in text(pg), text(pg)[:400])
+    pg.close()
+
+    pg = open_page("#/svc/nfs/conns", _patched(nfs(), "/api/infra/nfs$", lambda b: b.update(peers=None, mounts=None)))
+    check("review nfs: failed ss/findmnt are unknown", "TCP 연결이 없습니다" not in text(pg) and text(pg).count("알 수 없음") >= 2, text(pg)[:400])
+    pg.close()
+
+    def time_unknown(b):
+        b.update(port123=None, allow=None, tracking=None)
+    pg = open_page("#/svc/time/sources", _patched(timesync(), "/api/infra/time$", time_unknown))
+    check("review time: unread port and allow lines are not 'closed' or empty", "closed" not in text(pg) and text(pg).count("알 수 없") >= 2, text(pg)[:600])
+    pg.close()
+    pg = open_page("#/svc/time/sources", _patched(timesync("systemd-timesyncd"), "/api/infra/time$", lambda b: b.update(timesync=None)))
+    check("review time: unread timesyncd status is unknown", "알 수 없" in text(pg), text(pg)[:400])
+    pg.close()
+    pg = open_page("#/svc/time/overview", _patched(timesync(), "/api/infra/time$", lambda b: b.update(daemon=None, daemon_unknown=True)))
+    check("review time: no answer about the daemon is not 'no daemon'", "실행 중인 시간 데몬 없음" not in text(pg) and "알 수 없음" in text(pg), text(pg)[:400])
+    pg.close()
+
+    pg = open_page("#/svc/ssh/logins", _patched(ssh(), "/api/logs/logins", lambda b: b.update(last_status={"status": "failed", "message": "last: cannot open wtmp"})))
+    check("review ssh: a failed 'last' is not 'no record'", "cannot open wtmp" in text(pg), text(pg)[:600])
+    pg.close()
+
+    pg = open_page("#/svc/nginx/logs", web("nginx") + [(re.compile(r"/api/logs/file"), (403, {"detail": "not under /var/log"}))])
+    pg.locator(".main button", has_text="lab.access.log").click()
+    pg.wait_for_timeout(800)
+    check("review web: a refused log file is said, not an endless spinner", pg.locator(".main .loading").count() == 0 and "not under /var/log" in text(pg), text(pg)[-300:])
+    pg.close()
+
+
 # (label, path, routes) of every console page the layout sweep visits
 def extra_pages():
     return [("nfs-exports", "#/svc/nfs/exports", nfs()), ("nfs-conns", "#/svc/nfs/conns", nfs()),
@@ -403,4 +460,4 @@ def nfs_checks(open_page, settle, check, out, text):
     pg.close()
 
 
-CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks]
+CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks]

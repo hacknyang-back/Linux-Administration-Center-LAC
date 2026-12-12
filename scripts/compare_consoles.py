@@ -31,6 +31,11 @@ def apache_names(text: str) -> set[str]:
     return set(re.findall(r"(?:namevhost|default server)\s+(\S+)", text)) | set(re.findall(r"^\S+:\d+\s+(\S+)\s+\(", text, re.M))
 
 
+def console_names(sites: list[dict]) -> set[str]:
+    """Site names in a console answer: nginx lists server_name, Apache has one name per virtual host."""
+    return {n for s in sites for n in (s.get("server_name", [s.get("name")])) if n and n != "_"}
+
+
 def sh(argv: list[str]) -> str | None:
     try:
         r = subprocess.run(argv, capture_output=True, text=True, timeout=30, env={**os.environ, "LC_ALL": "C.UTF-8", "LANG": "C.UTF-8"})   # as the app's executor
@@ -96,7 +101,7 @@ def compare(get) -> list[tuple[str, str, object, object]]:
             rows.append((f"{kind}: 사이트 이름", UNVERIFIED, "설치 안 됨", "설치 안 됨"))
             continue
         sites = d.get("servers", d.get("vhosts"))
-        names = None if sites is None else {n for s in sites for n in (s.get("names") or [s.get("name")]) if n and n != "_"}
+        names = None if sites is None else console_names(sites)
         out = sh(argv)
         direct = None if out is None else names_in(out) - {"_"}
         row(f"{kind}: 사이트 이름", names, direct)

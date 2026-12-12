@@ -30,6 +30,9 @@
   동적·서명 영역을 파일 내용만으로 완전한 것처럼 보이던 것(동적 영역의 레코드 편집은 이제 거부), 잘린 로그를 기간 전체처럼 보이던 것,
   `;` 가 빠진 DHCP 문장을 조용히 버리던 것.
 - MariaDB 조회 실패가 "데이터베이스·계정 없음" 으로, Tomcat `webapps` 를 읽지 못한 것이 "배포 없음" 으로, `chronyc` 무응답이 "소스 없음" 으로 보이던 것.
+- (최종 리뷰 후) SSH "파일 ↔ 유효 값" 의 거짓 "다름"(기본 `Subsystem` 탭 공백, `prohibit-password`, `2m`), 읽지 못한 `sshd_config.d` 파일의
+  Match 블록이 "없음" 으로 보이던 것, 읽지 못한 Apache 사이트 파일·NFS 연결/마운트·시간 데몬 상태·`last` 실패가 "없음" 으로 보이던 것, 거부된
+  로그 파일에서 로딩 표시가 끝나지 않던 것.
 - 시험 `test_remote_read_and_ansible_save_over_real_ssh` 가 동시 실행에서 서로의 백업을 세던 것.
 
 ## [미게시] — 중앙 통합 대시보드 (브랜치 `feature/lac-v1.1-experience`)

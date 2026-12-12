@@ -64,7 +64,7 @@ export const tabs = [
     el.append(card(t('inf.nfs'), kv([
       [t('nfs.exports_n'), data.conf_error ? t('svc.unknown') : String(new Set(data.configured.map(c => c.path)).size)],
       [t('inf.nfs_exported'), data.active_known ? String(new Set(data.active.map(c => c.path)).size) : t('svc.unknown')],
-      [t('nfs.sessions'), String(data.peers.length)], [t('nfs.mounts_n'), String(data.mounts.length)]]), { actions: [prov('runtime')] }),
+      [t('nfs.sessions'), data.peers ? String(data.peers.length) : t('svc.unknown')], [t('nfs.mounts_n'), data.mounts ? String(data.mounts.length) : t('svc.unknown')]]), { actions: [prov('runtime')] }),
     h('p.small.muted', t('inf.nfs_desc')));
   } },
   { id: 'exports', label: ['Exports', '공유'], icon: 'folder', render(el, data, ws) {
@@ -84,7 +84,7 @@ export const tabs = [
     el.append(sourceLine(['exportfs -v', '/etc/exports']));
   } },
   { id: 'conns', label: ['Connections and mounts', '연결과 마운트'], icon: 'network', render(el, data, ws) {
-    el.append(card(t('nfs.sessions'), data.peers.length ? h('div', data.peers.map(p => h('div.mono.small', p))) : h('div.muted.small', t('nfs.no_sessions')), { actions: [prov('runtime')] }),
+    el.append(card(t('nfs.sessions'), data.peers === null ? h('div.muted.small', t('svc.unknown')) : data.peers.length ? h('div', data.peers.map(p => h('div.mono.small', p))) : h('div.muted.small', t('nfs.no_sessions')), { actions: [prov('runtime')] }),
       listCard(t('inf.nfs_mounts'), [
         { key: 'target', label: t('nfs.mountpoint'), render: r => h('b.mono', { style: wrap }, r.target) },
         { key: 'source', label: t('inf.nfs_srv'), render: r => mono(r.source) },

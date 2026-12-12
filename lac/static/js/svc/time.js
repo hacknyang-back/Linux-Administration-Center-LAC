@@ -42,7 +42,7 @@ const synced = data => data.show.NTPSynchronized === undefined ? t('svc.unknown'
 export const tabs = [
   { id: 'overview', label: ['Overview', '개요'], icon: 'gauge', render(el, data, ws) {
     const known = data.show.NTPSynchronized !== undefined;
-    el.append(card(t('inf.time'), kv([[t('tm.daemon'), data.daemon ? mono(data.daemon) : t('tm.none')],
+    el.append(card(t('inf.time'), kv([[t('tm.daemon'), data.daemon ? mono(data.daemon) : t(data.daemon_unknown ? 'svc.unknown' : 'tm.none')],
       [t('tm.synced'), badge(!known ? '' : data.show.NTPSynchronized === 'yes' ? 'ok' : 'warn', synced(data))], ['NTP', mono(data.show.NTP)], [t('tm.zone'), mono(data.show.Timezone)]]),
     { actions: [prov('runtime')] }));
     if (!known) el.append(warn(t('tm.unknown_show')));
@@ -62,13 +62,14 @@ export const tabs = [
         { key: 'reach', label: t('tm.reach'), render: r => reach(r.reach) }, { key: 'offset', label: t('tm.offset_s'), render: r => mono(r.offset) },
         { key: 'ops', label: '', render: r => lacSrc.has(r.name) ? remove('time.source_remove', r.name, { host: r.name }) : null }],
       data.sources, { empty: t('tm.no_sources'), kind: 'runtime', key: 'n' }));
+      if (data.tracking === null && data.sources !== null) el.append(warn(t('tm.chrony_unknown')));
       if (data.tracking) el.append(card(t('tm.tracking'), kv(Object.entries(data.tracking).map(([k, v]) => [k, mono(v)])), { actions: [prov('runtime')] }));
-      el.append(card(t('tm.serving'), h('div.stack', { style: { gap: '8px' } }, row(badge(data.port123 ? 'ok' : '', data.port123 ? '123/udp open' : '123/udp closed')),
-        ...(data.allow || []).map(n => row(mono(`allow ${n}`), lacAllow.has(n) ? remove('time.allow_remove', `allow ${n}`, { network: n }) : null))), { actions: [prov('config')] }));
+      el.append(card(t('tm.serving'), h('div.stack', { style: { gap: '8px' } }, row(data.port123 === null ? badge('', `123/udp: ${t('svc.unknown')}`) : badge(data.port123 ? 'ok' : '', data.port123 ? '123/udp open' : '123/udp closed')),
+        data.allow === null ? h('div.muted.small', `allow: ${t('svc.unknown')}`) : null, ...(data.allow || []).map(n => row(mono(`allow ${n}`), lacAllow.has(n) ? remove('time.allow_remove', `allow ${n}`, { network: n }) : null))), { actions: [prov('config')] }));
     } else if (data.timesync) {
       el.append(card(t('tm.timesync'), kv(Object.entries(data.timesync).map(([k, v]) => [k, mono(v)])), { actions: [prov('runtime')] }), h('p.small.muted', t('inf.time_client_only')));
     } else {
-      el.append(h('div.muted.small', t('tm.none')));
+      el.append(h('div.muted.small', t(data.daemon === 'systemd-timesyncd' || data.daemon_unknown ? 'svc.unknown' : 'tm.none')));
     }
     if (data.chrony_installed) el.append(row(
       h('button.btn.sm', { onclick: () => act(ws, 'time.source_add', t('inf.time_src_add'), { values: { host: '', kind: 'server', iburst: true },

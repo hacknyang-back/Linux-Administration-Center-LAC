@@ -8,7 +8,7 @@ import { prov } from './prov.js';
 addStrings({
   'sshc.user': ['Account', '계정'], 'sshc.settings': ['Settings', '설정 값'], 'sshc.key': ['Keyword', '항목'], 'sshc.file': ['In the files', '파일의 값'], 'sshc.effective': ['Effective (sshd -T)', '유효 값 (sshd -T)'],
   'sshc.default': ['default', '기본값'], 'sshc.differs': ['differs', '다름'], 'sshc.match_note': ['A user is chosen: Match blocks can make the effective value differ from the global one.', '사용자를 지정했습니다. Match 블록 때문에 유효 값이 전역 값과 다를 수 있습니다.'],
-  'sshc.file_error': ['A configuration file could not be read, so the file column is unknown.', '설정 파일을 읽지 못해 파일의 값은 알 수 없습니다.'],
+  'sshc.file_error': ['A configuration file could not be read: the file column is unknown and the Match list may be incomplete.', '설정 파일을 읽지 못해 파일의 값은 알 수 없고, Match 목록은 완전하지 않을 수 있습니다.'],
   'sshc.listen': ['Listen (effective)', '리스닝 (유효 설정)'], 'sshc.keys': ['Authorized keys', '등록된 공개키'], 'sshc.pick_user': ['Account', '계정'],
   'sshc.show_keys': ['Show keys', '키 보기'], 'sshc.no_keys': ['No authorized_keys entry.', 'authorized_keys 항목이 없습니다.'], 'sshc.fingerprint': ['Fingerprint', '지문'],
   'sshc.comment': ['Comment', '주석'], 'sshc.add_key': ['Add public key', '공개키 추가'], 'sshc.remove_key': ['Remove', '삭제'], 'sshc.pubkey': ['Public key', '공개키'],
@@ -45,7 +45,6 @@ export const meta = { id: 'ssh', title: ['SSH / SFTP', 'SSH / SFTP'], audit: 'ss
   desc: ['Effective settings next to the files, Match and SFTP jails, keys and logins.', '파일과 비교한 유효 설정, Match·SFTP 제한, 키와 로그인 상태를 봅니다.'] };
 export const load = api => api.get('/api/infra/ssh');
 
-const MULTI = new Set(['port', 'listenaddress', 'hostkey', 'acceptenv', 'allowusers', 'allowgroups', 'denyusers', 'denygroups']);
 const text = v => Array.isArray(v) ? v.join(', ') : v;
 const banners = (data, ws) => [data.error ? ws.blocked(data.error) : null, data.file_error ? warn(t('sshc.file_error'), h('div.small.mono', data.file_error)) : null].filter(Boolean);
 
@@ -60,7 +59,7 @@ function settings(data, ws, user) {
     { key: 'key', label: t('sshc.key'), sort: true, render: r => h('b.mono.small', r.key) },
     { key: 'file', label: t('sshc.file'), render: r => file === null ? h('span.muted.small', t('svc.unknown')) : r.file === undefined ? h('span.muted.small', t('sshc.default')) : mono(r.file) },
     { key: 'effective', label: t('sshc.effective'), render: r => row(mono(r.effective),
-      r.file && !MULTI.has(r.key) && r.file.toLowerCase() !== String(r.effective).toLowerCase() ? badge('warn', t('sshc.differs')) : null,
+      (data.differs || []).includes(r.key) ? badge('warn', t('sshc.differs')) : null,
       byLower[r.key] && lac[byLower[r.key]] ? badge('info', `LAC: ${lac[byLower[r.key]]}`) : null) },
     { key: 'ops', label: '', render: r => { const key = byLower[r.key]; return key ? row(h('button.btn.sm', { onclick: () => set(key) }, t('inf.ssh_change')),
       lac[key] ? h('button.btn.sm', { onclick: () => ws.action({ action: 'ssh.setting_reset', title: `${t('inf.ssh_reset')}: ${key}`, iconName: 'key', fixed: { key } }) }, t('inf.ssh_reset')) : null) : null; } }],
@@ -72,7 +71,7 @@ export const tabs = [
     el.append(...banners(data, ws));
     const eff = data.effective || {}, known = !data.error;
     el.append(card('SSH', kv([[t('sshc.listen'), known ? mono(text(eff.listenaddress)) : t('svc.unknown')], ['port', known ? mono(text(eff.port)) : t('svc.unknown')],
-      ['SFTP', known ? badge(data.sftp ? 'ok' : '', t(data.sftp ? 'inf.sftp_on' : 'inf.sftp_off')) : t('svc.unknown')], [t('inf.match'), String(data.match.length)],
+      ['SFTP', known ? badge(data.sftp ? 'ok' : '', t(data.sftp ? 'inf.sftp_on' : 'inf.sftp_off')) : t('svc.unknown')], [t('inf.match'), data.file_error ? t('svc.unknown') : String(data.match.length)],
       [t('inf.files'), mono(data.files.join(', '))]]), { actions: [prov('loaded')] }), h('p.small.muted', t('inf.ssh_desc')));
   } },
   { id: 'settings', label: ['Effective settings', '유효 설정'], icon: 'sliders', render(el, data, ws) {
@@ -104,7 +103,7 @@ export const tabs = [
       return h('div.vol-raid', row(h('div.mono.small', h('b', 'Match '), b.criteria), g && (data.lac || {})[g] ? [badge('info', 'LAC'),
         h('button.btn.sm.danger', { onclick: () => ws.action({ action: 'ssh.sftp_jail_remove', title: `${t('inf.nfs_remove')}: Match Group ${g}`, iconName: 'x', fixed: { group: g } }) }, t('inf.nfs_remove'))] : null),
         Object.entries(b.settings).map(([k, v]) => h('div', h('span.mono.small', { style: wrap }, `  ${k} ${v}`), k === 'ChrootDirectory' ? chroot(v) : null)));
-    }) : h('div.muted.small', t('inf.no_match'))), { actions: [prov('config'), h('button.btn.sm.primary', { onclick: jail }, icon('plus', 'sm'), t('inf.sftp_set'))] }));
+    }) : h('div.muted.small', t(data.file_error ? 'svc.unknown' : 'inf.no_match'))), { actions: [prov('config'), h('button.btn.sm.primary', { onclick: jail }, icon('plus', 'sm'), t('inf.sftp_set'))] }));
     const c = data.effective?.chrootdirectory;
     if (c && c !== 'none') el.append(row(mono(`ChrootDirectory ${c}`), chroot(c)));
   } },
@@ -153,7 +152,7 @@ export const tabs = [
         s.logins, { empty: t('sshc.no_login'), kind: 'runtime', key: 'n' }),
         listCard(t('sshc.tcp'), [{ key: 'peer', label: t('sshc.peer'), render: r => mono(r.peer) }, { key: 'local', label: t('sshc.local'), render: r => mono(r.local) }],
           s.tcp, { empty: t('sshc.no_tcp'), kind: 'runtime', key: 'n' }),
-        hist(t('sshc.history'), l.last.rows),
+        l.last_status?.status === 'failed' ? ws.blocked(l.last_status) : hist(t('sshc.history'), l.last.rows),
         l.failed_status.status === 'success' ? hist(t('sshc.failed'), l.failed.rows) : ws.blocked(l.failed_status),
         sourceLine([...s._source, ...l._source]));
     }).catch(e => clear(out, deny(String(e.detail || e))));

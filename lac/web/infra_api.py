@@ -35,6 +35,11 @@ READ_MAX = 32_000_000     # one configuration or lease file, read whole or not a
 EVENT_LINES = 1000        # journal lines read for the DHCP message list
 
 
+_SSHD_OLD_NAMES = {"challengeresponseauthentication": "kbdinteractiveauthentication"}
+_SSHD_LISTS = ("port", "listenaddress", "allowusers", "allowgroups", "denyusers", "denygroups")      # several lines add up
+_SSHD_TIMES = ("logingracetime", "clientaliveinterval")                                              # sshd -T prints seconds
+
+
 def sshd_file_values(main: str, dropins: dict[str, str]) -> dict[str, str]:
     """Global settings as written in the files, in the order sshd reads them: the first value wins, an Include of
     sshd_config.d counts where it stands, and everything from a Match line to the end of its file is not global."""
@@ -42,21 +47,45 @@ def sshd_file_values(main: str, dropins: dict[str, str]) -> dict[str, str]:
 
     def take(text: str) -> None:
         for ln in text.splitlines():
-            w = ln.split("#")[0].split(None, 1)
-            if not w:
+            m = re.match(r"\s*([A-Za-z0-9]+)(?:\s*=\s*|\s+|$)(.*)$", ln.split("#")[0].rstrip())      # "Key value" or "Key=value"
+            if not m:
                 continue
-            key = w[0].lower()
+            key, value = _SSHD_OLD_NAMES.get(m.group(1).lower(), m.group(1).lower()), m.group(2).strip()
             if key == "match":
                 return
             if key == "include":
-                if "sshd_config.d" in (w[1] if len(w) > 1 else ""):
+                if "sshd_config.d" in value:
                     for name in sorted(dropins):
                         take(dropins[name])
-            elif len(w) > 1:
-                out.setdefault(key, w[1].strip())
+            elif value:
+                out.setdefault(key, value)
 
     take(main)
     return out
+
+
+def _seconds(value: str) -> str:
+    """sshd TIME FORMATS (2m, 1h30m) as the number of seconds sshd -T prints; anything else unchanged."""
+    parts = re.findall(r"(\d+)([smhdw]?)", value)
+    if not parts or "".join(n + u for n, u in parts) != value:
+        return value
+    return str(sum(int(n) * {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[u] for n, u in parts))
+
+
+def sshd_differs(written: dict | None, effective: dict) -> list[str]:
+    """Keywords whose effective value (sshd -T) is not what the files say, after the rewriting sshd itself does."""
+    from ..core.actions.sshd import ALIASES
+    out = []
+    for key, value in effective.items():
+        if key not in (written or {}) or key in _SSHD_LISTS:
+            continue
+        w, e = (" ".join(str(x).replace('"', "").split()).lower() for x in (written[key], value))
+        if key in _SSHD_TIMES:
+            w, e = _seconds(w), _seconds(e)
+        same = e == w or e.startswith(w + " ") if key == "subsystem" else e in ALIASES.get(w, {w})
+        if not same:
+            out.append(key)
+    return sorted(out)
 
 
 def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
@@ -81,11 +110,18 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         from ..core.actions import infra as IN
         ex, lang = ex_for(request), lang_of(request)
         with trace() as calls:
-            files = ["/etc/ssh/sshd_config"] + sorted(f"/etc/ssh/sshd_config.d/{n}" for n in _listdir(ex, "/etc/ssh/sshd_config.d") if n.endswith(".conf"))
+            names, unlisted = [], None
+            try:
+                names = [e["name"] for e in ex.list_dir("/etc/ssh/sshd_config.d")]
+            except FileNotFoundError:
+                pass
+            except OSError as e:
+                unlisted = f"/etc/ssh/sshd_config.d: {e}"
+            files = ["/etc/ssh/sshd_config"] + sorted(f"/etc/ssh/sshd_config.d/{n}" for n in names if n.endswith(".conf"))
             texts = {f: _file(ex, f) for f in files}
             text = "\n".join(v[0] or "" for v in texts.values())
         from ..core import managed as MG
-        unread = next((why for _, why in texts.values() if why and why != "missing"), None)
+        unread = unlisted or next((why for _, why in texts.values() if why and why != "missing"), None)      # then match is incomplete too
         out = {"files": files, "match": IN.parse_match(text), "file_error": unread,
                "file_values": None if unread else sshd_file_values(texts[files[0]][0] or "", {f: texts[f][0] or "" for f in files[1:]}),
                "lac": {k[len("sftp-"):]: IN.parse_match(v)[0]["settings"] for k, v in MG.blocks(_read(ex, "/etc/ssh/sshd_config")).items()
@@ -95,6 +131,7 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         out["effective"] = IN.parse_sshd_T(r.steps[0].stdout) if r.status == "success" and r.steps else {}
         if r.status != "success":
             out["error"] = {"status": r.status, "message": r.message}
+        out["differs"] = sshd_differs(out["file_values"], out["effective"])
         with trace() as more:
             chroots = {b["settings"].get("ChrootDirectory") for b in out["match"]} | {out["effective"].get("chrootdirectory")}
             u = QA.user(ex, user) if user else None      # sshd expands %u / %h per login; check that user's real path
@@ -178,10 +215,12 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                              and (ln.lstrip().startswith('"') or any(w.startswith("-") for w in ln.split("#")[0].split()[1:]))]
                 lac = {b.split("\n")[0].split()[0] for b in MG.blocks(text).values() if b.strip()}
                 configured += [{**e, "file": f, "lac": e["path"] in lac and f == NF.LAC_FILE} for e in NF.parse_exports_file(text)]
-            peers = sorted({ln.split()[-1].rsplit(":", 1)[0].strip("[]") for ln in ex.run(["ss", "-Htn", "state", "established", "( sport = :2049 )"]).stdout.splitlines() if ln.strip()})
-            mounts = ex.run(["findmnt", "-J", "-t", "nfs,nfs4", "-o", "TARGET,SOURCE,FSTYPE,OPTIONS"]).stdout
+            s2049 = ex.run(["ss", "-Htn", "state", "established", "( sport = :2049 )"])
+            peers = None if s2049.returncode else sorted({ln.split()[-1].rsplit(":", 1)[0].strip("[]") for ln in s2049.stdout.splitlines() if ln.strip()})
+            fm = ex.run(["findmnt", "-J", "-t", "nfs,nfs4", "-o", "TARGET,SOURCE,FSTYPE,OPTIONS"])
+            mounts_known = not fm.returncode or (fm.returncode == 1 and not fm.stderr.strip())
         out = {"installed": ex.which("exportfs") is not None, "configured": configured, "peers": peers,
-               "mounts": (json.loads(mounts).get("filesystems", []) if mounts.strip() else []), "active": [],
+               "mounts": (json.loads(fm.stdout).get("filesystems", []) if fm.stdout.strip() else []) if mounts_known else None, "active": [],
                "unparsed": unparsed, "conf_error": conf_why}
         known = False
         if out["installed"]:
@@ -342,16 +381,21 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
             show = TS.parse_kv(ex.run(["timedatectl", "show"]).stdout)
             act = {u: ex.run(["systemctl", "is-active", u]).stdout.strip() for u in ("chrony", "systemd-timesyncd")}
             daemon = next((u for u, s_ in act.items() if s_ == "active"), None)
+            udp = ex.run(["ss", "-Hlun", "sport = :123"])
             out = {"show": show, "daemon": daemon, "units": act, "chrony_installed": ex.which("chronyc") is not None,
-                   "port123": bool(ex.run(["ss", "-Hlun", "sport = :123"]).stdout.strip())}
+                   "daemon_unknown": daemon is None and not all(act.values()),          # no answer is not "inactive"
+                   "port123": None if udp.returncode else bool(udp.stdout.strip())}
             if daemon == "systemd-timesyncd":
-                out["timesync"] = TS.parse_kv(ex.run(["timedatectl", "timesync-status"]).stdout)
+                ts = ex.run(["timedatectl", "timesync-status"])
+                out["timesync"] = None if ts.returncode else TS.parse_kv(ts.stdout) or None
             if daemon == "chrony":
                 src, trk = ex.run(["chronyc", "-N", "-c", "sources"]), ex.run(["chronyc", "-c", "tracking"])
                 out["sources"] = None if src.returncode else TS.parse_sources(src.stdout)       # None: chronyc did not answer
-                out["tracking"] = None if trk.returncode else TS.parse_tracking(trk.stdout)
+                out["tracking"] = None if trk.returncode else TS.parse_tracking(trk.stdout) or None
                 files = ["/etc/chrony/chrony.conf"] + [f"/etc/chrony/conf.d/{n}" for n in sorted(_listdir(ex, "/etc/chrony/conf.d")) if n.endswith(".conf")]
-                out["allow"] = [ln.split(None, 1)[1].strip() if " " in ln.strip() else "all" for f in files for ln in _read(ex, f).splitlines() if ln.strip().startswith("allow")]
+                confs = [_file(ex, f) for f in files]
+                out["allow"] = None if any(why and why != "missing" for _, why in confs) else [
+                    ln.split(None, 1)[1].strip() if " " in ln.strip() else "all" for text, _ in confs for ln in (text or "").splitlines() if ln.strip().startswith("allow")]
                 out["lac_sources"] = [k[4:] for k in MG.blocks(_read(ex, TS.SOURCES))]
                 out["lac_allow"] = [k[10:] for k in MG.blocks(_read(ex, TS.CONFD))]
         out["_source"] = calls
@@ -548,7 +592,11 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                     with trace() as more:
                         now = _now(ex)
                         for v in vhosts:
-                            text = _read(ex, v["file"])
+                            text, why = _file(ex, v["file"])
+                            if text is None:            # nothing about this host is known, which is not "no TLS, no proxy"
+                                out["vhosts"].append({**v, "unread": why, "root": None, "proxy": [], "lac": False, "includes": [], "tls": None,
+                                                      "logs": {"access": None, "error": None, "default": []}})
+                                continue
                             rest = "\n".join(text.splitlines()[v["line"] - 1:])
                             block = re.split(r"(?im)^\s*</VirtualHost>", rest)[0]     # this host only, not its neighbours
                             bare = re.sub(r"(?m)^\s*#.*$", "", block)

@@ -65,7 +65,8 @@ TCP·ICMP = 네트워크 → 고급, `vm.swappiness`·`vm.dirty_ratio` = 저장�
 ## "읽지 못함" 은 "없음" 이 아니다
 
 * 미설치 · 중지/실패 · 권한 필요 · 서버 연결 불가를 서로 다른 문구로 표시한다. 읽지 못한 목록은 "알 수 없음" 이고, "없습니다" 는 실제로 읽어서
-  비어 있을 때만 쓴다(Samba 세션, MariaDB 각 조회, Tomcat 배포 목록, chrony 소스, 웹 사이트 목록, SSH 연결).
+  비어 있을 때만 쓴다(Samba 세션, MariaDB 각 조회, Tomcat 배포 목록, chrony 소스·allow 줄·123/udp, timesyncd 상태, 웹 사이트 목록과 읽지 못한
+  Apache 사이트 파일, NFS 연결·마운트, SSH 연결·로그인 기록, 읽지 못한 `sshd_config.d` 파일이 있을 때의 Match 목록).
 * 대상 서버는 콘솔을 연 시점에 고정된다. 늦게 온 이전 응답은 버리고, 서버를 바꾸면 화면을 새로 만든다. 다른 브라우저 탭의 선택은 영향을 주지 않는다.
 * DNS: view 는 읽기만 한다(여러 view 에 있는 영역은 액션도 거부). 이 서버가 원본이 아닌 영역은 레코드를 만들지 않는다. `named-checkzone` 이 실패한
   영역은 빈 영역이 아니라 "읽지 못함" 이다.
@@ -79,6 +80,8 @@ TCP·ICMP = 네트워크 → 고급, `vm.swappiness`·`vm.dirty_ratio` = 저장�
   `include` 파일의 내용은 따라가 읽지 않는다. Kea·dnsmasq 는 읽지 않고, 설치돼 있으면 그렇게 알린다.
 * 복제(replica)가 구성되지 않은 MariaDB 는 "구성되어 있지 않음" 이며 "정상" 이 아니다.
 * SSH 의 "파일의 값" 은 sshd 의 읽기 순서(먼저 나온 값, `Include` 위치, `Match` 이후 제외)를 따른다. `sshd_config.d` 밖을 가리키는 `Include` 는 따라가지 않는다.
+  "다름" 은 `sshd -T` 가 스스로 바꿔 쓰는 것(공백, `prohibit-password`↔`without-password`, `2m`↔`120`)을 차이로 보지 않는다. `Match all` 뒤의 값은
+  파일 열에서 읽지 않는다.
 
 ## root 조회와 헬퍼
 
@@ -106,6 +109,8 @@ root 작업이 `permission_required` 로 거부된다. 콘솔 D3 이후 작업�
 * 실제 BIND·dhcpd·NFS·Samba·Tomcat·chrony 서버, 복제 중인 MariaDB, TLS 사이트에서는 확인하지 않았다. 해석 규칙은 손으로 작성한 fixture 로만 시험했다.
 * 다른 머신의 원격 서버에서는 확인하지 않았다(시험은 127.0.0.1 임시 sshd).
 * Samba 의 byte-range lock 표는 읽지 않는다. NFSv4 클라이언트별 상태는 연결 주소 수준까지다.
+* 사이트 표의 TLS 열은 `http{}` 수준에 적힌 인증서를 상속한 HTTPS 사이트도 "—" 로 보인다(상세 패널은 "이 블록에는 인증서 설정 없음").
+  SSH 로그인 기록에는 `last` 의 `reboot` 줄이 섞인다. 로그 화면(콘솔이 아닌)은 `last` 가 실패해도 "기록 없음" 으로 보인다.
 * 1366×768 에서는 공통 요약 카드가 화면 위쪽을 차지해 탭 내용이 아래 1/3 정도부터 보인다.
 * 콘솔 작업 기록 링크(`#/audit?q=…`)는 모든 서버의 기록을 함께 보여 준다.
 
