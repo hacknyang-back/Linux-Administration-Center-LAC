@@ -782,11 +782,13 @@ pre.code.plain { background: var(--bg-sunken); color: var(--text); border-color:
 .topo-link.fail .topo-line { border-top: 3px solid var(--err); }
 .topo-link.untested .topo-line { border-top-color: var(--warn); }
 .topo-link.appfail .topo-line { border-top: 3px solid var(--warn); }
+.topo-link.appskip .topo-line { border-top: 3px solid var(--info); }   /* TCP open, application not checked: never green */
 @media (max-width: 700px) {
   .topo { flex-direction: column; }
   .topo-link { flex-direction: row; padding: 4px 0; min-width: 0; }
   .topo-line { width: 2px; height: 26px; border-top: 0; border-left: 2px dashed var(--border-strong); }
   .topo-link.ok .topo-line { border-left: 3px solid var(--ok); } .topo-link.fail .topo-line { border-left: 3px solid var(--err); }
+  .topo-link.appfail .topo-line { border-left: 3px solid var(--warn); } .topo-link.appskip .topo-line { border-left: 3px solid var(--info); }
 }
 
 /* RAID & LVM: device → RAID → PV → VG → LV → filesystem/mount */

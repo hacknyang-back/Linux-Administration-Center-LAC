@@ -444,7 +444,10 @@ export function createEditor({ onOpenPath, onState = () => {}, showFilesLink = f
 export function openEditorModal(path, { target, edit = false } = {}) {
   const ed = createEditor();
   const m = modal({ title: path, iconName: 'file', size: 'full', body: ed.el, onClose: () => ed.destroy(), closable: false,
-    foot: [h('div.left', h('a', { href: `#/permissions?path=${encodeURIComponent(path.replace(/\/[^/]*$/, '') || '/')}&file=${encodeURIComponent(path)}&open=1`, onclick: () => m.close() }, icon('folder', 'sm'), ' ', t('ed.open_in_files'))),
+    foot: [h('div.left', h('a', { href: `#/permissions?path=${encodeURIComponent(path.replace(/\/[^/]*$/, '') || '/')}&file=${encodeURIComponent(path)}&open=1`,
+      // unsaved edits: ask first, like Close; follow the link only after the admin agreed to discard
+      onclick: async e => { if (!ed.isDirty()) { m.close(); return; } e.preventDefault(); const href = e.currentTarget.getAttribute('href');
+        if (await ed.confirmLeave()) { m.close(); location.hash = href.slice(1); } } }, icon('folder', 'sm'), ' ', t('ed.open_in_files'))),
       h('button.btn', { onclick: async () => { if (await ed.confirmLeave()) m.close(); } }, t('close'))] });
   ed.open(path, target).then(ok => { if (ok && edit) ed.setEditing(true); });
   return ed;

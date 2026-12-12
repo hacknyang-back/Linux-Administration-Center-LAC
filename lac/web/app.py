@@ -926,7 +926,8 @@ def create_app(s: Settings | None = None) -> FastAPI:
             ex, lang = ex_for(request), lang_of(request)
             node = {"name": srv["name"] if srv else os.uname().nodename, "address": srv["host"] if srv else s.host,
                     "remote": bool(srv), "role": srv.get("role") if srv else None,
-                    "status": srv.get("status") if srv else "local", "last_ok_at": srv.get("last_ok_at") if srv else None}
+                    "status": srv.get("status") if srv else "local", "last_ok_at": srv.get("last_ok_at") if srv else None,
+                    "port": srv.get("port") if srv else None}
             try:
                 r = runner_for(request).read("infra.sockets", {}, lang)   # root: socket owners (helper / sudo -n)
                 ss_root = r.steps[0].stdout if r.status == "success" and r.steps else None

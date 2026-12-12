@@ -6,6 +6,7 @@ ranges (192.0.2.0/24, 198.51.100.0/24). The shapes follow lac/web/infra_api.py; 
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 NOW = 1_800_000_000
 SRC = ["[fixture] no command ran"]
@@ -602,4 +603,62 @@ def dashboard_checks(open_page, settle, check, out, text):
     pg.close()
 
 
-CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks]
+def topology_checks(open_page, settle, check, out, text):
+    """Live view of a remote server and the role view's link states (the requirement: no false green)."""
+    node = {"name": "lac-test-node", "address": "192.0.2.10", "remote": True, "role": "WEB", "status": "ok", "port": 2222, "last_ok_at": None}
+    disc = {"node": node, "services": [], "other_listeners": [], "owners_known": True, "manager": None, "remote": True,
+            "checked_at": 1797000000, "ms": 40, "cached": True, "age": 12.0, "_source": []}
+    pg = open_page("#/topology?view=live", [("**/api/discovery*", disc)])
+    pg.wait_for_selector(".lv-node")
+    tx = text(pg)
+    check("topology live: the management link names the server's real SSH port", "SSH :2222" in tx and "SSH :22 " not in tx, tx[:500])
+    check("topology live: a cached read is not called 'just now'", "방금" not in tx, tx[:500])
+    pg.screenshot(path=out / "fixture-topology-live-remote.png", full_page=True)
+    pg.close()
+    srv = lambda i, role, host: {"id": i, "name": f"lac-test-{role.lower()}", "host": host, "role": role, "last_ok_at": None}
+    nodes = [srv(1, "WEB", "192.0.2.11")]
+    conf = {"tiers": ["WEB"], "nodes": nodes, "edges": [{"from": "client", "to": 1, "tier": "WEB"}], "ports": {"WEB": 80, "WAS": 8080, "DB": 3306}}
+    tested = {**conf, "edges": [{"from": "client", "to": 1, "tier": "WEB", "port": 80, "state": "ok", "command": "bash -c probe", "ms": 3,
+                                 "app": {"state": "skip", "detail": "curl not installed on the source", "command": ""}}]}
+    pg = open_page("#/topology?view=roles", [("**/api/topology", conf), ("**/api/topology/check", tested)])
+    pg.locator("[data-testid=topo-test]").click()
+    settle(pg)
+    b = [x.strip() for x in pg.locator(".main .badge").all_inner_texts()]
+    links = pg.locator(".main .topo-link").evaluate_all("els => els.map(e => e.className)")
+    check("topology roles: an open port whose application was not checked is not drawn as 'reachable' (green)",
+          "연결됨" not in b and any("미검사" in x for x in b) and not any(" ok" in c or c.endswith(" ok") for c in links), [b, links])
+    pg.screenshot(path=out / "fixture-topology-roles-skip.png", full_page=True)
+    pg.close()
+
+
+def editor_leave_checks(open_page, settle, check, out, text):
+    """'Show in Files & permissions' in the editor window must not drop unsaved edits silently."""
+    import tempfile
+    d = Path(tempfile.mkdtemp(prefix="lac-test-ed-"))
+    f = d / "lac-test.conf"
+    f.write_text("key = 1\n")
+    try:
+        svc = {"id": "lac-test", "title": "lac-test service", "state": "running_noport", "packages": {"lac-test": "1.0"}, "removed_packages": [],
+               "units": [{"unit": "lac-test", "LoadState": "loaded", "ActiveState": "active", "SubState": "running"}], "aliases": ["lac-test"],
+               "pids": [1], "ports": [], "configs_present": [str(f)], "conflicts": [], "shares_port_with": {}}
+        node = {"name": "fixture", "address": "127.0.0.1", "remote": False, "role": None, "status": "local", "port": None, "last_ok_at": None}
+        disc = {"node": node, "services": [svc], "other_listeners": [], "owners_known": True, "manager": None, "remote": False,
+                "checked_at": 1797000000, "ms": 4, "cached": False, "age": 0, "_source": []}
+        pg = open_page("#/topology?view=live", [("**/api/discovery*", disc)])
+        pg.wait_for_selector(".lv-node")
+        pg.locator(".lv-svc button", has_text="설정 열기").first.click()
+        pg.wait_for_selector("[data-testid=ed-toggle]:not([disabled])")
+        pg.click("[data-testid=ed-toggle]")
+        pg.click(".cm-content")
+        pg.keyboard.type("# lac-test edit ")
+        pg.locator(".modal a", has_text="파일과 권한에서 보기").click()
+        pg.wait_for_timeout(500)
+        asked = pg.locator(".modal", has_text="저장하지 않은").count() + pg.locator(".modal", has_text="버리").count()
+        check("editor window: 'Show in Files' with unsaved edits asks first and stays", asked > 0 and "#/topology" in pg.url, [asked, pg.url])
+        pg.close()
+    finally:
+        f.unlink(missing_ok=True)
+        d.rmdir()
+
+
+CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks]

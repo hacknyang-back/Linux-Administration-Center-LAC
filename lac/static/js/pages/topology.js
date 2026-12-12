@@ -18,16 +18,17 @@ addStrings({
   'topo.ports': ['Service ports', '서비스 포트'], 'topo.links': ['Links', '연결'], 'topo.from': ['From', '출발'], 'topo.to': ['To', '도착'],
   'topo.st.configured': ['Configured, not tested', '구성됨, 미검사'], 'topo.st.ok': ['Reachable', '연결됨'], 'topo.st.fail': ['Not reachable', '연결 실패'],
   'topo.st.untested': ['Source not usable', '출발 서버 사용 불가'], 'topo.st.appfail': ['Port open, application failed', '포트 열림, 애플리케이션 실패'],
+  'topo.st.appskip': ['Port open, application not checked', '포트 열림, 애플리케이션 미검사'],
   'topo.app': ['Application answer', '애플리케이션 응답'], 'topo.ran_on': ['Run on {n}', '{n} 에서 실행'],
   'topo.port': ['Port', '포트'], 'topo.last_ok': ['Last connection test OK: {t}', '마지막 연결 테스트 성공: {t}'], 'topo.never_ok': ['No successful connection test yet', '아직 성공한 연결 테스트 없음'],
-  'topo.legend': ['Solid green = a real connect and the application answer (HTTP status / DB greeting) succeeded just now. Amber = port open but the application failed (e.g. HTTP 5xx, DB host not allowed). Dashed = only configured by role. Red = the connect failed. The registered role says nothing about the network.',
-    '초록 실선 = 방금 실제 연결과 애플리케이션 응답(HTTP 코드 / DB 인사 패킷) 성공. 주황 = 포트는 열렸지만 애플리케이션 실패(예: HTTP 5xx, DB 접속 허용 안 됨). 점선 = 역할로만 구성됨. 빨강 = 연결 실패. 등록된 역할만으로는 네트워크 상태를 알 수 없습니다.'],
+  'topo.legend': ['Solid green = a real connect and the application answer (HTTP status / DB greeting) succeeded just now. Amber = port open but the application failed (e.g. HTTP 5xx, DB host not allowed). Blue = port open, the application check could not run (e.g. no curl on the source). Dashed = only configured by role. Red = the connect failed. The registered role says nothing about the network.',
+    '초록 실선 = 방금 실제 연결과 애플리케이션 응답(HTTP 코드 / DB 인사 패킷) 성공. 주황 = 포트는 열렸지만 애플리케이션 실패(예: HTTP 5xx, DB 접속 허용 안 됨). 파랑 = 포트는 열렸지만 애플리케이션 검사를 못 함(예: 출발 서버에 curl 없음). 점선 = 역할로만 구성됨. 빨강 = 연결 실패. 등록된 역할만으로는 네트워크 상태를 알 수 없습니다.'],
   // live
   'lv.refresh': ['Re-read now', '지금 다시 읽기'], 'lv.checked': ['Read {t} · {ms} ms', '{t} 에 읽음 · {ms} ms'], 'lv.cached': ['from cache ({s} s old, re-read after 20 s)', '캐시 ({s}초 전, 20초 뒤 다시 읽음)'],
   'lv.manager': ['LAC manager', 'LAC 관리 서버'], 'lv.manager_here': ['This LAC process runs on this server', '이 LAC 프로세스가 이 서버에서 실행 중'],
   'lv.manager_remote': ['Manages {n} over SSH (Ansible for changes)', 'SSH 로 {n} 관리 (변경은 Ansible)'],
-  'lv.mgmt_link': ['SSH :22 management link', 'SSH :22 관리 연결'], 'lv.mgmt_ok': ['last connection test OK {t}', '마지막 연결 테스트 성공 {t}'], 'lv.mgmt_never': ['connection test never run', '연결 테스트 안 함'],
-  'lv.mgmt_now': ['read just now over SSH', '방금 SSH 로 읽음'],
+  'lv.mgmt_link': ['SSH :{p} management link', 'SSH :{p} 관리 연결'], 'lv.mgmt_ok': ['last connection test OK {t}', '마지막 연결 테스트 성공 {t}'], 'lv.mgmt_never': ['connection test never run', '연결 테스트 안 함'],
+  'lv.mgmt_read': ['read over SSH at {t}', '{t} 에 SSH 로 읽음'],
   'lv.node_local': ['this machine', '이 컴퓨터'], 'lv.node_remote': ['remote server', '원격 서버'],
   'lv.active': ['Running and problem services', '실행 중이거나 문제가 있는 서비스'], 'lv.inactive': ['Installed but stopped, removed, or not installed', '설치·중지, 제거됨, 미설치'],
   'lv.others': ['Other programs listening on this server', '이 서버에서 LISTEN 중인 다른 프로그램'], 'lv.others_p': ['Sockets that belong to no catalog service. A loopback address (127.x, ::1) only accepts connections from this server itself.',
@@ -52,8 +53,9 @@ addStrings({
   'lv.none': ['none', '없음'],
 });
 
-const ST = { configured: ['info', 'info'], ok: ['ok', 'check'], fail: ['err', 'x'], untested: ['warn', 'alert'], appfail: ['warn', 'alert'] };
-const edgeState = e => e.state === 'ok' && e.app && e.app.state === 'fail' ? 'appfail' : (e.state || 'configured');
+const ST = { configured: ['info', 'info'], ok: ['ok', 'check'], fail: ['err', 'x'], untested: ['warn', 'alert'], appfail: ['warn', 'alert'], appskip: ['info', 'info'] };
+// 'ok' (green) needs both the TCP connect and the application answer; a skipped or missing application check is not green
+const edgeState = e => e.state !== 'ok' ? (e.state || 'configured') : e.app?.state === 'ok' ? 'ok' : e.app?.state === 'fail' ? 'appfail' : 'appskip';
 const badge = s => h('span.badge', { class: ST[s][0] }, icon(ST[s][1], 'sm'), t('topo.st.' + s));
 const LV = { running: 'ok', running_client: 'ok', running_noport: 'warn', owner_unknown: 'info', port_conflict: 'err', failed: 'err', stopped: '', config_only: 'warn', not_installed: '', not_checked: 'warn' };
 const ACTIVE = new Set(['running', 'running_client', 'running_noport', 'owner_unknown', 'port_conflict', 'failed']);
@@ -93,8 +95,8 @@ export async function render(root, ctx) {
       : null;
     const remoteMgr = n.remote ? h('div.lv-rmgr',
       h('div.lv-mgr', icon('terminal'), h('div', h('b', t('lv.manager')), h('div.small.muted', t('lv.manager_remote', { n: n.name })))),
-      h('div.lv-mlink', h('span.lv-mline'), h('div.small', t('lv.mgmt_link')),
-        h('span.badge.ok', icon('check', 'sm'), t('lv.mgmt_now')),
+      h('div.lv-mlink', h('span.lv-mline'), h('div.small', t('lv.mgmt_link', { p: n.port ?? 22 })),
+        h('span.badge.ok', icon('check', 'sm'), t('lv.mgmt_read', { t: fmt.time(d.checked_at) })),
         h('div.tiny.muted', n.last_ok_at ? t('lv.mgmt_ok', { t: fmt.time(n.last_ok_at) }) : t('lv.mgmt_never')))) : null;
     clear(body,
       head,
@@ -168,7 +170,7 @@ function rolesView(body) {
     if (!topo.tiers.length) { clear(out, h('div.card', h('div.card-body', h('div.empty', icon('network'), t('topo.empty'))))); return; }
     const name = id => id === 'client' ? t('topo.client') : (topo.nodes.find(n => n.id === id) || {}).name;
     const worst = tier => { const es = topo.edges.filter(e => e.tier === tier).map(edgeState);
-      return ['fail', 'appfail', 'untested', 'configured', 'ok'].find(s => es.includes(s)) || 'configured'; };
+      return ['fail', 'appfail', 'untested', 'appskip', 'configured', 'ok'].find(s => es.includes(s)) || 'configured'; };
     const col = (title, nodes) => h('div.topo-col', h('div.topo-tier', title), nodes);
     const node = n => h('div.topo-node', h('b', n.name), h('div.small.muted', n.host),
       h('div.small.muted', n.last_ok_at ? t('topo.last_ok', { t: fmt.time(n.last_ok_at) }) : t('topo.never_ok')));
