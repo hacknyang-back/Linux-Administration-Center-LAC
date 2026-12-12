@@ -92,9 +92,17 @@ function authScreen(setup) {
   setTimeout(() => (setup ? pw : user).focus(), 50);
 }
 
+// Theme switch: moon in light mode, sun in dark mode (the icon shows what a click switches TO). Every instance follows the
+// 'lac:theme' event, so the Settings page and the header can never disagree. Storage key stays lac.theme.
+function syncThemeButtons() {
+  const dark = document.documentElement.dataset.theme === 'dark', tip = t(dark ? 'theme.to_light' : 'theme.to_dark');
+  document.querySelectorAll('button.theme-btn').forEach(b => { clear(b, icon(dark ? 'sun' : 'moon')); b.title = tip; b.setAttribute('aria-label', tip); });
+}
+window.addEventListener('lac:theme', syncThemeButtons);
 function themeButton() {
-  return h('button.btn.ghost.icon.keep', { title: t('theme'), 'aria-label': t('theme'), onclick: e => { toggleTheme(); clear(e.currentTarget, icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon')); } },
-    icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon'));
+  const b = h('button.btn.ghost.icon.theme-btn', { onclick: toggleTheme });
+  queueMicrotask(syncThemeButtons);
+  return b;
 }
 function langToggle() {
   return h('div.btn-group', ['ko', 'en'].map(l => h('button.btn.sm', { class: getLang() === l ? 'on' : '', onclick: () => { setLang(l); location.reload(); } }, l === 'ko' ? '한국어' : 'English')));
@@ -121,12 +129,11 @@ function shell() {
       h('button.search-trigger', { onclick: palette, title: t('pal.trigger') }, icon('search', 'sm'), h('span.lbl', t('pal.trigger')), h('kbd', 'Ctrl K')),
       navEl,
       h('div.side-foot', h('div.who', h('span.avatar', (state.user || 'a').slice(0, 1)), h('span', state.user || '')),
-        themeButton(),
         h('button.btn.ghost.icon', { title: t('logout'), 'aria-label': t('logout'), onclick: logout }, icon('logout')))),
     h('div.frame',
       h('header.topbar',
         h('button.btn.ghost.icon.sm.menu-btn', { title: t('toggle_nav'), 'aria-label': t('toggle_nav'), onclick: toggleNav }, icon('sidebar', 'sm')),
-        h('span.vsep.hide-sm'), crumbEl, h('div.spacer'), topHelper,
+        h('span.vsep.hide-sm'), crumbEl, h('div.spacer'), themeButton(), topHelper,
         h('button.btn.ghost.sm', { onclick: openActivity, title: t('cli_history') }, icon('history', 'sm'), h('span.hide-sm', t('activity'))),
         h('span.hide-sm', langToggle())),
       mainEl,

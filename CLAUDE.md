@@ -5,6 +5,7 @@ Guide for AI agents (Claude Code, Codex, …) working on this repository. `AGENT
 **Follow-up scope (multi-server/Ansible, Tailscale, Docker) is `docs/REQUIREMENTS_PHASE4_6.md`.**
 Phase 5 setup (Tailscale Serve, `allowed_hosts`): `docs/PHASE5_TAILSCALE.md`.
 Shared design system for all HackNyang Admin Centers (tokens, brand split, components, Juice originals): `docs/DESIGN_SYSTEM.md` (`lac/static/hn/`) — change colours there, never as literals in `app.css`.
+Standalone portable copy: `packages/hacknyang-design-system/` is GENERATED (`python3 scripts/build_design_package.py`, `--check` in pytest) — edit `lac/static/hn/`, never the package.
 **Security Assurance & Trust master directive: `docs/SECURITY_ASSURANCE.md`** (10 official areas; never mark an unrun check PASS).
 Reports: `docs/SECURITY_ASSURANCE_REPORT.md` (internal — not in the public repository), `docs/SECURITY_AND_TRUST.md` (public); tools/scripts in `scripts/security/`.
 Trust Center = `lac/web/assurance.py` + `pages/security.js`, data `docs/security-evidence/assurance.json` (+ `SHA256SUMS`); any change

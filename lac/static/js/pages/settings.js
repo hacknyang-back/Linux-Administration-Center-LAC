@@ -36,6 +36,11 @@ export async function render(root, ctx) {
   const theme = h('div.seg', ['light', 'dark'].map(th => h('button', { class: document.documentElement.dataset.theme === th ? 'on' : '',
     onclick: e => { document.documentElement.dataset.theme = th; localStorage.setItem('lac.theme', th); window.dispatchEvent(new Event('lac:theme'));
       [...e.target.parentNode.children].forEach(b => b.classList.toggle('on', b === e.target)); } }, t('set.' + th))));
+  const followTheme = () => {   // the header switch changes the theme too: keep this control in step, and drop the listener once the page is gone
+    if (!theme.isConnected) return window.removeEventListener('lac:theme', followTheme);
+    [...theme.children].forEach((b, i) => b.classList.toggle('on', ['light', 'dark'][i] === document.documentElement.dataset.theme));
+  };
+  window.addEventListener('lac:theme', followTheme);
   const sections = [
     ['account', 'key', t('set.account'), t('set.account_d'), pwForm],
     ['prefs', 'sliders', t('set.prefs'), t('set.prefs_d'), h('div.s-rows',

@@ -1,7 +1,7 @@
 /* HADS brand file — TEMPLATE for another HackNyang Admin Center product (e.g. FAC Aegis).
    Copy to brands/<product>.css and fill in the product's OFFICIAL values. Do not guess a colour and do not generate a mascot:
    until the owner supplies them, keep the neutral defaults below (ink), which hn-tokens.css already provides.
-   Rules (docs/DESIGN_SYSTEM.md §3):
+   Rules (LAC repo: docs/DESIGN_SYSTEM.md §3; standalone package: README.md "Brand split"):
    - one brand point colour per product, with a text-safe variant (--hn-brand-text ≥ 4.5:1 on --hn-bg-panel and --hn-bg-surface);
    - the brand colour never replaces a state colour (OK/warn/error stay --hn-ok/--hn-warn/--hn-err);
    - the mascot is the product's official image, cropped only, listed with its source in the product's PROVENANCE file. */

@@ -3,6 +3,7 @@ import { t, addStrings } from '../i18n.js';
 import { h, clear, icon, fmt, bar, card, sourceLine, statusBadge } from '../ui.js';
 import { lineChart } from '../chart.js';
 import { quick } from '../actions.js';
+import { THRESHOLDS, CPU_WINDOW, usageState, sustained, gauge } from '../../hn/hn-gauge.js';
 
 addStrings({
   'dash.desc': ['Live state of this machine, sampled every 2 seconds from /proc and standard tools.', '/proc 와 표준 도구에서 2초마다 수집한 이 컴퓨터의 실시간 상태입니다.'],
@@ -17,6 +18,11 @@ addStrings({
   'dash.all': ['View all', '전체 보기'], 'dash.check_cpu': ['CPU below 90 %', 'CPU 90% 미만'], 'dash.check_mem': ['Memory below 90 %', '메모리 90% 미만'],
   'dash.check_disk': ['All filesystems below 90 %', '모든 파일시스템 90% 미만'], 'dash.check_svc': ['No failed key services', '실패한 주요 서비스 없음'],
   'dash.check_helper': ['Privileged helper ready', '권한 헬퍼 준비됨'],
+  'dash.s_ok': ['Normal', '정상'], 'dash.s_warn': ['Caution', '주의'], 'dash.s_crit': ['Critical', '위험'], 'dash.s_unknown': ['No data', '데이터 없음'],
+  'dash.th': ['Caution ≥ {w}% · Critical ≥ {c}% of used share', '주의 {w}% 이상 · 위험 {c}% 이상 (사용 비율)'],
+  'dash.th_cpu': ['Judged on the {n}-second average, not a single spike', '순간 값이 아니라 최근 {n}초 평균으로 판단'],
+  'dash.avg': ['{n} s avg {v}%', '{n}초 평균 {v}%'], 'dash.usage_of': ['{n} usage', '{n} 사용률'], 'dash.now': ['now', '현재'], 'dash.every2': ['every 2 s', '2초 간격'],
+  'dash.free_of': ['{free} free of {size}', '전체 {size} 중 {free} 남음'],
   hostname: ['Hostname', '호스트 이름'], os: ['OS', '운영체제'], kernel: ['Kernel', '커널'], cpu_model: ['CPU model', 'CPU 모델'], cores: ['Cores', '코어'],
   virtualization: ['Virtualization', '가상화'], used_of: ['{used} of {total}', '{total} 중 {used}'], mount: ['Mount', '마운트'],
   'sum.ok': ['All checks normal', '모든 항목 정상'], 'sum.cpu_high': ['CPU usage is high', 'CPU 사용률이 높습니다'], 'sum.mem_high': ['Memory usage is high', '메모리 사용률이 높습니다'],
@@ -24,45 +30,46 @@ addStrings({
 });
 
 const RO = ['iso9660', 'squashfs', 'udf'];
-const C = 2 * Math.PI * 32;
-function ring() {
-  const val = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 76 76'); svg.setAttribute('class', 'ring'); svg.setAttribute('aria-hidden', 'true');
-  svg.innerHTML = '<circle class="track" cx="38" cy="38" r="32"/>';
-  [['class', 'val'], ['cx', 38], ['cy', 38], ['r', 32], ['stroke-dasharray', C], ['stroke-dashoffset', C]].forEach(([k, v]) => val.setAttribute(k, v));
-  svg.append(val);
-  svg.set = p => { val.setAttribute('stroke-dashoffset', C * (1 - Math.min(100, Math.max(0, p)) / 100)); svg.setAttribute('class', 'ring ' + (p >= 90 ? 'err' : p >= 75 ? 'warn' : '')); };
-  return svg;
-}
+const STATE_KEY = { ok: 'dash.s_ok', warn: 'dash.s_warn', crit: 'dash.s_crit', unknown: 'dash.s_unknown' };
+const stateText = st => t(STATE_KEY[st] || STATE_KEY.unknown);
 
 export async function render(root, ctx) {
   const heroTitle = h('h1'), heroMeta = h('div.h-meta'), heroTop = h('div.h-top');
   const q = (href, ic, key) => h('a', { href }, icon(ic), t(key));
   root.append(h('section.dash-hero',
-    h('img.hero-mascot', { src: '/static/img/prompt-176.png', width: 56, height: 56, alt: '', 'aria-hidden': 'true', title: 'Prompt' }),
+    h('img.hero-mascot', { src: '/static/img/prompt-176.png', width: 72, height: 72, alt: 'Prompt', title: 'Prompt', draggable: 'false' }),
     h('div', heroTop, heroTitle, heroMeta),
     h('div.quick', { 'aria-label': t('dash.quick') }, q('#/users?new=1', 'user', 'dash.q_user'), q('#/terminal', 'terminal', 'dash.q_term'), q('#/services', 'server', 'dash.q_svc'),
       q('#/firewall', 'shield', 'dash.q_fw'), q('#/logs', 'logs', 'dash.q_logs'), q('#/backup', 'save', 'dash.q_backup'))));
 
-  const tile = (ic, label, withRing = true) => {
-    const v = h('div.value'), f = h('div.foot'), c = h('canvas'), r = withRing ? ring() : null;
-    const el = h('div.card.gauge-tile', h('div', h('div.label', icon(ic), label), v, f), r, withRing ? null : c);
-    return { el, v, f, c, r };
+  // Usage tiles (CPU / memory / disk): label, state word (colour is never the only signal), detail line, ring with the real % in the middle.
+  // Network has no known link capacity, so it shows throughput + sparkline and no percentage.
+  const tile = (ic, label, kind) => {
+    const v = h('div.value'), f = h('div.foot'), c = h('canvas'), st = h('div.gt-state'), g = kind === 'usage' ? gauge({ label: t('dash.usage_of', { n: label }) }) : null;
+    const el = h('div.card.gauge-tile', { class: kind === 'usage' ? 'usage' : '' }, kind === 'usage' ? [h('div.gt-main', h('div.label', icon(ic), label), st), g, f] : [h('div.gt-main', h('div.label', icon(ic), label), v, f), c]);
+    return { el, v, f, c, g, st };
   };
-  const cpu = tile('cpu', t('dash.cpu')), mem = tile('memory', t('dash.memory')), disk = tile('disk', t('dash.disk_root')), net = tile('network', t('dash.net'), false);
+  const cpu = tile('cpu', t('dash.cpu'), 'usage'), mem = tile('memory', t('dash.memory'), 'usage'), disk = tile('disk', t('dash.disk_root'), 'usage'), net = tile('network', t('dash.net'), 'net');
+  const cpuHist = [];   // recent CPU samples (2 s apart) for the sustained-average state
+  const setUsage = (tl, pct, state, foot, extra = '') => {
+    tl.g.set(pct, state, { text: String(Math.round(pct)), valuetext: `${Math.round(pct)}% — ${stateText(state)}` });
+    tl.el.dataset.state = state;
+    clear(tl.st, h('span.dot', { class: state === 'ok' ? 'ok' : state === 'warn' ? 'warn' : state === 'crit' ? 'err' : '' }), h('b', stateText(state)), extra ? h('span.gt-note', extra) : null);
+    tl.st.title = t('dash.th', { w: THRESHOLDS.warn, c: THRESHOLDS.crit }) + (tl === cpu ? ' — ' + t('dash.th_cpu', { n: CPU_WINDOW * 2 }) : '');
+    tl.f.textContent = foot;
+  };
   root.append(h('div.grid.c4', { style: { marginBottom: '16px' } }, cpu.el, mem.el, disk.el, net.el));
-  const netSpark = lineChart(net.c, { series: [{ color: '--chart-1' }, { color: '--chart-2', fill: false }], spark: true, points: 60 });
+  const netSpark = lineChart(net.c, { series: [{ color: '--chart-1', fill: false }, { color: '--chart-2', fill: false }], spark: true, points: 60 });
 
   const c1 = h('canvas'), c2 = h('canvas');
   const legend = pairs => h('div.legend', pairs.map(([c, l]) => h('span', h('i', { style: { background: `var(${c})` } }), l)));
   const diskBox = h('div'), heatBox = h('div.heat'), svcBox = h('div'), sumBox = h('div'), actBox = h('div'), src = h('div');
   root.append(h('div.dash-grid',
     h('div.stack',
-      card(t('dash.cpu_history'), [legend([['--chart-1', 'CPU %'], ['--chart-2', t('dash.memory') + ' %']]), h('div.chart-box', c1)],
-        { iconName: 'activity', actions: h('span.muted.tiny', t('dash.last5')) }),
-      card(t('dash.net_history'), [legend([['--chart-1', t('dash.receive')], ['--chart-2', t('dash.send')]]), h('div.chart-box', { style: { height: '180px' } }, c2)],
-        { iconName: 'network', actions: h('span.muted.tiny', t('dash.last5')) }),
+      card(t('dash.cpu_history'), [legend([['--chart-1', 'CPU %'], ['--chart-2', t('dash.memory') + ' %']]), h('div.chart-box', { style: { height: '196px' } }, c1)],
+        { iconName: 'activity', actions: h('span.muted.tiny', t('dash.last5') + ' · ' + t('dash.every2')) }),
+      card(t('dash.net_history'), [legend([['--chart-1', t('dash.receive')], ['--chart-2', t('dash.send')]]), h('div.chart-box', { style: { height: '168px' } }, c2)],
+        { iconName: 'network', actions: h('span.muted.tiny', t('dash.last5') + ' · ' + t('dash.every2')) }),
       h('div.grid.c2', card(t('dash.disks'), diskBox, { iconName: 'disk', flush: true, actions: h('a.small', { href: '#/storage' }, t('nav.storage'), ' →') }),
         card(t('dash.cores'), heatBox, { iconName: 'cpu' }))),
     h('div.stack',
@@ -70,8 +77,9 @@ export async function render(root, ctx) {
       card(t('dash.services'), svcBox, { iconName: 'server', flush: true, actions: h('a.small', { href: '#/services' }, t('dash.all'), ' →') }),
       card(t('dash.recent'), actBox, { iconName: 'history', flush: true, actions: h('a.small', { href: '#/audit' }, t('dash.all'), ' →') }))), src);
 
-  const cpuChart = lineChart(c1, { series: [{ color: '--chart-1', label: 'CPU', fill: false }, { color: '--chart-2', label: 'MEM', fill: false }], max: 100, fmtY: v => `${Math.round(v)}%` });
-  const netChart = lineChart(c2, { series: [{ color: '--chart-1', label: 'RX', fill: false }, { color: '--chart-2', label: 'TX', fill: false }], fmtY: v => fmt.rate(v) });
+  const xLabels = [-5, -4, -3, -2, -1].map(n => `${n}${t('u.m')}`).concat(t('dash.now'));   // 150 points x 2 s = 5 minutes, right edge = newest sample
+  const cpuChart = lineChart(c1, { series: [{ color: '--chart-1', label: 'CPU', fill: false }, { color: '--chart-2', label: 'MEM', fill: false }], max: 100, fmtY: v => `${Math.round(v)}%`, xLabels });
+  const netChart = lineChart(c2, { series: [{ color: '--chart-1', label: 'RX', fill: false }, { color: '--chart-2', label: 'TX', fill: false }], fmtY: v => fmt.rate(v), xLabels });
 
   let d = null;
   async function recent() {
@@ -86,6 +94,7 @@ export async function render(root, ctx) {
   async function full() {
     d = await api.get('/api/dashboard');
     const hist = d.history || [];
+    cpuHist.splice(0, cpuHist.length, ...hist.map(p => p.cpu).slice(-CPU_WINDOW, -1));   // tick() below adds the newest sample
     cpuChart.set([hist.map(p => p.cpu), hist.map(p => p.mem)]);
     netChart.set([hist.map(p => p.rx), hist.map(p => p.tx)]);
     netSpark.set([hist.map(p => p.rx), hist.map(p => p.tx)]);
@@ -110,21 +119,28 @@ export async function render(root, ctx) {
   function tick(p) {
     if (!p || !d) return;
     const m = d.memory;
-    cpu.v.replaceChildren(String(p.cpu.toFixed(1)), h('small', '%')); cpu.r.set(p.cpu); cpu.f.textContent = `${t('dash.load')} ${d.load.map(x => x.toFixed(2)).join(' · ')}`;
-    mem.v.replaceChildren(String(p.mem.toFixed(1)), h('small', '%')); mem.r.set(p.mem); mem.f.textContent = `${fmt.bytes(m.used)} / ${fmt.bytes(m.total)} · ${t('dash.swap')} ${fmt.pct(p.swap)}`;
+    cpuHist.push(p.cpu); if (cpuHist.length > CPU_WINDOW) cpuHist.shift();
+    const cpuAvg = sustained(cpuHist), cpuState = usageState(cpuAvg), memState = usageState(p.mem);
+    setUsage(cpu, p.cpu, cpuState, `${t('dash.load')} ${d.load.map(x => x.toFixed(2)).join(' · ')}`, t('dash.avg', { n: CPU_WINDOW * 2, v: Math.round(cpuAvg) }));
+    setUsage(mem, p.mem, memState, `${fmt.bytes(m.used)} / ${fmt.bytes(m.total)} · ${t('dash.swap')} ${fmt.pct(p.swap)}`);
     const r = d.disks.find(x => x.target === '/') || d.disks[0];
-    if (r) { disk.v.replaceChildren(String(r.percent), h('small', '%')); disk.r.set(r.percent); disk.f.textContent = `${t('dash.free', { v: fmt.bytes(r.avail) })} / ${fmt.bytes(r.size)}`; }
+    if (r) setUsage(disk, r.percent, usageState(r.percent), t('dash.free_of', { free: fmt.bytes(r.avail), size: fmt.bytes(r.size) }));
     net.v.replaceChildren(h('span', '↓ ', fmt.rate(p.rx))); net.f.textContent = `↑ ${fmt.rate(p.tx)}`;
     clear(heatBox, (p.cores || []).map((c, k) => { const el = h('div', { title: `CPU${k} ${Math.round(c)}%` }, h('span', `CPU${k}`), h('b', `${Math.round(c)}%`)); el.style.setProperty('--p', Math.round(c * .85)); return el; }));
     const failed = d.services.filter(s => s.active === 'failed');
-    const full90 = d.disks.filter(x => x.percent >= 90 && !RO.includes(x.fstype));
-    const hs = ctx.meta.helper;
     const rw = d.disks.filter(x => !RO.includes(x.fstype)), maxFs = rw.length ? Math.max(...rw.map(x => x.percent)) : null;
-    const checks = [[p.cpu <= 90, 'dash.check_cpu', t('sum.cpu_high'), `${Math.round(p.cpu)}%`], [p.mem <= 90, 'dash.check_mem', t('sum.mem_high'), `${Math.round(p.mem)}%`],
-      [!full90.length, 'dash.check_disk', full90.map(x => t('sum.disk_high', { m: x.target, p: x.percent })).join(', '), maxFs === null ? null : `max ${maxFs}%`],
-      [!failed.length, 'dash.check_svc', failed.map(s => t('sum.svc_failed', { u: s.unit })).join(', '), `${failed.length}`],
-      ctx.target ? null : [hs.usable && hs.current, 'dash.check_helper', t('sum.helper'), null]].filter(Boolean);
-    clear(sumBox, checks.map(([ok, k, bad, v]) => h('div.health-item', icon(ok ? 'check' : 'alert', ok ? 'ok' : 'warn'), h('span', ok ? t(k) : bad), v === null ? null : h('span.mono-chip', v))));
+    const full90 = rw.filter(x => usageState(x.percent) === 'crit'), hs = ctx.meta.helper;
+    const worst = (...sts) => sts.includes('crit') ? 'crit' : sts.includes('warn') ? 'warn' : 'ok';
+    // same rule as the rings: a row fails only at "critical" (>= 90 %, so "below 90 %" is literally true); caution (>= 75 %) keeps the check but is marked
+    const chip = (st, v) => h('span.mono-chip', { class: st === 'ok' ? '' : st === 'warn' ? 'warn' : 'err' }, st === 'ok' ? v : `${v} · ${stateText(st)}`);
+    const row = (st, ok, bad, v) => h('div.health-item', icon(st === 'ok' ? 'check' : 'alert', st === 'ok' ? 'ok' : st === 'warn' ? 'warn' : 'err'), h('span', st === 'crit' ? bad : ok), v === null ? null : chip(st, v));
+    const dSt = maxFs === null ? 'ok' : worst(...rw.map(x => usageState(x.percent)));
+    const rows = [row(usageState(sustained(cpuHist)), t('dash.check_cpu'), t('sum.cpu_high'), `${Math.round(p.cpu)}%`),
+      row(usageState(p.mem), t('dash.check_mem'), t('sum.mem_high'), `${Math.round(p.mem)}%`),
+      row(dSt, t('dash.check_disk'), full90.map(x => t('sum.disk_high', { m: x.target, p: x.percent })).join(', '), maxFs === null ? null : `max ${maxFs}%`),
+      row(failed.length ? 'crit' : 'ok', t('dash.check_svc'), failed.map(s => t('sum.svc_failed', { u: s.unit })).join(', '), `${failed.length}`)];
+    if (!ctx.target) rows.push(row(hs.usable && hs.current ? 'ok' : 'crit', t('dash.check_helper'), t('sum.helper'), null));
+    clear(sumBox, rows);
   }
   let last = 0;
   async function poll() {

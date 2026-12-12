@@ -1,5 +1,5 @@
 // Minimal responsive canvas line/area chart (no dependencies). Colors come from CSS variables.
-export function lineChart(canvas, { series, max = null, fmtY = v => v, points = 150, spark = false }) {
+export function lineChart(canvas, { series, max = null, fmtY = v => v, points = 150, spark = false, xLabels = null }) {
   const ctx = canvas.getContext('2d');
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const font = px => `${px}px ${css('--font-sans') || 'system-ui'}`;
@@ -16,7 +16,7 @@ export function lineChart(canvas, { series, max = null, fmtY = v => v, points = 
     const top = max ?? Math.max(1, ...all) * 1.15;
     ctx.font = font(11);
     const padL = spark ? 0 : Math.ceil(Math.max(...[0, 1, 2, 3, 4].map(g => ctx.measureText(String(fmtY(top * g / 4))).width))) + 12;
-    const padR = spark ? 0 : 8, padT = spark ? 2 : 10, padB = spark ? 0 : 18;
+    const padR = spark ? 0 : 8, padT = spark ? 2 : 10, padB = spark ? 0 : 22;
     const X = i => padL + (w - padL - padR) * (i / Math.max(points - 1, 1));
     const Y = v => padT + (hgt - padT - padB) * (1 - Math.min(v, top) / top);
     if (!spark) {
@@ -26,6 +26,13 @@ export function lineChart(canvas, { series, max = null, fmtY = v => v, points = 
         ctx.beginPath(); ctx.moveTo(padL, y + .5); ctx.lineTo(w - padR, y + .5); ctx.stroke();
         ctx.fillText(fmtY(v), padL - 6, y + 4);
       }
+    }
+    if (!spark && xLabels && xLabels.length > 1) {   // time axis: evenly spaced labels, first/last aligned to the plot edges
+      ctx.fillStyle = css('--text-3'); ctx.font = font(11); ctx.textBaseline = 'alphabetic';
+      xLabels.forEach((l, i) => {
+        const x = padL + (w - padL - padR) * (i / (xLabels.length - 1));
+        ctx.textAlign = i === 0 ? 'left' : i === xLabels.length - 1 ? 'right' : 'center'; ctx.fillText(l, x, hgt - 3);
+      });
     }
     series.forEach((s, si) => {
       const d = data[si];

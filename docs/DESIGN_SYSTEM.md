@@ -1,4 +1,4 @@
-# HackNyang Admin Design System (HADS) v1.0
+# HackNyang Admin Design System (HADS) v1.0.0
 
 HackNyang Admin Center 제품군(LAC, FAC Aegis 등)이 **같은 디자인 언어**를 쓰기 위한 공통 규칙이다.
 LAC v1.1 의 Juice-1 디자인 작업(2026-12-12)에서 나왔고, **추가 Juice 호출·크레딧 없이** 재사용하도록 모든 것을 이 저장소 안에 파일로 보존했다.
@@ -13,10 +13,13 @@ LAC v1.1 의 Juice-1 디자인 작업(2026-12-12)에서 나왔고, **추가 Juic
 | 브랜드 파일 (LAC) | `lac/static/hn/brands/lac.css` | LAC 의 포인트색(에메랄드) 5개 슬롯 |
 | 브랜드 템플릿 | `lac/static/hn/brands/_template.css` | 다른 제품이 복사해 채우는 빈 브랜드 파일 (중립 잉크) |
 | 참조 컴포넌트 | `lac/static/hn/hn-components.css` | `.hn-*` 클래스: 셸, 버튼, 패널, 지표 타일, 표, 파일 탐색기, 탭, 편집기, 상태 칩. LAC 는 로드하지 않음 |
-| 참조 화면 | `docs/design-system/reference/dashboard.html`, `files.html` | 위 3개 CSS 만으로 만든 정적 페이지 (브라우저에서 바로 열기, 테마·브랜드 전환 버튼) |
+| 게이지 | `lac/static/hn/hn-gauge.css` + `hn-gauge.js` | 원형 사용률 게이지(76 px) + **정상/주의/위험 판단 규칙**(`usageState`, `sustained`). LAC 가 실제로 로드·실행 (ES 모듈, 의존성 없음) |
+| 테마 스위치 | `lac/static/hn/hn-theme.js` | 라이트/다크 전환·저장·접근성 라벨 (일반 스크립트). LAC 는 자체 버튼을 쓰고 같은 `data-theme` 규칙만 공유 |
+| 참조 화면 | `docs/design-system/reference/dashboard.html`, `files.html` | 위 CSS/JS 만으로 만든 정적 페이지 (브라우저에서 바로 열기, 헤더 테마 스위치·브랜드 전환 버튼) |
+| **이식 패키지** | `packages/hacknyang-design-system/` | 위 공통 파일만 뽑아 낸 독립형 묶음 (§10). `scripts/build_design_package.py` 로 **생성** — 손으로 고치지 않음 |
 | Juice 원본 | `docs/design-system/juice/{dash-A,dash-B,files}/` | 생성된 HTML 그대로(`design.html`), 브리프·메타(`meta.json`), 스크린샷(`shot.webp`), `SHA256SUMS` |
 | LAC 구현 | `lac/static/css/app.css` | LAC 의 옛 클래스명(`.card`, `.btn`, `.nav`…)을 HADS 토큰에 연결해 구현. 토큰 블록은 `--hn-*` 의 별칭만 둔다 |
-| 로드 순서 | `index.html` | `hn-tokens.css` → `brands/lac.css` → `app.css` |
+| 로드 순서 | `index.html` | `hn-tokens.css` → `brands/lac.css` → `hn-gauge.css` → `app.css` |
 
 ## 1. 출처와 원칙
 
@@ -68,19 +71,20 @@ LAC v1.1 의 Juice-1 디자인 작업(2026-12-12)에서 나왔고, **추가 Juic
 ## 4. 레이아웃 규칙
 
 ```
-┌ 사이드바 236 ┬ 상단 바 52  (대상 칩 · 이동 경로 · … · 활동 · 언어)
-│ 브랜드        ├ 내용  padding 20/24, max-width 1480, 패널 간격 16
-│ 서버 카드     │   페이지 머리(eyebrow · h1 22 · 설명 14) → 지표 타일 4열 → 패널들
-│ 검색 Ctrl K   └ 하단 바 36  (마지막 명령 · exit 칩 · 계정@호스트)
-│ 메뉴 그룹
-└ 사용자·테마·로그아웃
+┌ 사이드바 236 ┬ 상단 바 52  (대상 칩 · 이동 경로 · … · ☾/☀ 테마 · 권한 헬퍼 · 활동 · 언어)
+│ 브랜드(마스코트 36) ├ 내용  padding 20/24, max-width 1480, 패널 간격 16
+│ 서버 카드     │   (대시보드) 서버 카드 히어로(마스코트 72 · h1 28 · 빠른 작업 3열)
+│ 검색 Ctrl K   │   페이지 머리(eyebrow · h1 22 · 설명 14) → 지표 타일 4열 → 패널들
+│ 메뉴 그룹     └ 하단 바 36  (마지막 명령 · exit 칩 · 계정@호스트)
+└ 사용자·로그아웃
 ```
 
-* 평평한 셸: 사이드바 | (상단 바 / 내용 / 하단 바). 흰 카드 속 카드(inset) 구조를 쓰지 않는다.
+* **프레임 셸**: 사이드바(캔버스색) 옆에 둥근 모서리·헤어라인·얕은 그림자의 내용 프레임(상단 바 / 내용 / 하단 바). v1.0.1 의 구조를 유지한다 — 최종 개선에서 Juice 의 "평평한 셸"은 **채택하지 않고** 기존 구조를 복원했다(정보 계층 보호). 프레임 안에 또 카드 프레임을 겹치지 않는다.
 * **대상 칩**: 어두운 mono 호스트 배지 + 라벨. 모든 페이지 상단에 "지금 이 화면이 어느 서버인가"를 고정한다. 원격 대상은 칩 테두리·아이콘이 달라진다.
 * **하단 바 exit 칩**: 마지막 작업이 *실제 명령*이고 종료 코드가 있을 때만 `exit N` 을 보인다 (내부 API 단계·미실행 작업에는 숨김). 가짜 값 금지.
-* 지표 타일: 라벨 · 큰 값(26) · 보조 mono 한 줄 · 우상단 30 px 링. 링은 잉크색, 75 %↑ 경고 점색, 90 %↑ 오류 점색.
-* 반응형: ≤ 1280 px 주+보조 열이 한 열로, ≤ 1180 px 지표 2열, ≤ 860 px 사이드바 숨김(LAC 는 햄버거), ≤ 640 px 1열. 가로 넘침 0 이 기준.
+* **사용률 타일(CPU·메모리·디스크)**: 왼쪽 라벨 + **상태 글자(정상/주의/위험) + 점** + 보조 한 줄, 오른쪽 **76 px 링**(중앙에 실제 %를 큰 숫자 22 px), 아래 mono 한 줄(부하·사용량·**여유 공간**). 링은 현재 값만큼 채워지고 색은 상태색. 타일 테두리도 주의/위험에서 상태색으로 바뀐다.
+* **네트워크 타일**: 링크 최대 대역폭을 모르므로 **% 를 만들지 않는다.** 실시간 ↓/↑ 처리량 + 작은 스파크라인(면 채우기 없음)만.
+* 반응형: ≤ 1280 px 주+보조 열이 한 열로(`minmax(0, 1fr)` — 캔버스 때문에 열이 넓어지지 않게), ≤ 1180 px 지표 2열, ≤ 860 px 사이드바 숨김(LAC 는 햄버거), ≤ 640 px 1열. 가로 넘침 0 이 기준.
 
 ## 5. 컴포넌트 규칙
 
@@ -98,6 +102,28 @@ LAC v1.1 의 Juice-1 디자인 작업(2026-12-12)에서 나왔고, **추가 Juic
 | 서비스 행 | mono 이름 + `active · enabled · 설명` + **글자 버튼**(재시작/중지). 아이콘만 있는 투명 버튼은 쓰지 않는다 |
 | 포커스 | 2 px 브랜드색 링, 모든 컨트롤에서 보인다 |
 
+### 5.1 사용률 상태 규칙 (`hn-gauge.js` — 링·상태 글자·상태 점검 행이 모두 같은 규칙)
+
+| 상태 | 조건 (사용한 비율) | 표시 |
+|---|---|---|
+| 정상 | < 75 % | 초록 링 + "정상" |
+| 주의 | 75 % ≤ 값 < 90 % | 주황 링 + "주의", 타일 테두리 주황 |
+| 위험 | ≥ 90 % | 빨강 링 + "위험", 타일 테두리 빨강 |
+| 데이터 없음 | 값이 숫자가 아님 | 회색 + "데이터 없음", 빈 링 |
+
+* **기준의 출처**: LAC 에 이미 있던 값 — 옛 링의 `warn ≥ 75`, `err ≥ 90`. 상태 점검 행은 "90 % 미만" 문구인데 코드가 `<= 90` 이어서 정확히 90 % 가 통과하던 불일치를 `≥ 90 = 위험` 으로 바로잡았다(값 90 → 문구와 일치).
+* **CPU 는 순간값이 아니다**: 상태는 최근 **15개 표본(2초 간격 = 30초) 평균**으로 판단하고, 링은 현재 값만큼 채운다. 실측: 두 코어를 약 46초 태웠을 때 현재값 100 % 인 구간에도 평균 22→68 % 동안 "정상", 평균 80 % 에서 "주의"(약 24초), 91 % 에서 "위험"(약 28초). 짧은 급등 한 번은 상태를 바꾸지 않는다(단위 테스트: 14×10 % + 99 % → 정상).
+* **메모리** = (MemTotal − MemAvailable) / MemTotal. **디스크** = `df` 의 사용 비율, 아래 줄에 "전체 38.6 GB 중 17.7 GB 남음"처럼 **여유 공간을 따로 글자로** 적어 사용/여유를 혼동하지 않게 한다. 읽기 전용 파일시스템(squashfs 등)은 점검 행에서 제외.
+* 색만으로 전달하지 않는다: 링 옆 상태 글자, 링 `role="meter"` + `aria-valuenow` + `aria-valuetext="62% — 정상"`, 타일의 `title` 에 임계치.
+* 링 채움 = `stroke-dashoffset = 2πr·(1 − 비율)` — 브라우저에서 DOM 값과 `/api/dashboard` 값 일치를 확인했다.
+* 차트: 면 채우기·그라데이션 없음, 선 2 px, CPU/메모리(보라/청록)·수신/송신 구분, **시간축 `-5m … 현재`**, 범례, 설명 "최근 5분 · 2초 간격", 단위(`%`, B/s) 유지. 차트 라이브러리 없음.
+
+### 5.2 테마 스위치
+
+* 위치: **모든 화면 공통 상단 바 오른쪽, 권한 헬퍼 상태 배지의 왼쪽**. 라이트 = 달, 다크 = 해 (누르면 바뀔 모드). 툴팁과 `aria-label` 은 같은 문구("다크 모드로 전환" / "라이트 모드로 전환"), 키보드(Enter) 가능, 390 px 에서도 보인다.
+* 저장: 기존 방식 그대로 `localStorage['lac.theme']`. 설정 페이지의 라이트/다크 선택과 **양방향 동기화**(`lac:theme` 이벤트): 헤더에서 바꾸면 열려 있는 설정의 선택이 따라가고, 설정에서 바꾸면 헤더 아이콘·툴팁이 바뀐다.
+* 사이드바 하단의 옛 테마 버튼은 **제거**했다: 상단 바가 모든 화면·모바일에 항상 보여 접근성이 같거나 낫고, 두 곳에 두면 상태가 어긋날 여지가 생기기 때문. (로그인 화면 하단 버튼은 유지 — 상단 바가 없다.)
+
 ## 6. LAC 클래스 ↔ HADS 클래스
 
 LAC 는 안정성을 위해 자신의 클래스명을 유지하고 토큰만 공유한다. 다른 제품은 `hn-components.css` 를 그대로 쓰거나 아래 표대로 옮긴다.
@@ -110,7 +136,9 @@ LAC 는 안정성을 위해 자신의 클래스명을 유지하고 토큰만 공
 | `.page-head` `.eyebrow` `h1` | `.hn-page-head` `.hn-eyebrow` `.hn-h1` |
 | `.btn` `.btn.primary` `.btn.sm` `.btn.icon` `.seg` | `.hn-btn` `.hn-btn.primary` `.sm` `.icon` `.hn-seg` |
 | `.card` `.card-head` | `.hn-panel` `.hn-panel-head` |
-| `.gauge-tile` `.ring` | `.hn-metric` `.hn-ring` |
+| `.gauge-tile` + `gauge()` | `.hn-metric` + `.hn-gauge` (`hn-gauge.css/js`) |
+| `.dash-hero` `.quick` | `.hn-hero` (`.actions`) |
+| `.theme-btn` | `.hn-theme-btn` + `data-hn-theme-toggle` (`hn-theme.js`) |
 | `.badge` `.dot` `.mono-chip` `.chip` | `.hn-badge` `.hn-dot` `.hn-chip` |
 | `table.t` `.ex-table` `.table-foot` | `.hn-table` `.hn-table-foot` |
 | `.explorer` `.pathbar` `.crumbs` `.places` `.fname` `.perm` `.oct` | `.hn-explorer` `.hn-pathbar` `.hn-crumbs` `.hn-places` `.hn-fname` `.hn-perm` `.hn-oct` |
@@ -123,7 +151,7 @@ LAC 는 안정성을 위해 자신의 클래스명을 유지하고 토큰만 공
 2. `brands/_template.css` → `brands/<product>.css` 로 복사하고 **공식 포인트색 5값만** 채운다. 값이 없으면 채우지 않는다 (§3).
 3. HTML: `hn-tokens.css` → `brands/<product>.css` → `hn-components.css` 순으로 링크, `<body class="hn">`, `@font-face`(Pretendard, JetBrains Mono — LAC 의 `static/vendor/fonts/` 파일을 같이 복사) 선언.
 4. 화면은 `docs/design-system/reference/*.html` 에서 필요한 블록을 복사한다. 같은 정보 구조(대상 칩, 마지막 명령 + exit, 선택 경로 푸터)를 유지한다.
-5. 마스코트는 공식 이미지를 잘라 `.hn-mascot` 에 넣는다 (그 전에는 `.placeholder`).
+5. 마스코트는 공식 이미지를 잘라 `.hn-mascot` 에 넣는다 (그 전에는 `.placeholder`). 독립형 패키지로 옮길 때는 §10.
 6. 확인: 라이트·다크, 1366×768 @100/110 %, 390 px 에서 가로 넘침 0, 텍스트 대비(§8), 키보드 포커스 링.
 
 ## 8. 접근성·가독성 기준 (LAC 에서 실측한 값)
@@ -142,3 +170,21 @@ LAC 는 안정성을 위해 자신의 클래스명을 유지하고 토큰만 공
 * 새 토큰은 `--hn-*` 로 추가하고 이 문서 §2 에 적는다. 브랜드 슬롯은 5개에서 늘리지 않는다.
 * LAC 의 `lac/` 를 바꾸면 Trust Center 가 "평가 이후 코드 변경" 으로 표시한다 (README 의 보안 평가 안내 참고). 이 디자인 작업은 `lac/core` 를 바꾸지 않았으므로 **root 헬퍼 재설치는 필요 없다**.
 * Juice 시안을 다시 만들 필요는 없다. 새 화면은 §4–5 규칙과 참조 화면으로 직접 만든다. 새 방향이 필요할 때만 Juice 를 호출하고, 그때도 `docs/design-system/juice/dash-B` 를 `reference_ids` 로 넘기면 같은 시각 체계로 이어진다 (생성 ID는 각 `meta.json`).
+
+## 10. 독립형 이식 패키지 `hacknyang-design-system`
+
+`packages/hacknyang-design-system/` (v1.0.0) — 새 제품이 **LAC 의 Python·API 없이** 공통 디자인만 가져가기 위한 묶음. 새 GitHub 저장소를 만들거나 공개하지 않았고, 로컬 파일과 문서뿐이다.
+
+```
+packages/hacknyang-design-system/
+  VERSION  SHA256SUMS            (생성)
+  css/  hn-tokens.css  hn-components.css  hn-gauge.css  hn-fonts.css  brands/_template.css  brands/lac.css(예시)
+  js/   hn-gauge.js  hn-theme.js
+  examples/  dashboard.html  files.html     (중립 브랜드 + 빈 마스코트, 샘플 데이터)
+  README.md  INTEGRATION.md  LICENSES.md  fonts/README.md   (손으로 쓴 문서)
+```
+
+* **생성 원칙**: 파일은 LAC 가 실제로 실행하는 `lac/static/hn/` 에서 `python3 scripts/build_design_package.py` 가 복사·변환한다(`--check` 는 어긋남 검사, `--tarball` 은 글꼴 포함 `dist/*.tar.gz` + `.sha256`; `dist/` 는 git 무시). `tests/test_design_package.py` 가 동기화·제품 중립성(LAC 경로/API/마스코트 없음)·공통 CSS 의 색 리터럴 금지·브랜드 파일이 상태색을 덮지 않음·상태 규칙 경계값을 검사한다.
+* **포함하지 않는 것**: Prompt 마스코트(LAC 공식 자산), LAC 의 Python/API, 제품별 화면. 글꼴 파일은 git 에 중복 저장하지 않고 tarball 에만 넣는다.
+* **옮기는 절차**(요약, 전체는 패키지의 `INTEGRATION.md`): 아카이브 해시 확인 → 새 폴더에 풀기 → `examples/*.html` 을 `file://` 로 열어 확인 → 필요한 `css/ js/ fonts/` 만 대상 프로젝트로 복사 → 토큰만 먼저 연결(기존 클래스는 별칭으로) → 새 화면부터 `.hn-*` 사용 → 제품 브랜드 파일은 **소유자가 준 공식 값만**.
+* **실제 확인한 것**: tarball 을 저장소 밖 빈 폴더에 풀어 두 예시를 `file://` 로 열었을 때 요청 실패 0, JS 오류 0, 글꼴 3개 로드, 가로 넘침 0, 테마 전환·저장(`hn.theme`)·재로드 유지, 게이지 3개 76 px. **다른 제품에 실제로 적용해 본 적은 없다**(FAC·DAC 의 공식 색·마스코트도 받지 않음).

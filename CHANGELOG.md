@@ -9,7 +9,9 @@
 DB 스키마 변경 없음. **`lac/core` 변경 → root 헬퍼 재설치 필요** (설치된 헬퍼가 다르면 root 작업은 `permission_required` 로 거부되고 화면에 안내).
 
 ### 디자인 (Juice-1 → 공통 디자인 시스템 HADS)
-- Juice-1 방향 B 기준으로 LAC 화면을 **더 세련된 상용 콘솔**로: 평평한 셸, 어두운 mono 대상 칩, 헤어라인 패널, 대시보드 헤더·점검 실측 칩·서비스 글자 버튼, 하단 바 `exit N` 칩(실제 종료 코드만), 파일 탐색기 mono 이름·8진수 칩·선택 행 막대. 글로우·반복·진입 애니메이션 제거, 비활성 메뉴 대비 9.5 → 10.0.
+- **최종 다듬기** ([docs/V1.1_UX_REVIEW.md](docs/V1.1_UX_REVIEW.md) "최종 다듬기"): 원형 **사용률 링 76 px**(큰 중앙 숫자, 정상·주의·위험 색 + 글자 + `role=meter`; 75/90 기준, CPU 는 30초 평균, 네트워크는 % 없음), 공식 **Prompt 마스코트·서버 정보 히어로 카드·프레임 셸 복원**, 차트 시간축·간격 표기(면 채우기 없음), 상단 바 **테마 스위치**(달/해, 설정과 동기화, 사이드바 버튼은 제거), 파일 탐색기 이름 열 복원(1440 에서 282 → 346 px)·선택 항목 이름 전체 표시, 110 % 확대 시 대시보드 오른쪽 넘침 수정, 상태 점검 `<= 90` → `≥ 90 = 위험`.
+- **`hacknyang-design-system` v1.0.0** (`packages/hacknyang-design-system/`, 로컬 전용 — 별도 저장소·공개 없음): `lac/static/hn/` 에서 `scripts/build_design_package.py` 로 생성한 독립형 CSS/JS/예시/이식 문서·라이선스 기록, `--tarball` 은 글꼴 포함 아카이브. `tests/test_design_package.py` (6개).
+- Juice-1 방향 B 기준으로 LAC 화면을 **더 세련된 상용 콘솔**로: 어두운 mono 대상 칩(중간 단계의 평평한 셸은 최종 다듬기에서 기존 프레임 셸로 복원), 헤어라인 패널, 대시보드 헤더·점검 실측 칩·서비스 글자 버튼, 하단 바 `exit N` 칩(실제 종료 코드만), 파일 탐색기 mono 이름·8진수 칩·선택 행 막대. 글로우·반복·진입 애니메이션 제거, 비활성 메뉴 대비 9.5 → 10.0.
 - **공통 디자인 시스템** [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md): `lac/static/hn/` (`hn-tokens.css` 제품 중립 토큰, `brands/lac.css` + `_template.css` 브랜드·마스코트 분리, `hn-components.css` 참조 컴포넌트), 참조 화면 `docs/design-system/reference/`, Juice 원본 보존 `docs/design-system/juice/`. FAC Aegis 등은 추가 Juice 호출 없이 재사용. LAC 는 로드 파일 +2(약 7 KB), 프레임워크·이미지·폰트·외부 의존 추가 없음.
 - Before/After·성능·가독성·탐색기 비교: [docs/V1.1_UX_REVIEW.md](docs/V1.1_UX_REVIEW.md), 사용 기록: [docs/JUICE_USAGE.md](docs/JUICE_USAGE.md). `lac/core` 변경 없음 → 헬퍼 재설치 추가 불필요. `lac/static` 변경이므로 Trust Center 는 보안 평가 증거 재확인 전까지 "코드 변경" 으로 표시될 수 있다.
 
