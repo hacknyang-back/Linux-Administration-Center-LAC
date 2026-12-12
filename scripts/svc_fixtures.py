@@ -205,7 +205,13 @@ def samba(state="running", known=True):
     if not known:
         body["error"] = {"status": "permission_required", "message": "smbstatus needs root"}
     return [_svc("samba", state, "samba", "smbd", "445/tcp"), (re.compile(r"/api/infra/samba$"), body),
-            (re.compile(r"/api/files/detail"), {"ls_output": "drwxrws--- 2 root smbgroup 4096 Dec 12 /srv/lac-test-share", "acl": "user::rwx", "_source": SRC})]
+            (re.compile(r"/api/files/detail"), {"ls_output": "drwxrws--- 2 root smbgroup 4096 Dec 12 /srv/lac-test-share", "acl": "user::rwx", "_source": SRC}),
+            (re.compile(r"/api/infra/samba/access"), {"share": "lac-test-share", "path": "/srv/lac-test-share", "error": None, "owner": "root", "group": "smbgroup",
+             "mode": "2770", "acl": [], "_source": SRC, "rows": [
+                 {"principal": "alice", "kind": "user", "smb_write": True, "fs": {"read": True, "write": False, "via": "other"}, "verdict": "fs_denies_write"},
+                 {"principal": "@smbgroup", "kind": "group", "smb_write": True, "fs": {"read": True, "write": True, "via": "group smbgroup"}, "verdict": "write"}]}),
+            (re.compile(r"/api/infra/samba/probe"), {"installed": True, "returncode": 0, "error": None, "_source": SRC,
+             "shares": [{"type": "Disk", "name": "lac-test-share", "comment": ""}, {"type": "IPC", "name": "IPC$", "comment": "IPC Service"}]})]
 
 
 def samba_checks(open_page, settle, check, out, text):
@@ -862,4 +868,18 @@ def dhcp_overview_checks(open_page, settle, check, out, text):
     pg.close()
 
 
-CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks, editor_apply_checks, entry_checks, dns_flag_checks, time_sync_checks, mariadb_rights_checks, tomcat_ops_checks, dhcp_overview_checks]
+def samba_access_checks(open_page, settle, check, out, text):
+    """§9: the share's smb.conf rights next to the folder's rights per account, and a real client-side listing (B11)."""
+    pg = open_page("#/svc/samba/shares", samba())
+    pg.locator(".main tr", has_text="lac-test-share").first.click()
+    settle(pg)
+    d = pg.locator(".drawer").inner_text()
+    check("samba: a share shows smb.conf vs folder rights per account with the result", "alice" in d and "쓰기 실패" in d and "group smbgroup" in d, d[:600])
+    pg.keyboard.press("Escape")
+    pg.locator(".main button", has_text="서버에 묻기").click()
+    settle(pg)
+    check("samba: the server's announced shares come from a real client request", "디스크 공유 1개" in text(pg) and "IPC$" in text(pg), text(pg)[-500:])
+    pg.close()
+
+
+CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks, editor_apply_checks, entry_checks, dns_flag_checks, time_sync_checks, mariadb_rights_checks, tomcat_ops_checks, dhcp_overview_checks, samba_access_checks]

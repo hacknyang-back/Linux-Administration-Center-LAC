@@ -12,7 +12,7 @@ from lac.core.runner import Runner
 
 from test_remote import sshd  # noqa: F401 — fixture: a throwaway non-root sshd on 127.0.0.1
 
-ROUTES = ["/api/infra", "/api/infra/ssh", "/api/infra/ssh/sessions", "/api/infra/nfs", "/api/infra/samba", "/api/infra/dns", "/api/infra/dns/query",
+ROUTES = ["/api/infra", "/api/infra/ssh", "/api/infra/ssh/sessions", "/api/infra/nfs", "/api/infra/samba", "/api/infra/samba/access", "/api/infra/samba/probe", "/api/infra/dns", "/api/infra/dns/query",
           "/api/infra/dns/compare", "/api/infra/time", "/api/infra/dhcp", "/api/infra/dhcp/events", "/api/infra/nginx", "/api/infra/apache", "/api/infra/mariadb",
           "/api/infra/tomcat", "/api/infra/http"]
 
@@ -742,3 +742,33 @@ def test_tomcat_war_paths_and_log_files(client, monkeypatch):
                          "/var/log/tomcat9/localhost_access_log.2026-12-12.txt"]
     del listing["/var/log/tomcat9"]
     assert client.get("/api/infra/tomcat").json()["logs"] is None          # unreadable folder: unknown, not "no logs"
+
+
+def test_samba_access_route_compares_smb_conf_with_the_directory(client, monkeypatch, tmp_path):
+    """§9: per valid user/group, what smb.conf allows next to what the directory allows; unknown accounts are unknown."""
+    d = tmp_path / "share"
+    d.mkdir()
+    d.chmod(0o750)
+    me = __import__("pwd").getpwuid(__import__("os").getuid()).pw_name
+    grp = __import__("grp").getgrgid(__import__("os").getgid()).gr_name
+    tp = f"[global]\n\tworkgroup = LAB\n[lab]\n\tpath = {d}\n\tread only = No\n\tvalid users = {me} @{grp} lac-test-nobody\n"
+    ids = {me: (0, f"{grp}\n"), "lac-test-nobody": (1, "")}
+    _server(monkeypatch, cmds={"testparm": (0, tp), "getfacl": (1, ""),
+                               "id": lambda argv: (0, f"{__import__('os').getuid()}\n") if argv[1] == "-u" and argv[-1] == me
+                               else ids.get(argv[-1], (1, "")) if argv[1] == "-nG" else (1, "")}, which=("testparm",))
+    r = client.get("/api/infra/samba/access", params={"share": "lab"}).json()
+    rows = {x["principal"]: x for x in r["rows"]}
+    assert r["path"] == str(d) and r["mode"].endswith("750")
+    assert rows[me]["smb_write"] is True and rows[me]["fs"]["write"] is True and rows[me]["verdict"] == "write"
+    assert rows[f"@{grp}"]["fs"] == {"read": True, "write": False, "via": f"group {grp}"} and rows[f"@{grp}"]["verdict"] == "fs_denies_write"
+    assert rows["lac-test-nobody"]["fs"] is None and rows["lac-test-nobody"]["verdict"] == "unknown"
+    assert client.get("/api/infra/samba/access", params={"share": "nope"}).status_code == 404
+
+
+def test_samba_probe_lists_announced_shares_or_says_refused(client, monkeypatch):
+    _server(monkeypatch, cmds={"smbclient": (0, "Disk|lab|LAC lab share\nIPC|IPC$|IPC Service (Samba 4.15)\n")}, which=("smbclient",))
+    d = client.get("/api/infra/samba/probe").json()
+    assert d["shares"][0] == {"type": "Disk", "name": "lab", "comment": "LAC lab share"} and d["error"] is None
+    _server(monkeypatch, cmds={"smbclient": (1, "session setup failed: NT_STATUS_ACCESS_DENIED\n")}, which=("smbclient",))
+    d = client.get("/api/infra/samba/probe").json()
+    assert d["shares"] == [] and "NT_STATUS_ACCESS_DENIED" in d["error"]

@@ -620,6 +620,73 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         out["_source"] = calls
         return out
 
+    @app.get("/api/infra/samba/access")
+    def infra_samba_access(request: Request, share: str, sess=Depends(require)):
+        """One share: what smb.conf allows each valid user/group (read only, read/write list) next to what the shared
+        directory's mode and ACL allow them (stat, getfacl, id). Without 'valid users' the owner, owning group and
+        others are shown. An account that does not exist here is unknown, never 'denied'."""
+        from ..core.actions import acl as AC
+        from ..core.actions import samba as SB
+        ex = ex_for(request)
+        with trace() as calls:
+            tp = ex.run(["testparm", "-s", "--suppress-prompt"]) if ex.which("testparm") else None
+            shares = SB.parse_testparm(tp.stdout) if tp is not None and tp.returncode == 0 else {}
+            sh = shares.get(share)
+            if not sh or share == "global":
+                raise HTTPException(404, "no share of that name")
+            path = sh.get("path")
+            try:
+                st_ = ex.stat(path) if path else None
+            except OSError as e:
+                st_, why = None, str(e)
+            else:
+                why = None if path else "no path"
+            fa = ex.run(["getfacl", "-p", "--", path]) if st_ else None
+            acl = AC.parse(fa.stdout) if fa is not None and fa.returncode == 0 else None
+
+            def account(name):
+                u = ex.run(["id", "-u", "--", name])
+                g = ex.run(["id", "-nG", "--", name])
+                if u.returncode or g.returncode or not u.stdout.strip().isdigit():
+                    return None
+                return int(u.stdout.strip()), set(g.stdout.split())
+
+            principals = SB._names(sh.get("valid users"))
+            if not principals and st_:
+                principals = [st_["owner"], f"@{st_['group']}", "*"]
+            if (sh.get("guest ok", sh.get("public", "no")) or "").lower() in ("yes", "true", "1"):
+                principals.append((shares.get("global", {}).get("guest account") or "nobody"))
+            rows = []
+            for p_ in dict.fromkeys(principals):
+                if p_ == "*":                                  # any other account: the 'other' bits
+                    uid, groups, user, kind = -1, set(), "", "other"
+                elif p_.startswith(("@", "+", "&")):           # a member of that group who is not the owner
+                    uid, groups, user, kind = -1, {p_.lstrip("@+&")}, "", "group"
+                else:
+                    acc = account(p_)
+                    uid, groups, user, kind = (*acc, p_, "user") if acc else (None, set(), p_, "user")
+                fs = SB.fs_access(st_, acl, user, uid, groups) if st_ and uid is not None else None
+                w = SB.smb_write(sh, user, groups)
+                rows.append({"principal": p_, "kind": kind, "smb_write": w, "fs": fs, "verdict": SB.verdict(w, fs)})
+        return {"share": share, "path": path, "error": why, "owner": st_ and st_["owner"], "group": st_ and st_["group"],
+                "mode": st_ and st_["mode_octal"], "acl": None if acl is None else [e for e in acl if e["scope"] == "access"],
+                "rows": rows, "_source": calls}
+
+    @app.get("/api/infra/samba/probe")
+    def infra_samba_probe(request: Request, sess=Depends(require)):
+        """smbclient -N -L //127.0.0.1 -g on the selected server: the shares the running smbd really announces to an
+        anonymous client. Refused listing is an answer too (map to guest = never / restrict anonymous)."""
+        ex = ex_for(request)
+        with trace() as calls:
+            if not ex.which("smbclient"):
+                return {"installed": False, "_source": calls}
+            r = ex.run(["smbclient", "-N", "-L", "//127.0.0.1", "-g"], timeout=20)
+        shares = [{"type": p[0], "name": p[1], "comment": p[2] if len(p) > 2 else ""} for p in (ln.split("|") for ln in r.stdout.splitlines())
+                  if len(p) >= 2 and p[0] in ("Disk", "IPC", "Printer")]
+        err = next((ln.strip() for ln in (r.stderr + "\n" + r.stdout).splitlines() if "NT_STATUS" in ln or "failed" in ln.lower()), "")
+        return {"installed": True, "returncode": r.returncode, "shares": shares, "error": err or (None if r.returncode == 0 else f"exit {r.returncode}"),
+                "_source": calls}
+
     @app.get("/api/infra/mariadb")
     def infra_mariadb(request: Request, sess=Depends(require)):
         from ..core.actions import web as WB

@@ -59,11 +59,17 @@ def start_sshd(d: Path):
                               f"AuthorizedKeysFile {d / 'authorized_keys'}\nUsePAM no\nPasswordAuthentication no\n"
                               "KbdInteractiveAuthentication no\nStrictModes no\n")
     subprocess.run(["/usr/sbin/sshd", "-f", str(d / "config"), "-E", str(d / "log")], check=True)
-    for _ in range(50):
-        if (d / "pid").exists():
-            break
+    # sshd creates the pid file before writing the number: wait for the content, not only the file
+    for _ in range(100):
+        pid = (d / "pid").read_text().strip() if (d / "pid").exists() else ""
+        if pid.isdigit():
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=0.5).close()
+                return port, int(pid)
+            except OSError:
+                pass
         time.sleep(0.1)
-    return port, int((d / "pid").read_text())
+    raise RuntimeError(f"temporary sshd did not start: {(d / 'log').read_text()[-300:] if (d / 'log').exists() else 'no log'}")
 
 
 def fixture(real: dict, lang: str) -> dict:

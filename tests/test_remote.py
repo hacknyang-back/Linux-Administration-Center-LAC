@@ -69,10 +69,18 @@ def sshd(tmp_path):
                               f"AuthorizedKeysFile {ak}\nUsePAM no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n"
                               "StrictModes no\n")
     subprocess.run(["/usr/sbin/sshd", "-f", str(d / "config"), "-E", str(d / "log")], check=True)
-    for _ in range(50):
-        if (d / "pid").exists():
-            break
+    # ready = the pid file has the number AND the port accepts a connection (the file alone can come first: a test
+    # that connects before sshd listens fails at random — one cause of the intermittent remote failures, O-4)
+    for _ in range(100):
+        if (d / "pid").exists() and (d / "pid").read_text().strip().isdigit():
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=0.5).close()
+                break
+            except OSError:
+                pass
         time.sleep(0.1)
+    else:
+        pytest.fail(f"temporary sshd did not start: {(d / 'log').read_text()[-300:] if (d / 'log').exists() else 'no log'}")
     yield {"port": port, "authorized_keys": ak}
     os.kill(int((d / "pid").read_text()), 15)
 

@@ -6,6 +6,18 @@ import { listCard, mono, badge, row, warn, deny, wrap } from './common.js';
 import { prov } from './prov.js';
 
 addStrings({
+  'smb.access': ['Who can do what: smb.conf vs the shared folder', '누가 무엇을 할 수 있나: smb.conf 와 공유 폴더 권한'], 'smb.who': ['Account / group', '계정 / 그룹'],
+  'smb.fs': ['Folder (mode, ACL)', '폴더 (권한, ACL)'], 'smb.result': ['Result for a client', '클라이언트가 겪는 결과'], 'smb.others': ['any other account', '그 밖의 계정'],
+  'smb.no_account': ['no such account here', '이 서버에 없는 계정'], 'smb.raw_perm': ['ls -ld and getfacl output', 'ls -ld 와 getfacl 출력'],
+  'smb.access_unknown': ['The comparison could not be made', '비교할 수 없습니다'],
+  'smb.access_p': ['Both must allow it: Samba checks smb.conf, then the kernel checks the folder as that Linux account. Parent folders and the account\'s smbpasswd entry are not evaluated here.', '둘 다 허용해야 합니다: Samba 가 smb.conf 를 보고, 그다음 커널이 그 Linux 계정으로 폴더 권한을 확인합니다. 상위 폴더와 smbpasswd 등록 여부는 여기서 판단하지 않습니다.'],
+  'smb.v.write': ['can read and write', '읽기·쓰기 가능'], 'smb.v.read': ['read only', '읽기만 가능'], 'smb.v.fs_denies_write': ['smb.conf allows writing, the folder does not: writes fail', 'smb.conf 는 쓰기를 허용하지만 폴더가 막음: 쓰기 실패'],
+  'smb.v.fs_denies': ['the folder denies access: the share cannot be opened', '폴더 권한이 막음: 공유를 열 수 없음'], 'smb.v.smb_read_only': ['folder writable, smb.conf read only: read only', '폴더는 쓰기 가능, smb.conf 가 읽기 전용: 읽기만'],
+  'smb.v.unknown': ['unknown', '알 수 없음'],
+  'smb.probe': ['What the server announces (anonymous client)', '서버가 알리는 공유 (익명 클라이언트)'], 'smb.probe_run': ['Ask the server', '서버에 묻기'],
+  'smb.no_smbclient': ['smbclient is not installed on this server (apt install smbclient), so no client-side check can be made.', '이 서버에 smbclient 가 없어 클라이언트 쪽 확인을 할 수 없습니다 (apt install smbclient).'],
+  'smb.announced': ['{n} disk shares announced', '디스크 공유 {n}개를 알림'],
+  'smb.probe_p': ['A real SMB request from this server to itself. An access-denied answer is a result too (anonymous listing refused); hidden shares ($ or browseable = no) are not listed.', '이 서버가 자기 자신에게 보낸 실제 SMB 요청입니다. 접근 거부도 결과입니다(익명 목록 거부). 숨긴 공유($ 또는 browseable = no)는 목록에 없습니다.'],
   'smb.conf_open': ['Open smb.conf [{s}]', 'smb.conf [{s}] 열기'],
   'smb.shares': ['Shares (effective configuration)', '공유 (적용 설정)'], 'smb.no_shares': ['No share.', '공유가 없습니다.'],
   'smb.conf_error': ['testparm could not read the configuration, so the shares are unknown.', 'testparm 이 설정을 읽지 못해 공유를 알 수 없습니다.'],
@@ -44,6 +56,35 @@ function banners(data, ws) {
   return [data.conf_error ? deny(t('smb.conf_error'), h('div.small.mono', data.conf_error)) : null, data.error ? ws.blocked(data.error) : null].filter(Boolean);
 }
 
+// smb.conf (config) next to the directory's mode/ACL (config of the filesystem) for each principal: where the two disagree
+// a client sees 'access denied' although the share looks writable, or a read-only share hides a writable folder
+const VERDICT = { write: ['ok', 'smb.v.write'], read: ['info', 'smb.v.read'], fs_denies_write: ['err', 'smb.v.fs_denies_write'],
+  fs_denies: ['err', 'smb.v.fs_denies'], smb_read_only: ['warn', 'smb.v.smb_read_only'], unknown: ['', 'smb.v.unknown'] };
+const rw = fs => fs ? `${fs.read ? 'r' : '-'}${fs.write ? 'w' : '-'}` : '?';
+function accessTable(a) {
+  if (a.failed) return warn(t('smb.access_unknown'), h('div.small.mono', a.failed));
+  if (a.error) return warn(t('smb.access_unknown'), h('div.small.mono', a.error));
+  return h('div.stack', { style: { gap: '6px' } },
+    h('div.row', { style: { gap: '8px', flexWrap: 'wrap', alignItems: 'center' } }, h('b.small', t('smb.access')), prov('config'),
+      h('span.mono.small', `${a.owner}:${a.group} ${a.mode}`), a.acl?.some(e => e.name || e.tag === 'mask') ? badge('info', 'ACL') : null),
+    h('div.table-wrap', h('table.t', h('thead', h('tr', [t('smb.who'), 'smb.conf', t('smb.fs'), t('smb.result')].map(x => h('th', x)))),
+      h('tbody', a.rows.map(r => h('tr', h('td.mono', r.principal === '*' ? t('smb.others') : r.principal),
+        h('td', badge(r.smb_write ? 'warn' : '', r.smb_write ? 'read/write' : 'read only')),
+        h('td.mono.small', r.fs ? `${rw(r.fs)} · ${r.fs.via}` : h('span.muted', t('smb.no_account'))),
+        h('td', badge(VERDICT[r.verdict][0], t(VERDICT[r.verdict][1])))))))),
+    h('p.tiny.muted', t('smb.access_p')));
+}
+
+async function probe(out, ws) {
+  clear(out, loading());
+  let d;
+  try { d = await ws.get('/api/infra/samba/probe'); } catch (e) { return void clear(out, deny(String(e.detail || e))); }
+  if (!d.installed) return void clear(out, h('div.muted.small', t('smb.no_smbclient')));
+  clear(out, h('div.stack', { style: { gap: '6px' } }, h('div.row', { style: { gap: '8px' } }, d.error ? badge('warn', d.error) : badge('ok', t('smb.announced', { n: d.shares.filter(s => s.type === 'Disk').length })), prov('probe')),
+    d.shares.length ? h('div.mono.small', d.shares.map(s => h('div', `${s.type.padEnd(7)} ${s.name}  ${s.comment}`))) : null,
+    h('p.tiny.muted', t('smb.probe_p')), sourceLine(d._source)));
+}
+
 async function shareDetail(ws, sh) {
   const box = h('div', loading());
   ws.detail(`[${sh.name}]`, h('div.stack', { style: { gap: '10px' } },
@@ -54,10 +95,11 @@ async function shareDetail(ws, sh) {
     h('b.small', t('smb.path_perm')), box));
   if (!sh.path) return void clear(box, h('div.muted.small', t('smb.no_path')));
   try {
-    const d = await ws.get('/api/files/detail', { path: sh.path });
-    clear(box, h('div.stack', { style: { gap: '8px' } }, h('pre.code.plain.small', [d.ls_output, d.acl].filter(Boolean).join('\n\n')),
+    const [d, a] = await Promise.all([ws.get('/api/files/detail', { path: sh.path }), ws.get('/api/infra/samba/access', { share: sh.name }).catch(e => ({ failed: String(e.detail || e) }))]);
+    clear(box, h('div.stack', { style: { gap: '8px' } }, accessTable(a),
+      h('details.small', h('summary', t('smb.raw_perm')), h('pre.code.plain.small', [d.ls_output, d.acl].filter(Boolean).join('\n\n'))),
       h('a.btn.sm', { href: `#/permissions?path=${encodeURIComponent(sh.path)}` }, icon('folder', 'sm'), t('smb.open_files_page')),
-      sourceLine(d._source || [`ls -ld -- ${sh.path}`, `getfacl -p -- ${sh.path}`])));
+      sourceLine([...(d._source || [`ls -ld -- ${sh.path}`, `getfacl -p -- ${sh.path}`]), ...(a._source || [])])));
   } catch (e) {
     clear(box, warn(String(e.detail || e)));
   }
@@ -90,6 +132,10 @@ export const tabs = [
       { key: 'ops', label: '', render: r => lac.has(r.name) ? h('button.btn.sm.danger', { onclick: e => { e.stopPropagation(); ws.action({ action: 'samba.share_remove', title: `${t('inf.nfs_remove')}: ${r.name}`, iconName: 'x', fixed: { name: r.name } }); } }, t('inf.nfs_remove')) : null }],
     data.shares, { empty: t('smb.no_shares'), kind: 'loaded', onRow: r => shareDetail(ws, r),
       actions: [h('button.btn.sm.primary', { onclick: () => addShare(ws) }, icon('plus', 'sm'), t('inf.smb_add'))] }));
+    const out = h('div');
+    el.append(card(t('smb.probe'), h('div.stack', { style: { gap: '8px' } }, h('div.row', { style: { gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
+      h('span.mono.small', 'smbclient -N -L //127.0.0.1'), ws.running() ? h('button.btn.sm.primary', { onclick: () => probe(out, ws) }, t('smb.probe_run')) : ws.notRunning()), out),
+    { actions: [prov('probe')] }));
   } },
   { id: 'users', label: ['Users', '사용자'], icon: 'user', render(el, data, ws) {
     el.append(...banners(data, ws));

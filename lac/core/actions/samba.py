@@ -242,3 +242,65 @@ register(Action(
               "pdbedit -L 은 Samba 사용자, smbstatus 는 지금 연결된 공유(-S), 세션(-b), 열린 파일(-L)을 보여줍니다."),
     params=[], plan=lambda a, ctx: [Step(["pdbedit", "-L"])] + [Step(["smbstatus", f], ok_codes=(0, 1)) for f in ("-S", "-b", "-L")],
 ))
+
+
+# ------------------------------------------------------------------ share ↔ filesystem (spec §9: show the relation)
+def _bits(mode_octal: str, who: int) -> str:
+    """who 0 = owner, 1 = group, 2 = other → 'rwx' with '-' (from the last three octal digits)."""
+    d = int(mode_octal[-3:][who])
+    return "".join(c if d & b else "-" for c, b in (("r", 4), ("w", 2), ("x", 1)))
+
+
+def fs_access(st: dict, acl: list | None, user: str, uid: int, groups: set[str]) -> dict:
+    """What a user may do in a shared DIRECTORY by mode + POSIX ACL, in the kernel's order: owner, named user (ACL, after the
+    mask), the groups (owning group and named groups; any match decides, the mask applies), others. A directory needs x to
+    be entered: read = r+x (list and open), write = w+x (create, rename, delete). Parent directories are not evaluated."""
+    def res(p: str, via: str) -> dict:
+        return {"read": "r" in p and "x" in p, "write": "w" in p and "x" in p, "via": via}
+    if uid == 0:
+        return {"read": True, "write": True, "via": "root"}
+    if uid == st["uid"]:
+        return res(_bits(st["mode_octal"], 0), "owner")
+    entries = [e for e in (acl or []) if e["scope"] == "access"]
+    named = next((e for e in entries if e["tag"] == "user" and e["name"] == user), None)
+    if named:
+        return res(named["effective"], f"acl user {user}")
+    matched = []
+    if st["group"] in groups:
+        own = next((e for e in entries if e["tag"] == "group" and not e["name"]), None)
+        matched.append((own["effective"] if own else _bits(st["mode_octal"], 1), f"group {st['group']}"))
+    matched += [(e["effective"], f"acl group {e['name']}") for e in entries if e["tag"] == "group" and e["name"] and e["name"] in groups]
+    if matched:
+        best = max(matched, key=lambda m: (("w" in m[0] and "x" in m[0]), ("r" in m[0] and "x" in m[0])))
+        return res(best[0], best[1])
+    return res(_bits(st["mode_octal"], 2), "other")
+
+
+def _names(v: str | None) -> list[str]:
+    return [x for x in re.split(r"[\s,]+", v or "") if x]
+
+
+def smb_write(share: dict, user: str, groups: set[str]) -> bool:
+    """Write access by smb.conf alone: 'read only' (default yes) / writable, then 'read list' and 'write list' (smb.conf(5))."""
+    member = lambda lst: any(n == user or (n.startswith(("@", "+")) and n.lstrip("@+&") in groups) for n in _names(lst))
+    if member(share.get("read list")):
+        return False
+    if member(share.get("write list")):
+        return True
+    ro = share.get("read only", share.get("readonly"))
+    w = share.get("writable", share.get("writeable", share.get("write ok")))
+    if ro is not None:
+        return ro.strip().lower() in ("no", "false", "0")
+    return (w or "").strip().lower() in ("yes", "true", "1")
+
+
+def verdict(smb_w: bool, fs: dict | None) -> str:
+    if fs is None:
+        return "unknown"
+    if not fs["read"]:
+        return "fs_denies"
+    if smb_w and not fs["write"]:
+        return "fs_denies_write"            # smb.conf allows it, the directory does not: writes fail with access denied
+    if not smb_w and fs["write"]:
+        return "smb_read_only"              # the directory would allow it, smb.conf does not
+    return "write" if smb_w else "read"
