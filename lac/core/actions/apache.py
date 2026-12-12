@@ -77,7 +77,7 @@ def _guards(a, ctx):
         raise V.ValidationError("port", f"port {a['port']} is opened by another LAC site ({owners[0]}): use another port, "
                                 "or port 80 (ports.conf) for several names on one port")
     path = paths(a["name"])[0]
-    g = []
+    g = W.port_guard(ctx, a["port"], "apache2")
     if ctx.executor.exists(path):
         g.append(Guard("confirm", T(f"lac-{a['name']} exists: its configuration is replaced.", f"lac-{a['name']} 가 이미 있어 설정을 바꿉니다.")))
     return g

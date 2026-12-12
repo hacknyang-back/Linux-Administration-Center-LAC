@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from remote_harness import FX, NAME, RESULTS, add_server, c, do, fixture, srv, summary  # noqa: E402
 
-PORT, HOST, ROOT = 8443, "tls.lac-test.example", "/srv/lac-test-tls"
+PORT, HOST, ROOT = 8443, "tls.lac-test.example", "/srv/lac-test-tls"     # PORT: the first free of 8443, 9443, 10443 on the node
 CRT, KEY = "/etc/ssl/lac/nginx-tlstest.crt", "/etc/ssl/lac/nginx-tlstest.key"
 T, was = None, None
 
@@ -33,11 +33,17 @@ def local(*argv, stdin=""):
 def main():
     global T, was
     T = add_server(NAME, srv["user"])
+    global PORT
+    busy = {ln.split()[3].rsplit(":", 1)[1] for ln in FX.run(["ss", "-Htln"]).stdout.splitlines() if len(ln.split()) > 3}
+    taken, PORT = PORT, next(p for p in (8443, 9443, 10443) if str(p) not in busy)
     was = FX.run(["sh", "-c", "dpkg-query -W -f '${Status}' nginx 2>/dev/null | grep -c 'install ok installed'; true"]).stdout.strip() == "1"
     do(T, "package.install", {"packages": ["nginx"]}, ("success", "no_change"))
     fixture(["sh", "-c", f"install -d {ROOT} && echo lac-tls-ok > {ROOT}/index.html"])
     site = {"name": "tlstest", "port": PORT, "server_names": [HOST], "mode": "static", "root": ROOT, "upstream": "", "tls": "self-signed"}
 
+    if PORT != taken:           # another program holds 8443 on this node: LAC must refuse, and write nothing
+        do(T, "web.site_set", {**site, "port": taken}, "failed", confirm=True, label=f"(port {taken} busy → deny)")
+        check("nothing was written for the refused port", FX.run(["sh", "-c", "ls /etc/nginx/sites-enabled/lac-tlstest 2>/dev/null | wc -l"]).stdout.strip() == "0")
     r = do(T, "web.site_set", site, "success")
     check("plan: openssl req -x509 before the site file", any("openssl" in s["display"] and "-x509" in s["display"] for s in r["steps"]))
     st = FX.run(["sudo", "-n", "stat", "-c", "%a %U", KEY, CRT]).stdout.split()

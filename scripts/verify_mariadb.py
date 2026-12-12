@@ -19,6 +19,7 @@ from lac.core.queries import topology as QT  # noqa: E402
 from lac.core.executor import LocalExecutor  # noqa: E402
 
 DB, U, P1, P2 = "lac_test_app", "lac_test_app", "Lac-Db-Pass-1", "Lac'Db\\Pass-2"
+BIND = "/etc/mysql/mariadb.conf.d/99-lac-test-bind.cnf"
 T = None
 
 
@@ -47,7 +48,7 @@ def main():
     print("\n== A. made with the CLI → shown")
     root_sql("CREATE DATABASE lac_test_cli; CREATE USER 'lac_test_cli'@'localhost'; GRANT SELECT ON lac_test_cli.* TO 'lac_test_cli'@'localhost'")
     p = panel()
-    check("CLI database, account and grant listed", "lac_test_cli" in p.get("databases", []) and {"user": "lac_test_cli", "host": "localhost"} in p.get("users", [])
+    check("CLI database, account and grant listed", "lac_test_cli" in p.get("databases", []) and ("lac_test_cli", "localhost") in [(u["user"], u["host"]) for u in p.get("users") or []]
           and any(g["db"] == "lac_test_cli" and g["level"] == "read" for g in p.get("grants", [])), str(p.get("grants")))
 
     print("\n== B. guards")
@@ -79,6 +80,9 @@ def main():
     check("old password refused, new one works", login(P1, "SELECT 1").returncode != 0 and login(P2, "SELECT CURRENT_USER()").stdout.strip() == f"{U}@localhost")
 
     print("\n== F. WAS → DB: account for the manager's IP")
+    # the probe needs a MariaDB that listens on the node's LAN address (default: 127.0.0.1 only); removed in cleanup
+    if FX.run(["sh", "-c", "ss -Htln 'sport = :3306' | grep -qv '127.0.0.1'"]).returncode:
+        fixture(["sh", "-c", f"printf '[mysqld]\\nbind-address = 0.0.0.0\\n' > {BIND} && systemctl restart mariadb"])
     before = QT.app_probe(LocalExecutor(None), "DB", srv["host"], 3306)
     do(T, "db.mariadb_user_set", {"user": U, "host": mgr_ip, "password": P1}, "success")
     after = QT.app_probe(LocalExecutor(None), "DB", srv["host"], 3306)
@@ -105,6 +109,7 @@ def main():
 def cleanup():
     root_sql(f"DROP DATABASE IF EXISTS {DB}; DROP DATABASE IF EXISTS lac_test_cli; DROP USER IF EXISTS '{U}'@'localhost'; "
              f"DROP USER IF EXISTS 'lac_test_cli'@'localhost'")
+    FX.run(["sudo", "-n", "sh", "-c", f"test -f {BIND} && rm -f {BIND} && systemctl restart mariadb; true"])
     FX.run(["sudo", "-n", "sh", "-c", "rm -f /root/lac-secret-*; mariadb -N -e \"SELECT user, host FROM mysql.user WHERE user LIKE 'lac\\_test%'\""])
     r = root_sql("SELECT COUNT(*) FROM mysql.user WHERE user LIKE 'lac\\_test%'; SHOW DATABASES LIKE 'lac\\_test%'")
     print("   leftovers (accounts, dbs):", r.stdout.split(), "mariadb:", FX.run(["systemctl", "is-active", "mariadb"]).stdout.strip())

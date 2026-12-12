@@ -16,7 +16,7 @@ import re
 from .. import managed
 from .. import validators as V
 from ..registry import Action, Check, Guard, Param, Step, T, register
-from ..remote import ansible_step, command_step, same_argv
+from ..remote import ansible_step, command_step, root_argv, same_argv
 from .nfs import SYSTEM
 
 AVAIL, ENABLED = "/etc/nginx/sites-available", "/etc/nginx/sites-enabled"
@@ -123,6 +123,25 @@ def _upstream(v, ctx):
     if v and not URL_RE.fullmatch(v):
         raise V.ValidationError("upstream", "http://host:port[/path]")
     return v or ""
+
+
+def port_guard(ctx, port: int, daemon: str) -> list[Guard]:
+    """A port another program listens on: the web server cannot open it. Its reload still reports success, so without this
+    the site is written and enabled, and the next restart of the server fails. Owner names need root (the helper, or
+    `sudo -n` on a remote server); when they cannot be read, nothing is claimed here and the helper decides at run time."""
+    r = ctx.executor.run(root_argv(ctx, ["ss", "-Htlnp", f"sport = :{port}"]))
+    names = sorted(set(re.findall(r'\("([^"]+)"', r.stdout))) if not r.returncode else []
+    if not names or daemon in names:
+        return []
+    who = ", ".join(names)
+    return [Guard("deny", T(f"Port {port} is already used by {who}: {daemon} cannot open it (a reload would still report success, "
+                            f"and the next restart of {daemon} would fail). Choose another port.",
+                            f"{port} 포트는 이미 {who} 이(가) 사용 중이라 {daemon} 이(가) 열 수 없습니다 (reload 는 성공으로 보이지만 "
+                            f"{daemon} 의 다음 재시작이 실패합니다). 다른 포트를 고르세요."))]
+
+
+def _nginx_guards(a, ctx):
+    return _site_guards(a, ctx) + port_guard(ctx, a["port"], "nginx")
 
 
 def _site_guards(a, ctx):
@@ -237,7 +256,7 @@ register(Action(
             Param("mode", kind="choice", choices=["static", "proxy"], default="static"),
             Param("root", kind="path", default="", validate=_root), Param("upstream", default="", validate=_upstream),
             Param("tls", kind="choice", choices=["off", "self-signed"], default="off")],
-    guards=_site_guards, plan=_set_plan, remote=_set_plan, undo=_undo,
+    guards=_nginx_guards, plan=_set_plan, remote=_set_plan, undo=_undo,
     cli=lambda a: ([f"sudo openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj /CN={_cn(a)} -keyout {tls_paths(a['name'])[1]} -out {tls_paths(a['name'])[0]}"]
                    if a.get("tls") == "self-signed" else [])
     + [f"sudoedit {site_paths(a['name'])[0]}", f"sudo ln -s {site_paths(a['name'])[0]} {site_paths(a['name'])[1]}",
