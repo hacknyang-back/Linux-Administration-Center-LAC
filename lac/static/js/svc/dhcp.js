@@ -6,6 +6,7 @@ import { h, clear, icon, card, loading, sourceLine, dataTable, kv, fmt } from '.
 import { prov } from './prov.js';
 
 addStrings({
+  'dhcp.conf_open': ['Open dhcpd.conf', 'dhcpd.conf 열기'],
   'dhcp.partial': ['Some of the configuration is not understood by LAC, so what is shown here may be only a part of it:', '해석하지 못한 구성이 있습니다. 아래에 보이는 것은 설정의 일부일 수 있습니다:'],
   'dhcp.conf_error': ['dhcpd.conf could not be read, so subnets and reservations are unknown (not empty).', 'dhcpd.conf 를 읽지 못해 서브넷과 예약을 알 수 없습니다 (없는 것이 아닙니다).'],
   'dhcp.leases_error': ['The lease file could not be read, so leases are unknown (not zero).', '임대 파일을 읽지 못해 임대를 알 수 없습니다 (0개가 아닙니다).'],
@@ -64,6 +65,7 @@ function usage(sn) {
     h('div.small', t('dhcp.usage_v', { u: used, size: sn.stats.size, free: sn.stats.free })));
 }
 
+const DHCPD_CONF = '/etc/dhcp/dhcpd.conf';
 function subnetCard(sn, data, ws) {
   return card(h('span.mono', sn.subnet), h('div.stack', { style: { gap: '10px' } },
     h('div.row', { style: { gap: '6px', flexWrap: 'wrap' } },
@@ -79,7 +81,9 @@ function subnetCard(sn, data, ws) {
         h('div', `default-lease-time ${sn.lease_time || '—'} · max-lease-time ${sn.max_lease_time || '—'}`), h('div.tiny.muted', t('dhcp.inherit')))],
       sn.outer?.length ? [t('dhcp.outer', { n: sn.outer.length }), h('div.mono.small', { style: wrap }, sn.outer.map(x => h('div', x)))] : null,
       [t('dhcp.usage'), usage(sn)]])),
-  { actions: [prov('config'), sn.lac ? h('button.btn.sm.danger', { onclick: () => ws.action({ action: 'dhcp.subnet_remove', title: `${t('dhcp.remove')}: ${sn.iface}`, iconName: 'x', fixed: { interface: sn.iface } }) }, t('dhcp.remove')) : null] });
+  { actions: [prov('config'),
+    h('button.btn.sm', { title: DHCPD_CONF, onclick: () => ws.openFile(DHCPD_CONF) }, icon('eye', 'sm'), t('dhcp.conf_open')),
+    sn.lac ? h('button.btn.sm.danger', { onclick: () => ws.action({ action: 'dhcp.subnet_remove', title: `${t('dhcp.remove')}: ${sn.iface}`, iconName: 'x', fixed: { interface: sn.iface } }) }, t('dhcp.remove')) : null] });
 }
 
 const when = (ts, raw) => raw === 'never' ? t('dhcp.never') : ts ? h('span.small', { title: raw }, fmt.time(ts)) : h('span.small.muted', raw || '—');

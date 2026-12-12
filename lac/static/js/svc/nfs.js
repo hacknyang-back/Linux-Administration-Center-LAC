@@ -72,7 +72,9 @@ export const tabs = [
     if (data.error) el.append(ws.blocked(data.error));
     const rows = data.conf_error && !data.active_known ? null : data.compare;
     el.append(listCard(t('nfs.compare'), [
-      { key: 'path', label: t('inf.nfs_path'), sort: true, render: r => h('div', h('b.mono', { style: wrap }, r.path), h('div.tiny.muted.mono', r.file || '')) },
+      { key: 'path', label: t('inf.nfs_path'), sort: true, render: r => h('div', h('b.mono', { style: wrap }, r.path), r.file ? h('div.row', { style: { gap: '4px', alignItems: 'center', flexWrap: 'wrap' } }, h('span.tiny.muted.mono', r.file),
+        h('button.btn.sm.ghost', { title: r.file, onclick: () => ws.openFile(r.file) }, icon('eye', 'sm'), t('inf.cfg_open')),
+        h('button.btn.sm.ghost', { title: r.file, onclick: () => ws.openFile(r.file, true) }, icon('edit', 'sm'), t('inf.cfg_edit'))) : null) },
       { key: 'client', label: t('nfs.client'), sort: true, render: r => mono(r.client) },
       { key: 'state', label: t('nfs.state'), render: r => row(badge(STATE[r.state], t(`nfs.${r.state}`)), r.differs ? badge('err', t('nfs.differs')) : null) },
       { key: 'config', label: t('nfs.config'), render: r => mono(opts(r.config)) },

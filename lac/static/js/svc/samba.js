@@ -6,6 +6,7 @@ import { listCard, mono, badge, row, warn, deny, wrap } from './common.js';
 import { prov } from './prov.js';
 
 addStrings({
+  'smb.conf_open': ['Open smb.conf [{s}]', 'smb.conf [{s}] 열기'],
   'smb.shares': ['Shares (effective configuration)', '공유 (적용 설정)'], 'smb.no_shares': ['No share.', '공유가 없습니다.'],
   'smb.conf_error': ['testparm could not read the configuration, so the shares are unknown.', 'testparm 이 설정을 읽지 못해 공유를 알 수 없습니다.'],
   'smb.allowed': ['Allowed users (configured)', '허용 사용자 (설정)'], 'smb.path_perm': ['Linux permissions of the directory', '디렉터리의 리눅스 권한'],
@@ -38,6 +39,7 @@ export const load = api => api.get('/api/infra/samba');
 const yes = v => /^(yes|true|1)$/i.test(v || '');
 const raw = r => h('div', h('div.mono.tiny', { style: wrap }, r.raw), h('div.tiny.muted', t('smb.raw')));
 
+const SMB_CONF = '/etc/samba/smb.conf';
 function banners(data, ws) {
   return [data.conf_error ? deny(t('smb.conf_error'), h('div.small.mono', data.conf_error)) : null, data.error ? ws.blocked(data.error) : null].filter(Boolean);
 }
@@ -46,6 +48,9 @@ async function shareDetail(ws, sh) {
   const box = h('div', loading());
   ws.detail(`[${sh.name}]`, h('div.stack', { style: { gap: '10px' } },
     kv(Object.entries(sh).filter(([k]) => !['name', 'n'].includes(k)).map(([k, v]) => [k, mono(v)])),
+    h('div.row', { style: { gap: '6px', flexWrap: 'wrap' } },     // the share is a section of smb.conf: open it in the shared editor
+      h('button.btn.sm', { onclick: () => ws.openFile(SMB_CONF) }, icon('eye', 'sm'), t('smb.conf_open', { s: sh.name })),
+      h('button.btn.sm', { onclick: () => ws.openFile(SMB_CONF, true) }, icon('edit', 'sm'), t('inf.cfg_edit'))),
     h('b.small', t('smb.path_perm')), box));
   if (!sh.path) return void clear(box, h('div.muted.small', t('smb.no_path')));
   try {

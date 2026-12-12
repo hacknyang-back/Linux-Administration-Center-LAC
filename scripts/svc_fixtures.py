@@ -754,4 +754,34 @@ def editor_apply_checks(open_page, settle, check, out, text):
         d.rmdir()
 
 
-CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks, editor_apply_checks]
+def entry_checks(open_page, settle, check, out, text):
+    """§16: NFS export → its exports file, Samba share → smb.conf, DHCP subnet → dhcpd.conf, in the shared editor (B4)."""
+    def opened(pg, path):
+        pg.wait_for_timeout(600)
+        t_ = pg.locator(".modal .modal-title, .modal h2, .modal header").all_inner_texts()
+        ok = any(path in x for x in t_)
+        if pg.locator(".modal").count():
+            pg.keyboard.press("Escape")
+        return ok, t_
+    pg = open_page("#/svc/nfs/exports", nfs())
+    row = pg.locator(".main tbody tr").first
+    f = row.locator(".tiny.mono").first.inner_text().strip()
+    row.locator("button", has_text="열기").first.click()
+    ok, t_ = opened(pg, f)
+    check("entry nfs: an export row opens its exports file in the editor", bool(f) and ok, [f, t_])
+    pg.close()
+    pg = open_page("#/svc/samba/shares", samba())
+    pg.locator(".main tbody tr").first.click()
+    settle(pg)
+    pg.locator(".drawer button", has_text="smb.conf").first.click()
+    ok, t_ = opened(pg, "/etc/samba/smb.conf")
+    check("entry samba: a share opens smb.conf in the editor", ok, t_)
+    pg.close()
+    pg = open_page("#/svc/dhcp/pools", dhcp())
+    pg.locator(".main .card", has_text="dhcpd.conf").first.locator("button", has_text="열기").first.click()
+    ok, t_ = opened(pg, "/etc/dhcp/dhcpd.conf")
+    check("entry dhcp: a subnet opens dhcpd.conf in the editor", ok, t_)
+    pg.close()
+
+
+CHECKS = [nfs_checks, samba_checks, web_checks, app_checks, access_checks, kernel_checks, review_checks, audit_checks, explorer_checks, dashboard_checks, review2_checks, topology_checks, editor_leave_checks, unread_checks, editor_apply_checks, entry_checks]
