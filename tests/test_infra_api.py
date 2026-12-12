@@ -413,3 +413,33 @@ def test_nfs_unreadable_exports_is_said(client, monkeypatch):
     _read_answers(monkeypatch, {"nfs.read": [(0, EXPORTFS)]})
     d = client.get("/api/infra/nfs").json()
     assert "Permission denied" in d["conf_error"] and {c["state"] for c in d["compare"]} == {"unknown"}
+
+
+TESTPARM = "[global]\n\tworkgroup = LAB\n[lac-test]\n\tpath = /srv/lac-test\n\tread only = No\n\tvalid users = alice\n"
+LOCKS = ("Locked files:\nPid          User(ID)   DenyMode   Access      R/W        Oplock           SharePath   Name   Time\n"
+         "--------------------------------------------------\n"
+         "4242         1000       DENY_NONE  0x120089    RDONLY     NONE             /srv/lac-test   a.txt   Fri Dec 12 10:00:00 2026\n\n"
+         "Byte range locks:\nPid        dev:inode       R/W  start     size      SharePath   Name\n"
+         "-------------------------------------------------------\n4242  fd00:1  W  0  10  /srv/lac-test  a.txt\n")
+
+
+def test_samba_open_files_exclude_byte_range_rows(client, monkeypatch):
+    _server(monkeypatch, cmds={"testparm": (0, TESTPARM)}, which=("testparm",))
+    _read_answers(monkeypatch, {"samba.read": [(0, "alice:1000:\n"), (0, ""), (0, ""), (0, LOCKS)]})
+    d = client.get("/api/infra/samba").json()
+    assert [x["name"] for x in d["locks"]] == ["a.txt"] and d["users"] == ["alice"] and d["conf_error"] is None
+
+
+def test_samba_failed_reads_are_unknown_not_empty(client, monkeypatch):
+    _server(monkeypatch, cmds={"testparm": (1, "")}, which=("testparm",))
+    _read_answers(monkeypatch, {"samba.read": [(1, ""), (1, ""), (1, ""), (1, "")]})
+    d = client.get("/api/infra/samba").json()
+    assert d["shares"] is None and d["conf_error"]
+    assert (d["users"], d["connections"], d["sessions"], d["locks"]) == (None, None, None, None)
+
+
+def test_samba_permission_required_hides_every_runtime_list(client, monkeypatch):
+    _installed(monkeypatch)
+    d = client.get("/api/infra/samba").json()
+    assert d["error"]["status"] == "permission_required"
+    assert (d["users"], d["connections"], d["sessions"], d["locks"]) == (None, None, None, None)

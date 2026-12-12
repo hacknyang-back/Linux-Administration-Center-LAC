@@ -190,9 +190,41 @@ def nfs(state="running", known=True):
     return [_svc("nfs", state, "nfs-kernel-server", "nfs-server", "2049/tcp"), (re.compile(r"/api/infra/nfs$"), body)]
 
 
+def samba(state="running", known=True):
+    k = lambda v: v if known else None
+    body = {"installed": True, "global": {"workgroup": "LAB", "server role": "standalone server"}, "lac": ["lac-test-share"], "conf_error": None,
+            "shares": [{"name": "lac-test-share", "path": "/srv/lac-test-share", "read only": "No", "valid users": "alice"},
+                       {"name": "public", "path": "/srv/public/a-long-directory-name-for-wrapping", "guest ok": "Yes"}],
+            "users": k(["alice", "bob"]), "connections": k([{"share": "lac-test-share", "pid": "4242", "machine": "192.0.2.5"}]),
+            "sessions": k([{"pid": "4242", "user": "alice", "group": "alice", "machine": "192.0.2.5 (ipv4:192.0.2.5:51000)", "protocol": "SMB3_11",
+                            "encryption": "-", "signing": "partial(AES-128-CMAC)"}, {"raw": "odd line from another samba version"}]),
+            "locks": k([{"pid": "4242", "user_id": "1000", "mode": "DENY_NONE", "rw": "RDONLY", "path": "/srv/lac-test-share", "name": "report.txt",
+                         "time": "Fri Dec 12 10:00:00 2026"}]), "_source": SRC}
+    if not known:
+        body["error"] = {"status": "permission_required", "message": "smbstatus needs root"}
+    return [_svc("samba", state, "samba", "smbd", "445/tcp"), (re.compile(r"/api/infra/samba$"), body),
+            (re.compile(r"/api/files/detail"), {"ls_output": "drwxrws--- 2 root smbgroup 4096 Dec 12 /srv/lac-test-share", "acl": "user::rwx", "_source": SRC})]
+
+
+def samba_checks(open_page, settle, check, out, text):
+    pg = open_page("#/svc/samba/sessions", samba())
+    check("fixture samba: sessions, open files and unparsed rows are shown", "alice" in text(pg) and "report.txt" in text(pg) and "odd line from" in text(pg), text(pg)[:400])
+    pg.screenshot(path=out / "fixture-samba-sessions.png", full_page=True)
+    pg.close()
+    pg = open_page("#/svc/samba/sessions", samba(known=False))
+    check("fixture samba: unreadable sessions are unknown, not zero", "권한이 필요" in text(pg) and "알 수 없음" in text(pg) and "세션이 없습니다" not in text(pg), text(pg)[:400])
+    pg.close()
+    pg = open_page("#/svc/samba/shares", samba())
+    pg.locator(".main tr", has_text="lac-test-share").first.click()
+    settle(pg)
+    check("fixture samba: share detail shows directory permissions", "smbgroup" in pg.inner_text("body"))
+    pg.close()
+
+
 # (label, path, routes) of every console page the layout sweep visits
 def extra_pages():
-    return [("nfs-exports", "#/svc/nfs/exports", nfs()), ("nfs-conns", "#/svc/nfs/conns", nfs())]
+    return [("nfs-exports", "#/svc/nfs/exports", nfs()), ("nfs-conns", "#/svc/nfs/conns", nfs()),
+            ("samba-shares", "#/svc/samba/shares", samba()), ("samba-sessions", "#/svc/samba/sessions", samba())]
 
 
 def nfs_checks(open_page, settle, check, out, text):
@@ -208,4 +240,4 @@ def nfs_checks(open_page, settle, check, out, text):
     pg.close()
 
 
-CHECKS = [nfs_checks]
+CHECKS = [nfs_checks, samba_checks]

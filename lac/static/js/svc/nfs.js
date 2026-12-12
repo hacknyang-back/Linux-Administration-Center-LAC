@@ -30,6 +30,10 @@ addStrings({
   'inf.nfs_srv': ['NFS server (host or IP)', 'NFS 서버 (호스트 또는 IP)'],
 });
 
+addStrings({
+  'inf.nfs_path': ['Directory', '디렉터리'],
+});
+
 export const meta = { id: 'nfs', title: ['NFS', 'NFS'], audit: 'nfs.', client: true,
   desc: ['Exports in the files next to what is exported now, connections and mounts.', '파일의 공유 설정과 지금의 공유 상태, 연결과 마운트를 봅니다.'] };
 export const load = api => api.get('/api/infra/nfs');

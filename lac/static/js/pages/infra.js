@@ -11,15 +11,7 @@ import { CONSOLES } from '../svc/catalog.js';
 addStrings({
   'inf.desc': ['Network services on the selected server, read live: package (dpkg-query) → systemd unit (systemctl show) → processes → listening ports (ss -p as root). A port counts as the service\'s only when one of the unit\'s processes owns the socket.',
     '선택한 서버의 네트워크 서비스를 실시간으로 읽습니다: 패키지(dpkg-query) → systemd 유닛(systemctl show) → 프로세스 → LISTEN 포트(root 로 ss -p). 유닛의 프로세스가 소켓을 가진 경우에만 그 서비스의 포트로 봅니다.'],
-   'inf.nfs_remove': ['Remove', '삭제'], 'inf.nfs_manual': ['edit by hand', '직접 편집한 항목'], 'inf.nfs_path': ['Directory', '디렉터리'],
-  'inf.nfs_server': ['Server directory', '서버 디렉터리'],  
-  'inf.nfs_none': ['No exports configured.', '설정된 공유가 없습니다.'], 
-  'inf.smb': ['Samba shares & users', 'Samba 공유와 사용자'], 'inf.smb_desc': ['Shares are read from testparm -s (the effective smb.conf with defaults); LAC writes only its own [share] blocks, checked with testparm before the file is replaced. Samba users have their own password database (pdbedit -L); open connections come from smbstatus -S.',
-    '공유는 testparm -s(기본값이 합쳐진 실제 smb.conf)에서 읽습니다. LAC 는 자기 [공유] 블록만 쓰며 파일을 바꾸기 전에 testparm 으로 검사합니다. Samba 사용자는 별도 비밀번호 DB(pdbedit -L), 열린 연결은 smbstatus -S 입니다.'],
-  'inf.smb_add': ['Add share', '공유 추가'], 'inf.smb_name': ['Share name', '공유 이름'], 'inf.smb_valid': ['Allowed users / @groups (empty = any Samba user)', '허용 사용자 / @그룹 (비우면 모든 Samba 사용자)'],
-  'inf.smb_writable': ['Writable', '쓰기 허용'], 'inf.smb_unc': ['Client path', '클라이언트 경로'], 'inf.smb_who': ['valid users', '허용 사용자'], 'inf.smb_any': ['any Samba user', '모든 Samba 사용자'],
-  'inf.smb_open': ['Open now (smbstatus)', '지금 연결 (smbstatus)'], 'inf.smb_users': ['Samba users (pdbedit -L)', 'Samba 사용자 (pdbedit -L)'], 'inf.smb_user_add': ['Add Samba user', 'Samba 사용자 추가'],
-  'inf.smb_linux_user': ['Existing Linux user', '기존 Linux 사용자'], 'inf.smb_pw': ['Samba password', 'Samba 비밀번호'],
+   'inf.nfs_remove': ['Remove', '삭제'], 'inf.nfs_manual': ['edit by hand', '직접 편집한 항목'], 
   'inf.dns_ask': ['Query', '질의'], 
   'inf.time': ['Time synchronisation', '시간 동기화'], 'inf.time_desc': ['Read live: timedatectl show, and for chrony chronyc -N sources / tracking (state * = selected, reach = last 8 polls), for systemd-timesyncd timedatectl timesync-status. Upstream sources → this server → clients it serves (chrony allow, 123/udp).',
     '실시간 조회: timedatectl show, chrony 는 chronyc -N sources / tracking (상태 * = 선택됨, reach = 최근 8번 폴링), systemd-timesyncd 는 timedatectl timesync-status. 상위 소스 → 이 서버 → 이 서버가 시간을 주는 클라이언트(chrony allow, 123/udp).'],
@@ -93,52 +85,12 @@ export async function render(root, ctx) {
         svcButtons(s, run),
         units.length ? h('a.btn.sm', { href: `#/logs?unit=${units[0].unit}.service` }, icon('logs', 'sm'), t('inf.logs')) : null,
         s.id === 'ssh' && installed ? h('button.btn.sm', { onclick: () => ssh('') }, icon('key', 'sm'), t('inf.ssh')) : null,
-        s.id === 'samba' && installed ? h('button.btn.sm', { onclick: samba }, icon('folder', 'sm'), t('inf.smb')) : null,
         s.id === 'time' ? h('button.btn.sm', { onclick: time }, icon('clock', 'sm'), t('inf.time')) : null,
         s.id === 'nginx' && installed ? h('button.btn.sm', { onclick: nginx }, icon('server', 'sm'), t('inf.ngx')) : null,
         s.id === 'apache' && installed ? h('button.btn.sm', { onclick: apache }, icon('server', 'sm'), t('inf.ap')) : null,
         s.id === 'mariadb' && installed ? h('button.btn.sm', { onclick: mariadb }, icon('database', 'sm'), t('inf.mdb')) : null,
         s.id === 'tomcat' && installed ? h('button.btn.sm', { onclick: tomcat }, icon('server', 'sm'), t('inf.tc')) : null)),
       { iconName: 'server', actions: [h('span.badge', { class: cls }, t(key))], cls: `svc-${s.id}` });
-  }
-
-  async function samba() {
-    clear(sshBox, loading());
-    const d = await api.get('/api/infra/samba');
-    const lac = new Set(d.lac);
-    const yes = v => /^(yes|true|1)$/i.test(v || '');
-    const add = () => runAction({ action: 'samba.share_add', title: t('inf.smb_add'), iconName: 'folder',
-      values: { name: 'lac-test-share', path: '/srv/lac-test-share', writable: true, browseable: true, guest: false, valid_users: [], comment: '' },
-      fields: [{ name: 'name', label: t('inf.smb_name'), required: true }, { name: 'path', label: t('inf.nfs_path'), required: true },
-        { name: 'valid_users', label: t('inf.smb_valid'), type: 'list', full: true }, { name: 'writable', label: t('inf.smb_writable'), type: 'checkbox' },
-        { name: 'browseable', label: 'browseable', type: 'checkbox' }, { name: 'guest', label: 'guest ok', type: 'checkbox' }, { name: 'comment', label: 'comment', full: true }] }).then(samba);
-    const conns = n => d.connections.filter(c => c.share === n);
-    const shareRow = sh => h('div.vol-raid', h('div.row', { style: { gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
-        icon('folder'), h('b.mono', `[${sh.name}]`), lac.has(sh.name) ? h('span.badge.info', 'LAC') : h('span.tiny.muted', t('inf.nfs_manual')),
-        h('span.badge', { class: yes(sh['read only'] ?? 'yes') ? '' : 'warn' }, yes(sh['read only'] ?? 'yes') ? 'read only' : 'writable'),
-        yes(sh['guest ok']) ? h('span.badge.warn', 'guest ok') : null, h('div', { style: { flex: 1 } }),
-        lac.has(sh.name) ? h('button.btn.sm.danger', { onclick: () => runAction({ action: 'samba.share_remove', title: `${t('inf.nfs_remove')}: ${sh.name}`, iconName: 'x', fixed: { name: sh.name } }).then(samba) }, t('inf.nfs_remove')) : null),
-      h('div.infra-chain', { style: { marginTop: '8px' } },
-        h('div.infra-step', h('div.tiny.muted', t('inf.smb_unc')), h('div.mono.small', `\\\\server\\${sh.name}`)),
-        h('div.infra-arrow', '→'),
-        h('div.infra-step', h('div.tiny.muted', t('inf.smb_who')), h('div.mono.small', sh['valid users'] || t('inf.smb_any'))),
-        h('div.infra-arrow', '→'),
-        h('div.infra-step', h('div.tiny.muted', t('inf.nfs_server')), h('div.mono.small', sh.path || '—')),
-        h('div.infra-arrow', '→'),
-        h('div.infra-step', h('div.tiny.muted', t('inf.smb_open')), conns(sh.name).length ? conns(sh.name).map(c => h('div.mono.small', `${c.machine} (pid ${c.pid})`)) : h('span.muted.small', '—'))));
-    clear(sshBox, card(t('inf.smb'), h('div.stack', { style: { gap: '10px' } },
-      h('p.small.muted', t('inf.smb_desc')),
-      d.error ? h('div.guard.deny', icon('alert'), h('div', `${d.error.status}: ${d.error.message || ''}`)) : null,
-      h('div.small', h('span.muted', 'server role: '), h('span.mono', d.global['server role'] || '—'), h('span.muted', '  · workgroup: '), h('span.mono', d.global.workgroup || '—')),
-      d.shares.length ? d.shares.map(shareRow) : h('div.muted.small', t('inf.nfs_none')),
-      h('div.vol-h', t('inf.smb_users')),
-      h('div.row', { style: { gap: '6px', flexWrap: 'wrap', alignItems: 'center' } },
-        d.users.length ? d.users.map(u => h('span.badge', h('span.mono', u), h('button.btn.sm.ghost', { title: 'smbpasswd -x', onclick: () => runAction({ action: 'samba.user_remove', title: `smbpasswd -x ${u}`, iconName: 'x', fixed: { username: u } }).then(samba) }, '×'))) : h('span.muted.small', '—'),
-        h('button.btn.sm', { onclick: () => runAction({ action: 'samba.user_add', title: t('inf.smb_user_add'), iconName: 'user',
-          fields: [{ name: 'username', label: t('inf.smb_linux_user'), required: true }, { name: 'password', label: t('inf.smb_pw'), type: 'password', required: true }] }).then(samba) }, icon('plus', 'sm'), t('inf.smb_user_add'))),
-      sourceLine(d._source)),
-      { iconName: 'folder', actions: [h('button.btn.sm.primary', { onclick: add }, icon('plus', 'sm'), t('inf.smb_add'))] }));
-    sshBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   async function time() {

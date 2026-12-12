@@ -154,21 +154,28 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         ex, lang = ex_for(request), lang_of(request)
         with trace() as calls:
             installed = ex.which("testparm") is not None
-            shares = SB.parse_testparm(ex.run(["testparm", "-s", "--suppress-prompt"]).stdout) if installed else {}
+            tp = ex.run(["testparm", "-s", "--suppress-prompt"]) if installed else None
+            broken = tp is not None and tp.returncode != 0      # a broken smb.conf is not "no shares"
+            shares = SB.parse_testparm(tp.stdout) if tp is not None and not broken else {}
             lac = {k.split(" ", 1)[1] for k in MG.blocks(_read(ex, SB.CONF)) if k.startswith("samba ")} if installed else set()
-        out = {"installed": installed, "global": shares.pop("global", {}), "lac": sorted(lac), "users": [], "connections": [],
-               "shares": [{"name": k, **v} for k, v in shares.items()]}
+        glob = shares.pop("global", {})
+        out = {"installed": installed, "global": glob, "lac": sorted(lac),
+               "shares": None if broken else [{"name": k, **v} for k, v in shares.items()],
+               "conf_error": (tp.stderr or tp.stdout or f"testparm: exit {tp.returncode}").strip()[-400:] if broken else None,
+               "users": None, "connections": None, "sessions": None, "locks": None}        # None = not known
         if installed:
             r = runner_for(request).read("samba.read", {}, lang)
             calls += [st_.display for st_ in r.steps]
-            if r.status == "success" and len(r.steps) == 4:
-                out["users"] = SB.parse_pdbedit(r.steps[0].stdout)
-                out["connections"] = SB.parse_smbstatus_shares(r.steps[1].stdout)
-                # None = smbstatus failed (unknown); [] = it ran and reported nothing
-                out["sessions"] = SB.parse_smbstatus_sessions(r.steps[2].stdout) if r.steps[2].returncode == 0 else None
-                out["locks"] = SB.parse_smbstatus_locks(r.steps[3].stdout) if r.steps[3].returncode == 0 else None
-            else:
-                out["error"] = {"status": r.status, "message": r.message}
+            text = [st_.stdout if st_.returncode == 0 else None for st_ in r.steps] + [None] * (4 - len(r.steps))
+            out["users"] = None if text[0] is None else SB.parse_pdbedit(text[0])
+            out["connections"] = None if text[1] is None else SB.parse_smbstatus_shares(text[1])
+            out["sessions"] = None if text[2] is None else SB.parse_smbstatus_sessions(text[2])
+            # smbstatus -L prints a second table (byte range locks) after the open files: not open files
+            out["locks"] = None if text[3] is None else SB.parse_smbstatus_locks(text[3].split("Byte range locks:")[0])
+            if r.status != "success":
+                out["error"] = {"status": r.status, "message": r.message or next((st_.stderr for st_ in r.steps if st_.returncode), "")}
+            elif any(t is None for t in text):
+                out["error"] = {"status": "failed", "message": next((st_.stderr for st_ in r.steps if st_.returncode), "")}
         out["_source"] = calls
         return out
 
