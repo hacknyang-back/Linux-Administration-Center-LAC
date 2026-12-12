@@ -84,6 +84,42 @@
 - 콘솔의 작업 기록 링크가 모든 서버의 기록을 보여 주던 것 → `#/audit?target=` 로 그 서버만(모두 보기 단추 있음).
 - 1366×768 에서 요약 카드가 커서 탭이 화면 아래쪽에 있던 것, 12px 미만 글자, `type` 속성이 없는 입력칸의 기본 모양.
 
+### 요구사항 대조 후 보완 (2026-12-13, `3bd01ba` 이후)
+v1.1 지시와 전문 콘솔 요구사항을 코드·테스트와 항목별로 대조했다: [docs/REQUIREMENTS_TRACEABILITY.md](docs/REQUIREMENTS_TRACEABILITY.md).
+**`lac/core` 가 다시 바뀌어 root 헬퍼 재설치가 필요하다.**
+
+추가
+- 모든 콘솔 개요에 **서비스 구조 그림**(S§17): DHCP 서버 → 서브넷 → 풀 → 임대, DNS named → 영역 → 레코드 → 실제 응답, NFS → 공유 → 허용
+  클라이언트 → 연결된 클라이언트, Samba → 공유 → 접속 허용 대상 → 세션, Apache/Nginx → 가상 호스트 → 프록시 대상 → 실제 응답, Tomcat → 커넥터
+  → 애플리케이션, MariaDB → 데이터베이스 → 연결. 설정·기록으로 들어가는 연결은 점선, 실행 상태·실제 요청은 실선, 읽지 못한 단계는 "알 수 없음".
+- Samba: 공유마다 **smb.conf 의 허용과 폴더의 mode·ACL 을 계정·그룹별로 나란히** 놓고 클라이언트가 겪을 결과("smb.conf 는 쓰기 허용, 폴더가 막음:
+  쓰기 실패")를 보여 준다(`/api/infra/samba/access`). 이 서버가 자신에게 보내는 실제 SMB 목록 요청(`smbclient -N -L //127.0.0.1`, `/api/infra/samba/probe`).
+- DHCP 개요: 풀마다 남은 주소·router·DNS·임대 시간 표, 최근 24시간 DHCP 메시지 5개.
+- DNS: `dig` 응답의 `aa` 플래그(권한 있는 응답인지), 응답 서버, authority 절. 질의 유형에 SRV·SOA.
+- 시간 동기화: **지금 동기화** 액션 `time.sync_now` (chrony: `burst`·`waitsync`·`makestep`, timesyncd: 재시작). 시계가 바로 바뀔 수 있다는 경고.
+- MariaDB: 계정별 전역 권한 수준, 자원 카운터(최대 동시 연결·느린 쿼리·질의 수·접속 실패·버퍼 풀 데이터), 데이터베이스별 크기.
+- Tomcat: `.war` 경로와 시각, 애플리케이션별 재배포, Tomcat 로그 파일(catalina·localhost·access log) 보기.
+- Nginx·Apache·BIND(named)·Samba(smbd) 가 실행 중이면 콘솔 위쪽에 reload 버튼. NFS 공유·Samba 공유·DHCP 서브넷에서 설정 파일 열기·편집. 서비스 설정 목록에
+  `named.conf.local`·`named.conf.options`, `/etc/exports.d/lac.exports`.
+- 토폴로지: **한 서버 안의 서비스 간 연결**(`ss -tn state established`, 양 끝이 이 서버인 연결을 받는 서비스별로, 관찰 = 실선). 실행 중인 서비스가
+  없으면 `apt install` → `systemctl start` → `ss -lntp` 실습 안내. 카드에서 전문 콘솔로 이동, 중지된 서비스도 설정 열기·부팅 시 상태 표시.
+- 파일 고르기 대화상자에 권한(rwx·8진수) 열.
+- `tests/test_js_syntax.py`: 모든 화면 모듈을 ES 모듈로 문법 검사(`node --check 파일.js` 는 CommonJS 로 읽어 실제 오류를 놓쳤다).
+
+변경
+- 서비스 상태 이름을 콘솔·서비스 화면·토폴로지에서 하나로: `/api/infra` 가 토폴로지와 같은 판정(`discovered`)을 돌려주고 같은 문구를 쓴다
+  ("실행 중 · LISTEN 없음", "포트 충돌", "설정만 남음" 등).
+- 편집기: 검사할 수 있는 서비스는 **설정 검사가 성공해야 적용(reload/restart) 버튼이 켜진다.**
+- 원격 편집기 백업: 로컬과 같은 이름 형식, 저장할 때마다 같은 파일의 30일 지난 백업을 그 서버에서 지운다.
+
+수정
+- 패키지·유닛·소켓 표를 읽지 못하면 "미설치"·"중지"·"닫힘" 으로 보이던 것 → "확인 안 됨".
+- 토폴로지 역할 연결: 포트만 열리고 애플리케이션을 검사하지 않은 연결을 녹색(성공)으로 그리던 것 → 파란색 "애플리케이션 미검사". 관리 연결의 SSH 포트가
+  항상 22 로 보이던 것, 캐시된 읽기를 "방금" 이라고 하던 것.
+- 편집기의 "파일과 권한에서 보기" 가 저장하지 않은 편집을 묻지 않고 버리던 것.
+- Samba 권한 계산에서 소유자 ACL 항목(`user::`)을 그룹·기타의 "이름 있는 사용자" 로 잘못 맞추던 것, ACL 을 읽지 못하면 mode 만으로 계산하던 것.
+- 시험 도구가 임시 sshd 의 pid 파일만 보고 접속을 시작하던 것(가끔 실패하던 원격 시험의 원인 후보) → 포트가 접속을 받을 때까지 기다린다.
+
 ## [미게시] — 중앙 통합 대시보드 (브랜치 `feature/lac-v1.1-experience`)
 
 `lac/core`·root 헬퍼 변경 없음(헬퍼 재설치 불필요). `lac.db` 에 테이블 `fleet_last` 하나 추가. 설계·검증: [docs/FLEET_OVERVIEW.md](docs/FLEET_OVERVIEW.md).

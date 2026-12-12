@@ -29,12 +29,24 @@ LISTEN 소켓(`ss`, 소유 프로세스는 root 로 실행한 `ss -p` 일 때만
 
 추가 표시: 같은 포트를 원하는 설치된 서비스 쌍(nginx↔apache 80, **누군가 그 포트를 LISTEN 중일 때만**), 카탈로그에 없는 LISTEN 프로그램(루프백 전용 표시,
 `mysqld` 같은 이름이면 "≈ mariadb" 힌트), 로컬일 때 **LAC 관리 서버 자신**(PID, 127.0.0.1:포트). 원격일 때 LAC 관리 서버는
-대상 서버 밖에 있고 "SSH :22 관리 연결"로 이어집니다(방금 SSH 로 읽음 + 마지막 연결 테스트 시각).
+대상 서버 밖에 있고 "SSH :<그 서버의 SSH 포트> 관리 연결"로 이어집니다(읽은 시각 + 마지막 연결 테스트 시각. 캐시된 읽기는 "방금" 이라고 하지 않음).
 
 별칭 통합: ssh/sshd, mariadb/mariadbd/mysql/mysqld, apache2/httpd, smbd/nmbd …는 한 서비스로 묶습니다.
 
 **LISTEN ≠ 외부 접속 가능.** LISTEN 은 그 서버에서 프로그램이 기다린다는 뜻일 뿐입니다. 방화벽·바인드 주소·라우팅 때문에
-다른 컴퓨터에서 닿지 않을 수 있습니다. 실시간 보기는 그래서 초록 **연결선**을 그리지 않습니다(초록은 서비스 자신의 소켓 배지뿐).
+다른 컴퓨터에서 닿지 않을 수 있습니다. 실시간 보기는 그래서 LISTEN 으로부터 초록 **연결선**을 추측해 그리지 않습니다(초록은 서비스 자신의 소켓 배지뿐).
+
+**예외 — 관찰된 연결 (2026-12-13):** "이 서버 안의 서비스 간 연결" 은 `ss -tnH state established` 로 **지금 열려 있는** TCP 연결 중 양 끝이 모두
+이 서버인 것(같은 연결이 양쪽 끝에서 한 줄씩, 두 번 나타남)을 받는 쪽 카탈로그 서비스별로 묶어 실선으로 그립니다. 예: "이 서버의 프로그램 →
+MariaDB 3306/tcp · 127.0.0.1 에서 연결 3개". 추측이 아니라 관찰이지만 한계가 있습니다: root 없이 읽으므로 **접속한 프로그램 이름은 모르고**,
+연결은 열려 있는 동안만 보입니다(연결 풀은 계속 보이고, 한 번의 요청은 이미 끝났을 수 있음). 표를 읽지 못하면 "알 수 없음" 입니다.
+설정에서 유도한 관계(Nginx `proxy_pass` → Tomcat 등)는 그리지 않습니다. 개발 VM 에서 127.0.0.1:22 에 TCP 연결을 연 동안 `ssh 22/tcp 1개` 로
+나타나는 것을 확인했습니다(읽기만).
+
+**빈 상태:** 실행 중인 카탈로그 서비스가 하나도 없으면 `sudo apt install apache2` → `sudo systemctl start apache2` → `ss -lntp` → 새로고침
+실습을 안내합니다.
+
+**상태 이름:** 위 표의 상태 문구는 인프라 서비스 화면과 각 전문 콘솔 위쪽에서도 똑같이 쓰입니다(`/api/infra` 의 `discovered` = 같은 판정 함수).
 
 캐시: 대상별 20초(`cached`, 경과 초 표시). `지금 다시 읽기` = `?refresh=1`. API: `GET /api/discovery` (원격 대상 허용).
 
@@ -66,6 +78,8 @@ v1.0 과 같은 의미입니다. 서버 화면에서 지정한 역할로 Client 
 scanner), and shows each service as package → unit → PIDs → LISTEN sockets → config → actions with explicit states (running
 & owns its port — also on a non-default port opened by the unit's own process, client without port, running but not listening, owner unknown without root, port conflict, failed, stopped,
 config only, not installed, unreadable target = error). LISTEN never means reachable from elsewhere, so no green links are
-drawn there. The local view includes the LAC manager process; a remote view shows the manager outside, linked over SSH.
+drawn from LISTEN; the one exception is *observed* connections inside the server (`ss -tn state established`, both ends local, grouped by the
+listening service; the connecting program is not named without root). An empty server shows the apt install / systemctl start / ss -lntp exercise.
+The same state words are used on the services page and in every console. The local view includes the LAC manager process; a remote view shows the manager outside, linked over SSH.
 Verified on the dev VM with real apache2 / nginx / mariadb-server packages (run, stop, port-80 conflict, port 3307).
 20 s cache per target. *Roles* is the unchanged v1.0 WEB → WAS → DB view whose green links come only from real connection tests.

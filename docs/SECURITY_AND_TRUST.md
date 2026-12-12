@@ -124,3 +124,19 @@ PASS 는 "정의된 검사 범위에서 기준을 충족했고 증거가 있다"
 | DAST·악성코드·트래픽·strace | **재실행하지 않음** | v1.1 게시 전 재평가 필요 (§8) |
 
 새 잔여 위험: 원격 저장의 사전 검사–Ansible copy 사이 짧은 TOCTOU 창(대상 서버에 쓰기 권한이 있는 다른 계정이 그 사이 파일을 바꾸는 경우; copy 의 checksum 비교와 대상 백업이 완화).
+
+## 10. 전문 관리 콘솔 브랜치 (미게시, 2026-12-13)
+
+브랜치 `feature/lac-service-consoles` 도 `lac/` 를 바꾸므로 위 결과(§1–§9)를 이 브랜치의 PASS 로 쓰지 않는다. 보안·신뢰 화면은 계속
+"평가 후 코드가 바뀜" 을 표시하며, **평가 증거 파일은 갱신하지 않았다**(전체 평가를 다시 하지 않았기 때문).
+
+| 영역 | 이 브랜치에서 한 것 | 결과 |
+|---|---|---|
+| SAST·SCA·비밀정보 | `scripts/security/run_sast.sh` 재실행 (커밋 `c00ce6c` 기준) | Bandit·Semgrep(LAC 규칙 포함): `lac/` 의 새 항목 0. 시험 fixture 의 `0.0.0.0` 문자열 2건(코드가 아닌 시험 데이터). Gitleaks: 기존 vendor `xterm.js` 오탐 1건. pip-audit: ansible-core `PYSEC-2026-3458`(기존 항목) |
+| 새 조회 경로 | 모두 읽기. 콘솔은 변경을 기존 액션(미리보기 → 실행 → 검증 → 감사)으로만 한다 | Samba 권한 비교는 LAC 계정으로 `stat`·`getfacl`·`id`, 서버에 묻기는 이 서버 자신(127.0.0.1)에게 익명 `smbclient -N -L` 하나. 토폴로지의 서버 안 연결은 root 없이 `ss -tn state established`. 새 root 읽기 없음 |
+| 새 변경 액션 | `time.sync_now` (헬퍼 허용 목록, 고정 argv, 원격은 같은 argv) | 시계가 바뀔 수 있다는 경고. 관리 서버에서는 실행하지 않음 |
+| 민감정보 | Tomcat 커넥터는 대상 서버에서 필드만 추출(비밀번호·secret 제외). MariaDB 연결 목록은 SQL 문장(INFO)을 읽지 않음. 편집기 감사에 원문·Diff 없음 | 자동 테스트 |
+| 원격 편집기 백업 | 같은 파일의 30일 지난 백업을 셸 없이(`find … -delete`, Ansible command argv) 지움 | 127.0.0.1 임시 sshd + Ansible 로 시험. 별도 원격 서버 NOT VERIFIED |
+| DAST·악성코드·트래픽·strace | **재실행하지 않음** | 정식 게시 전 재평가 필요 (§8) |
+
+root 헬퍼: `lac/core` 가 바뀌어 설치된 헬퍼와 버전이 다르다. 재설치 전까지 root 작업은 `permission_required` 로 거부된다(몰래 설치하지 않음).

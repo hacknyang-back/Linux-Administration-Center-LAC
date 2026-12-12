@@ -32,19 +32,29 @@
 
 ## 서비스별로 볼 수 있는 것
 
-* **DNS**: 영역(view·방향·SOA), 레코드(영역 파일을 `named-checkzone` 으로 읽음), dig 질의, "파일 ↔ 실제 응답" 비교, `named-checkconf`.
-* **DHCP**: 서브넷·pool 사용률, 임대의 유효 기간(대상 서버 시각 기준), 예약, journal 의 DHCP 메시지.
+* **DNS**: 영역(view·방향·SOA), 레코드(영역 파일을 `named-checkzone` 으로 읽음), dig 질의(SRV·SOA 포함), "파일 ↔ 실제 응답" 비교, `named-checkconf`.
+  응답마다 `aa` 플래그(이 서버가 권한 있는 서버로 답했는지), 응답한 서버, authority 절을 보여 준다.
+* **DHCP**: 서브넷·pool 사용률, 임대의 유효 기간(대상 서버 시각 기준), 예약, journal 의 DHCP 메시지. 개요에 풀마다 남은 주소·router·DNS·임대 시간 표와
+  최근 24시간 DHCP 메시지 5개. 서브넷 카드에서 `dhcpd.conf` 열기·편집.
 * **NFS**: `/etc/exports`(+`exports.d`)의 설정과 `exportfs -v` 의 실제 공유를 (경로, 클라이언트) 단위로 대조(설정만·공유만·옵션 다름·알 수 없음),
-  2049 연결, 클라이언트 마운트와 마운트/해제.
+  2049 연결, 클라이언트 마운트와 마운트/해제. 공유 행마다 그 줄이 있는 설정 파일 열기·편집.
 * **Samba**: `testparm` 의 적용 설정, 공유 상세(디렉터리의 리눅스 권한), Samba 사용자, `smbstatus` 의 접속·세션·열린 파일.
+  공유 상세에 **"누가 무엇을 할 수 있나"** 표: valid users 의 계정·그룹마다(없으면 소유자·소유 그룹·그 밖의 계정, guest ok 이면 guest 계정)
+  smb.conf 가 허용하는 것(read only, read list, write list)과 폴더의 mode·ACL 이 허용하는 것(커널 순서: 소유자 → ACL 이름 있는 사용자(mask 적용) →
+  그룹 → 기타, 폴더는 x 가 있어야 들어갈 수 있음)을 나란히 두고, 클라이언트가 겪을 결과를 적는다. 공유 탭의 "서버에 묻기" 는 이 서버가 자신에게
+  보내는 실제 SMB 목록 요청(`smbclient -N -L //127.0.0.1 -g`)이다.
 * **Nginx / Apache**: 서버가 읽은 사이트, listen·root·proxy, 인증서 만료까지 남은 일수, 사이트별 로그, `nginx -T`/`apache2ctl` 검사,
   선택한 서버에서 보내는 실제 HTTP 요청.
-* **Tomcat**: `server.xml` 커넥터(비밀번호·secret 은 root 쪽에서 가림), 배포된 애플리케이션, 애플리케이션별 실제 HTTP 확인, 배포·해제.
+* **Tomcat**: `server.xml` 커넥터(비밀번호·secret 은 root 쪽에서 가림), 배포된 애플리케이션(`.war` 경로·시각), 애플리케이션별 실제 HTTP 확인,
+  배포·재배포·해제, Tomcat 로그 파일(`catalina.*.log`, `localhost.*.log`, access log, `catalina.out` 중 종류별 최신).
   Tomcat Manager 와 `tomcat-users.xml` 은 사용하지 않는다.
-* **MariaDB**: 데이터베이스·계정·DB 권한, 연결 목록(SQL 문장은 읽지 않음), 복제 상태, Galera. 기존 생성·삭제·권한 액션.
+* **MariaDB**: 데이터베이스(크기 포함)·계정(전역 권한 수준 포함)·DB 권한, 연결 목록(SQL 문장은 읽지 않음), 자원 카운터(최대 동시 연결·느린 쿼리·
+  질의 수·접속 실패·버퍼 풀 데이터 — 서버 시작 이후 누적), 복제 상태, Galera. 기존 생성·삭제·권한 액션.
 * **SSH/SFTP**: 파일에 적힌 값과 `sshd -T` 유효 값을 나란히(다르면 표시), 사용자 기준 평가(`-C user=`), Match 블록과 chroot 경로 점검,
   `authorized_keys` 키, 지금 로그인(`who`)·SSH TCP 연결(`ss`)·로그인 기록(`last`, `lastb`). `sshd_config` 를 직접 쓰는 버튼은 없다.
-* **시간 동기화**: timesyncd 와 chrony 를 각자의 항목·단위 그대로 표시, chrony 소스·허용 네트워크, **대상 서버의 날짜·시간대와 시간대 변경**.
+* **시간 동기화**: timesyncd 와 chrony 를 각자의 항목·단위 그대로 표시, chrony 소스·허용 네트워크, **대상 서버의 날짜·시간대와 시간대 변경**,
+  실행 중인 클라이언트에 맞춘 **지금 동기화**(`time.sync_now`: chrony 는 `chronyc burst 4/4` → `waitsync` → `makestep`, timesyncd 는 재시작).
+* 콘솔 위쪽의 상태는 토폴로지와 **같은 판정·같은 문구**다(`/api/infra` 의 `discovered`). Nginx·Apache·BIND·Samba 가 실행 중이면 reload 버튼이 있다.
 
 ## 커널 파라미터의 위치
 
@@ -61,6 +71,24 @@ TCP·ICMP = 네트워크 → 고급, `vm.swappiness`·`vm.dirty_ratio` = 저장�
 | 실행 상태 (실선) | 화면을 불러올 때 실행 중인 시스템에서 읽음 |
 | 실제 요청 (실선) | 실제 요청(dig, HTTP)을 보내 받은 응답 |
 | 로그 기록 (점선) | 과거 기록. 지금 상태가 아니다 |
+
+## 서비스 구조 그림 (S§17)
+
+모든 콘솔 개요의 첫 카드는 그 서비스의 사슬을 **콘솔이 이미 읽은 데이터로만** 그린다(`lac/static/js/svc/flow.js`). 새 조회는 없다.
+
+| 콘솔 | 사슬 |
+|---|---|
+| DHCP | 서비스 → 서브넷(설정) → 주소 풀(설정, 읽은 풀의 남은 주소) → 임대(`dhcpd.leases` 기록) |
+| DNS | 서비스 → 영역(적용 설정) → 레코드(설정) → 실제 응답(**아직 요청하지 않음** — 질의 탭에서 dig) |
+| NFS | 서비스 → 공유(설정) → 허용 클라이언트(설정) → 연결된 클라이언트(실행 상태) |
+| Samba | 서비스 → 공유(적용 설정) → 접속 허용 대상(valid users) → 세션(실행 상태) |
+| Apache/Nginx | 서비스 → 가상 호스트(적용 설정) → 리버스 프록시 대상(적용 설정) → 실제 응답(**아직 요청하지 않음** — HTTP 실측 탭) |
+| Tomcat | 서비스 → 커넥터(`server.xml`) → 애플리케이션(디스크의 배포) |
+| MariaDB | 서비스 → 데이터베이스(실행 상태) → 연결(실행 상태) |
+
+설정·기록으로 들어가는 연결은 **점선**, 실행 중인 시스템에서 읽은 것·실제 요청으로 들어가는 연결은 **실선**이다. 읽지 못한 단계는
+"알 수 없음 (읽지 못함)", 보내지 않은 요청은 "아직 요청하지 않음" 이며 0 이나 성공으로 그리지 않는다. 단계를 누르면 그 탭이 열린다.
+SSH 와 시간 동기화에는 요구사항(S§17)에 사슬이 없어 그리지 않았다.
 
 ## "읽지 못함" 은 "없음" 이 아니다
 
@@ -88,13 +116,15 @@ TCP·ICMP = 네트워크 → 고급, `vm.swappiness`·`vm.dirty_ratio` = 저장�
 root 조회는 설치된 root 헬퍼를 통해서만 한다(모두 읽기 전용으로 추가·확장: `samba.read`, `db.mariadb_read`, `tomcat.read`, 리뷰 후의 DNS·DHCP 해석).
 `lac/core` 가 바뀌었으므로 헬퍼를 다시 설치해야 한다(`sudo bash scripts/setup-privileged.sh`). 관리 서버 dev-linux-01 의 헬퍼는 2026-12-12 19:19 에
 설치돼 있고 프로젝트의 `lac/core` 와 같은 버전(`c5247071f695a30d`)임을 확인했다. **다른 컴퓨터에 배포할 때는 재설치가 필요**하며, 그 전에는 로컬
-root 작업이 `permission_required` 로 거부된다. 콘솔 D3 이후 작업은 `lac/core` 를 바꾸지 않았다.
+root 작업이 `permission_required` 로 거부된다. **2026-12-13 요구사항 대조 작업이 `lac/core` 를 다시 바꿨다**(`time.sync_now` 추가, 표를 읽지 못한
+상태, 토폴로지의 서버 안 연결, 원격 백업 정리, Samba 권한 계산) — 관리 서버의 헬퍼도 다시 이전 버전이며 재설치 전까지 root 조회·작업은 거부된다.
 
 ## API
 
 `GET /api/infra?only=<id>`, `/api/infra/ssh`, `/api/infra/ssh/sessions`, `/api/infra/nfs`, `/api/infra/samba`, `/api/infra/dns`,
 `/api/infra/dns/query`, `/api/infra/dns/compare`, `/api/infra/time`, `/api/infra/dhcp`, `/api/infra/dhcp/events`, `/api/infra/nginx`,
-`/api/infra/apache`, `/api/infra/mariadb`, `/api/infra/tomcat`, `/api/infra/http` (처리기 `lac/web/infra_api.py`), 그리고 `GET /api/sysconf/sysctl?keys=`
+`/api/infra/apache`, `/api/infra/mariadb`, `/api/infra/tomcat`, `/api/infra/http`, `/api/infra/samba/access?share=`, `/api/infra/samba/probe`
+(처리기 `lac/web/infra_api.py`), 그리고 `GET /api/sysconf/sysctl?keys=`
 (정확한 키 20개까지). 모두 조회이며, 변경은 기존 액션 경로(미리보기 → 실행 → 검증 → 감사)만 쓴다.
 
 ## 수업 예시
@@ -118,6 +148,12 @@ root 작업이 `permission_required` 로 거부된다. 콘솔 D3 이후 작업�
   "서버 본체(콘솔)" 로 보인다. 해석할 수 없는 `who` 줄은 버린다.
 * 콘솔 작업 기록 링크(`#/audit?q=…&target=…`)는 그 서버의 기록만 보여 준다. 기록은 서버 **이름**으로 저장되므로 이름을 바꾸기 전의 기록은 걸러지지 않는다.
 * 1366×768 에서 콘솔 탭은 화면 위쪽 절반에서 시작한다(헬퍼 안내 띠가 있으면 그 높이만큼 아래).
+* Samba "누가 무엇을 할 수 있나" 는 공유 폴더 하나만 본다: 상위 폴더의 x 권한, smbpasswd 등록 여부, `force user`·`force group`, `%U` 같은 치환,
+  `hosts allow` 는 판단하지 않는다. getfacl 로 ACL 을 읽지 못하면 소유자·root 만 판단하고 나머지는 "알 수 없음" 이다. "서버에 묻기" 는 익명 목록
+  요청이라 숨긴 공유(`$`, `browseable = no`)는 나오지 않고, 익명 목록을 막은 서버는 "접근 거부" 가 답이다. 둘 다 실제 Samba 서버에서는 확인하지 않았다.
+* 서비스 구조 그림의 개수는 콘솔이 읽은 목록의 개수다. MariaDB 연결 수에는 LAC 자신의 조회 연결이 들어갈 수 있다.
+* `time.sync_now` 는 관리 서버의 시계를 바꿀 수 있어 **실행하지 않았다**(미리보기만 확인). MariaDB 의 전역 권한·크기 SQL 은 헬퍼 재설치 전이라
+  실제 DB 에서 실행해 보지 못했다.
 
 ## 검증
 

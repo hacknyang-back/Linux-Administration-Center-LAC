@@ -36,6 +36,12 @@ CodeMirror 6 을 `lac/static/vendor/codemirror/cm6.js` 로 로컬 번들(CDN 없
 
 읽기는 **언제나 LAC 계정(원격은 SSH 계정) 권한**입니다. 편집기 때문에 root 로 읽는 경로나 범용 root 쓰기 API 는 없습니다.
 
+**강사가 학생 홈의 파일을 열 때:** 학생 홈이 `0750`(Ubuntu 22.04 기본: `/etc/login.defs` 의 `HOME_MODE`, `/etc/adduser.conf` 의 `DIR_MODE`, 이 VM 에서 확인)이면 LAC 계정은 그 안의 파일을 읽지 못하고 편집기는
+"권한 없음" 을 보여 줍니다. 이것은 의도한 동작입니다 — v1.1 지시(§2.3)가 "권한 없는 파일을 root 로 무조건 읽는 일반 API" 를 금지하므로,
+편집기에 root 읽기 우회를 만들지 않았습니다. 수업에서는 (1) 실습 파일을 `/srv`·`/tmp` 처럼 LAC 계정이 읽을 수 있는 곳에 두게 하거나,
+(2) 파일과 권한 화면에서 학생이 ACL 로 강사 계정에 읽기를 주게 하는(`setfacl -m u:<강사>:rx ~` 와 파일에 `r`) 실습으로 이어 가세요 —
+권한 거부 자체가 Linux 권한 수업의 소재입니다.
+
 ## 4. 저장 절차 (`file.save_text` 액션)
 
 1. 열 때의 버전 = `sha256:dev:inode:size:mtime_ns`. 저장 미리보기 시트에 diff(+/− 줄 수)와 실행할 내부 API·교육용 CLI 대응 명령 표시.
@@ -57,6 +63,8 @@ CodeMirror 6 을 `lac/static/vendor/codemirror/cm6.js` 로 로컬 번들(CDN 없
 * **활성 구성 검사** (`infra.check`: `nginx -t`, `apache2ctl configtest`, `sshd -t`, `named-checkconf -z`, `testparm -s`, `dhcpd -t`) — 범위 표시: *저장 후 서버의 실제 활성 구성 전체*.
   설정 파일을 실제로 해석하는 이 6개 서비스에만 제안합니다. NFS(`exportfs -v`), 시간(`timedatectl show`), MariaDB(`mariadb-admin ping`)의 명령은 편집한 파일을 읽지 않으므로 검사로 제안하지 않습니다.
 * **적용** — `service.reload <unit>` 또는 유닛 파일이면 `systemctl daemon-reload` (`service.daemon_reload`). 각각 별도 액션(미리보기·감사).
+  검사할 수 있는 서비스(위 6개)는 **검사가 성공할 때까지 적용 버튼이 꺼져 있습니다.** 검사가 실패하거나 실행되지 않으면 버튼은 계속 꺼져 있고
+  "검사를 통과하지 못해 적용하지 않음" 이 표시됩니다 — 문법 오류가 있는 설정으로 reload 해 서비스를 멈추는 일을 막습니다.
   reload 를 지원하지 않는 유닛(`systemctl show -p CanReload` 가 `no`, 예: `systemd-timesyncd`)에는 `service.restart` 를 제안합니다.
   reload 결과의 검증은 "유닛이 active" 까지입니다. `nginx -s reload` 처럼 신호만 보내고 끝나는 서비스는 직후 한두 요청이 이전
   설정으로 처리될 수 있으니 실제 요청(`curl`)으로 확인하세요(개발 VM 에서 관찰).
@@ -69,6 +77,10 @@ CodeMirror 6 을 `lac/static/vendor/codemirror/cm6.js` 로 로컬 번들(CDN 없
 * 읽기: 선택한 서버에서 SSH 계정 권한으로 `python3 -I -c <고정 읽기 스크립트> <경로> <최대 크기>` (로컬과 같은 코드).
 * 저장: 기존 Ansible 경로 — `file`(백업 디렉터리), `copy remote_src`(백업), `copy`(관리 서버의 0600 임시 파일 → 대상, owner/group/mode 지정). 시스템 파일은 연결 테스트에서 비밀번호 없는 sudo 가 확인된 경우만(`--become`). 실패는 실패로 표시.
 * 백업을 만든 뒤, 파일을 바꾸기 직전에 서버의 파일을 **다시 읽어** 연 버전과 다르면 저장하지 않습니다(2026-12-12 감사 후 추가, 127.0.0.1 sshd 로 시험).
+* 원격 백업 이름은 로컬과 같은 형식(`<경로 키>-<파일 이름>-<시각>-<임의값>.bak`)이고, 저장할 때마다 그 서버의 백업 폴더에서 **같은 파일의
+  30일(`REMOTE_BACKUP_DAYS`)보다 오래된 백업**을 지웁니다(`find . -maxdepth 1 -name '<키>-*.bak' -mtime +30 -delete`, 셸 없이 Ansible command).
+  방금 만든 백업과 다른 파일의 백업은 남습니다. 로컬은 파일마다 최신 10개를 남기는 방식 그대로입니다 — 원격은 SSH 로 목록을 정렬할 수 없어
+  기간 기준입니다(2026-12-13, 127.0.0.1 sshd + Ansible 로 시험).
 * 한계(문서화된 잔여 위험): 그 재확인과 Ansible copy 사이의 마지막 SSH 왕복 하나만큼의 TOCTOU 창은 남습니다(Ansible copy 에는 비교 후 교체 기능이 없음). 원격 xattr/ACL 은 보존할 수 없어 그런 파일은 읽기 전용.
 * 검증 범위: 자동 테스트는 **같은 컴퓨터의 임시 비root sshd(127.0.0.1)** 를 원격 대상으로 사용합니다. 별도 원격 서버(DB-01 등)에서의 저장은 v1.1 에서 **NOT VERIFIED** — VERIFICATION.md.
 

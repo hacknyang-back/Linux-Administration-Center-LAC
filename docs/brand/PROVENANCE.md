@@ -11,7 +11,7 @@
 
 | File | Size | sha256 | Used for |
 |---|---|---|---|
-| `lac/static/img/prompt-176.png` | 176 × 176 (native pixels) | `4eec0428564e4c175e09dc89eb9a7d67d8e8c21b15adbddad362cfe35ba6eca9` | login (64 px), dashboard accent (56 px), apple-touch icon |
+| `lac/static/img/prompt-176.png` | 176 × 176 (native pixels) | `4eec0428564e4c175e09dc89eb9a7d67d8e8c21b15adbddad362cfe35ba6eca9` | login (64 px), dashboard accent (72 px; 48 px under 560 px width), apple-touch icon |
 | `lac/static/img/prompt-96.png` | 96 × 96 (downscale) | `d4d43eceb14de2b3401b12da737174c783890a9f78fdfa0cbb1c6ba42292af69` | spare size |
 | `lac/static/img/prompt-64.png` | 64 × 64 (downscale) | `4577a6fbf72cc3768da5d5be200f6db0a91562e5edef228ddba592b5286f5bbb` | sidebar brand (30 px, 2× sharp), favicon 64 |
 | `lac/static/img/prompt-32.png` | 32 × 32 (downscale) | `669b8f4ab4e2ad2dc2a94a45e91da3d1f6b8880ada32fe5128bd3a3f5bd1bb83` | favicon 32 |

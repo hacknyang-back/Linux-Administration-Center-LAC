@@ -44,7 +44,7 @@ Reports: `docs/SECURITY_ASSURANCE_REPORT.md` (internal), `docs/SECURITY_AND_TRUS
 | 16 | Integrity | ✅ | hash, compare, baseline create/check | ✅ incl. tamper detection | |
 | 17 | Command Guide | ✅ | — | ✅ | ~50 curated commands, linked to actions; masonry layout |
 | 18 | Audit | ✅ | — | ✅ entries, detail view, no secrets stored | |
-| — | Config editor (v1.1) | ✅ | file.save_text, service.daemon_reload | ✅ local LAC-account saves (browser + tests) · ✅ remote via 127.0.0.1 sshd · 🟡 root-helper saves (helper reinstall pending) · 🟡 separate remote server | docs/EDITOR_GUIDE.md |
+| — | Config editor (v1.1) | ✅ | file.save_text, service.daemon_reload | ✅ local LAC-account saves (browser + tests) · ✅ remote via 127.0.0.1 sshd · ✅ root-helper saves on the dev VM (VERIFICATION.md v1.1, unit file + sshd_config) · 🟡 separate remote server | docs/EDITOR_GUIDE.md |
 | — | Live topology (v1.1) | ✅ | — (read) | ✅ local vs CLI · ✅ scenarios in tests · 🟡 real apache/nginx/mariadb (not installed on this VM) | docs/TOPOLOGY.md |
 | — | Fleet Overview (all servers, unreleased) | ✅ | — (read) | ✅ local vs CLI · ✅ SSH to 127.0.0.1 test sshd · 🟡 warning/critical states (fixtures only) · 🟡 separate remote server | docs/FLEET_OVERVIEW.md |
 | — | Security & Trust | ✅ | — (read-only, stored evidence) | ✅ 58 browser views (ko/en, light/dark, 1366–1920, 390), API tests | never runs a scanner; shows build-fingerprint match |
@@ -67,12 +67,37 @@ auto-rollback) + 9/9 (storage, LUKS).
 |---|---|---|
 | O-1 | **Trust Center 검증 상태가 현재 코드와 불일치** — `build_matches = False` (평가 증거의 `lac/` 지문 `1a533a28…`, 현재 `7a039f98…`). 증거는 `cee0e38` 기준이며 `c73516e` 까지는 일치했다. 이후 `lac/` 7개 파일 변경 | **미해결**. 증거를 갱신하지 않았다. 영향받는 검사를 다시 실행하기 전까지 평가 결과를 현재 코드의 것으로 말하지 않는다 |
 | O-2 | 통합 대시보드·개별 관리 기능의 **실제 원격 Linux 노드** 검증 (지금은 127.0.0.1 임시 sshd 와 가짜 데이터만) | 미검증 |
-| O-4 | `tests/test_editor.py::test_remote_read_and_ansible_save_over_real_ssh` 간헐 실패. 조사(2026-12-12): 이 시험은 127.0.0.1 sshd 를 거쳐 실제 사용자 홈의 `~/.cache/lac-editor-backups` 에 백업을 쓰고 "새 파일이 정확히 1개" 를 확인했다. 같은 컴퓨터에서 시험 두 개가 겹치면 서로의 백업을 세거나 지운다(반복 실행과 전체 실행을 동시에 돌려 2건 재현, 개수 2 와 0). 시험이 자기 실행 단계에 적힌 백업만 확인·삭제하도록 고쳤고, 수정 후 반복 30회와 전체 2회를 겹쳐 돌려 모두 통과. 단, 처음 기록한 실패(전체 1회)는 출력을 `passed\|failed` 로 걸러 보아 실패한 줄이 남지 않았다. 이전의 "검증 단계에서 실패" 라는 표현은 근거가 없었다 | 동시 실행 경합 1건 수정. 최초 1회 실패의 원인은 확정하지 못함(다시 나면 검증 항목·실행 단계가 오류 메시지에 남음) |
+| O-4 | `tests/test_editor.py::test_remote_read_and_ansible_save_over_real_ssh` 간헐 실패. 조사(2026-12-12): 이 시험은 127.0.0.1 sshd 를 거쳐 실제 사용자 홈의 `~/.cache/lac-editor-backups` 에 백업을 쓰고 "새 파일이 정확히 1개" 를 확인했다. 같은 컴퓨터에서 시험 두 개가 겹치면 서로의 백업을 세거나 지운다(반복 실행과 전체 실행을 동시에 돌려 2건 재현, 개수 2 와 0). 시험이 자기 실행 단계에 적힌 백업만 확인·삭제하도록 고쳤고, 수정 후 반복 30회와 전체 2회를 겹쳐 돌려 모두 통과. 단, 처음 기록한 실패(전체 1회)는 출력을 `passed\|failed` 로 걸러 보아 실패한 줄이 남지 않았다. 이전의 "검증 단계에서 실패" 라는 표현은 근거가 없었다 | 동시 실행 경합 1건 수정. 2026-12-13: 원인 후보 하나 더 수정 — 임시 sshd 가 pid 파일을 만든 직후(숫자를 쓰기 전, 또는 포트를 열기 전) 시험이 접속을 시작할 수 있었다(브라우저 시험에서 빈 pid 파일로 실제 1회 발생). 이제 pid 숫자와 포트 접속이 모두 될 때까지 기다린다(pytest fixture·브라우저 시험 모두). 최초 1회 실패가 이것이었는지는 확정하지 못함 |
 | O-3 | 공개 v1.0.1 은 선택 대상이 모든 탭에 공유된다(태그의 `api.js` 코드로 확인, v1.0.1 화면에서 재현하지는 않음) | 알려진 문제. 릴리스는 유지하기로 결정 |
 
-| O-5 | 전문 콘솔·전체 감사에서 `lac/core` 변경 → root 헬퍼를 다시 설치해야 함 | 관리 서버는 해결 (2026-12-12 23:53 사용자가 재설치, 설치본 버전 `d03022ccc9d12266` = 현재 `lac/core`, `current: True`). 다른 컴퓨터에 배포할 때는 재설치 필요. `verify_privileged.py --only infra` 는 관리 서버의 서비스를 바꾸므로 미실행 |
+| O-5 | 전문 콘솔·전체 감사에서 `lac/core` 변경 → root 헬퍼를 다시 설치해야 함 | 2026-12-12 23:53 재설치로 한 번 해결(`d03022ccc9d12266`). **2026-12-13 요구사항 대조 작업이 `lac/core` 를 다시 바꿔 관리 서버의 헬퍼도 다시 이전 버전** — 사용자가 `sudo bash scripts/setup-privileged.sh` 를 다시 실행해야 root 조회·작업이 동작한다. `verify_privileged.py --only infra` 는 관리 서버의 서비스를 바꾸므로 미실행 |
 | O-6 | 콘솔의 **실제 서비스 검증** 부족: BIND·dhcpd·NFS·Samba·Tomcat·chrony·복제·TLS 없음 (손으로 작성한 fixture 만). DB-01 은 등록돼 있지 않아 원격 검증 불가 | 미검증. 테스트 노드(DB-01) 주소·계정 등록과 호스트 키 지문 확인이 필요 |
 | O-7 | `bandit` B314 / semgrep `use-defused-xml` (`tomcat.parse_connectors`) | 감사 후 구조 변경: `tomcat.read` 가 대상 서버에서 `python3 -I` 스크립트로 `server.xml` 을 해석해 커넥터 필드만 JSON 으로 돌려준다. 정적 지적은 사라졌지만 해석은 여전히 표준 `xml.etree` 로 **대상 서버에서 root 로** 한다(파일은 root 소유). 정식 릴리스 전 보안 재평가에서 다시 확인 |
+
+## 요구사항 대조·보완 (2026-12-13, `3bd01ba` 이후)
+
+v1.1 지시(저장소 밖 원문)와 전문 콘솔 요구사항을 코드·테스트·실측과 항목별로 대조했다: [docs/REQUIREMENTS_TRACEABILITY.md](docs/REQUIREMENTS_TRACEABILITY.md).
+중앙 통합 대시보드와 디자인 시스템은 **지시 원문이 남아 있지 않아** 원문 대조를 하지 못했다(설계 문서 기준으로만 적음).
+
+| 영역 | 빠졌거나 불완전했던 것 → 한 일 | 근거 |
+|---|---|---|
+| 콘솔 공통 (S§17) | 서비스 구조 그림이 없었다 → 7개 콘솔 개요에 사슬(점선 = 설정·기록, 실선 = 실행 상태·실제 요청, 읽지 못함 = 알 수 없음) | `flow_checks` 15 |
+| Samba (S§9) | 공유 접근 검증·smb.conf ↔ 파일시스템 권한 관계가 원문 출력뿐 → 계정·그룹별 비교 표와 결과, `smbclient` 자기 요청. 구현 중 소유자 ACL 항목을 이름 있는 사용자로 잘못 맞추는 결함을 시험이 찾아 수정 | `tests/test_samba_access.py`, 라우트 시험 3, `samba_access_checks` |
+| DHCP (S§6.1) | 개요에 풀별 남은 주소·Router·DNS·임대 시간·최근 이벤트가 없었다 → 추가 | `dhcp_overview_checks` |
+| DNS (S§7.3) | 응답이 권한 있는 답인지(aa)·응답 서버가 없었다 → 추가, SRV·SOA 질의 | `tests/test_dns.py`, `dns_flag_checks` |
+| 시간 (S§14) | "시간 동기화 실행" 이 없었다 → `time.sync_now` | `tests/test_time_sync.py`, `time_sync_checks`(미리보기) |
+| MariaDB (S§12) | 전역 권한·자원 상태·DB 크기 → 추가 | 라우트 시험, `mariadb_rights_checks` |
+| Tomcat (S§11) | WAR 경로·재배포·Tomcat 로그 파일 → 추가 | 라우트 시험, `tomcat_ops_checks` |
+| Apache/Nginx 등 (S§10) | Reload 버튼 → 실행 중이면 표시 | `unread_checks` |
+| 편집기 연결 (S§16) | NFS 공유·Samba 공유·DHCP 서브넷에서 설정 열기 → 추가 | `entry_checks` |
+| 편집기 (D§2.5) | 검사 실패 뒤에도 적용 버튼이 켜졌다 → 검사 성공 전 꺼짐. 원격 백업이 지워지지 않았다 → 같은 파일의 30일 지난 백업 삭제. 저장하지 않은 편집을 버리던 링크 → 확인 | `editor_apply_checks`, `test_remote_save_prunes_old_backups_of_that_file_only`, `editor_leave_checks` |
+| 탐색기 (D§3.2) | 파일 고르기 대화상자에 권한 열이 없었다 → rwx·8진수 | `picker_checks` |
+| 토폴로지 (D§4) | 한 서버 안의 관계·빈 상태 설명이 없었다 → 관찰된 서버 안 연결, 실습 안내. 미검사 애플리케이션을 녹색으로 그리던 것, 캐시를 "방금" 이라 하던 것, SSH 포트 22 고정, 콘솔과 다른 상태 이름 → 수정 | `tests/test_discovery.py` (20), `topology_checks`, `topology_inside_checks`, `state_word_checks` |
+| 읽지 못한 표 | dpkg·systemctl·ss 를 읽지 못하면 "미설치"·"중지"·"닫힘" 으로 보였다 → "확인 안 됨" | `test_discovery.py`, `unread_checks` |
+| 시험 도구 | `node --check` 가 실제 문법 오류를 놓쳤다 → ES 모듈 검사 `tests/test_js_syntax.py`. 임시 sshd 준비 경합 → 포트 접속까지 대기 | — |
+
+결정으로 하지 않은 것(추적표 "결정(미구현)"): 강사의 학생 홈 root 읽기(D§2.3 금지 조항), 저장 전 서비스 문법 검사(새 root 경로 필요),
+Tomcat 앱별 중지(Manager 자격증명), CodeMirror 구문 강조 추가(번들 재빌드), 토폴로지·서비스 상세 Juice 시안(추가 호출 없음).
 
 ## 전체 제품 감사·수정 (2026-12-12, `5023ca9` 이후)
 
