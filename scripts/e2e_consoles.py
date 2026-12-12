@@ -140,6 +140,34 @@ def run(out: Path, tmp: Path, sshd_port: int):
         pg.screenshot(path=out / "fixture-dhcp-events-permission.png", full_page=True)
         pg.close()
 
+        # ------------------------------------------------------------- F3: reload, detail panel, editor, unreachable server
+        pg = open_page("#/svc/dns/records?zone=lab.test", X.dns())
+        pg.reload()
+        settle(pg)
+        check("reload keeps the tab and the chosen zone", "#/svc/dns/records?zone=lab.test" in pg.url and "lab.test" in main_text(pg)
+              and "records" in pg.url, pg.url)
+        pg.close()
+        pg = open_page("#/svc/samba/shares", X.samba())
+        pg.locator(".main tbody tr").first.click()
+        pg.wait_for_timeout(600)
+        check("a share row opens its detail panel", pg.locator(".drawer").count() == 1 and "lac-test-share" in pg.inner_text(".drawer"))
+        pg.screenshot(path=out / "fixture-samba-share-detail.png")
+        pg.close()
+        pg = open_page("#/svc/ssh")                  # this machine: reading sshd_config changes nothing
+        pg.locator(".main .cfg-path", has_text="sshd_config").first.locator("button", has_text="열기").click()
+        pg.wait_for_timeout(1500)
+        check("real: the configuration opens in the shared editor", pg.locator(".modal, .editor-modal, dialog").count() >= 1
+              and "sshd_config" in pg.inner_text("body"), pg.inner_text("body")[:200])
+        pg.screenshot(path=out / "real-ssh-config-editor.png")
+        pg.close()
+        down = api.post("/api/servers", json={"name": "lac-test-down", "host": "127.0.0.1", "port": 1, "username": getpass.getuser(), "user": getpass.getuser()}).json()
+        pg = open_page("#/svc/ssh", target=str(down["id"]))
+        t_down = main_text(pg)
+        check("unreachable server: said so, nothing from this machine and no 'not installed'",
+              "설치되어 있지 않" not in t_down and "openssh-server" not in t_down and ("연결" in t_down or "읽지 못" in t_down), t_down[:400])
+        pg.screenshot(path=out / "real-unreachable.png", full_page=True)
+        pg.close()
+
         # ------------------------------------------------------------- target pinning with a console open
         user = getpass.getuser()
         up = api.post("/api/servers", json={"name": "lac-test-up", "host": "127.0.0.1", "port": sshd_port, "user": user}).json()
