@@ -11,6 +11,8 @@ import { openEditorModal } from '../editor.js';
 import { CONSOLES } from '../svc/catalog.js';
 import { STATE_TONE } from '../svc/summary.js';
 import { prov } from '../svc/prov.js';
+import { diagram } from '../svc/flow.js';
+import { proxyChains, sshChains, timeChains } from '../svc/relations.js';
 
 addStrings({
   'topo.desc': ['Live: every service discovered on the selected server, from its own package, systemd, process and socket tables. Roles: the WEB → WAS → DB chain of the registered servers, with real connection tests.',
@@ -59,6 +61,10 @@ addStrings({
     'ss -tn state established 로 방금 관찰한 연결: 양 끝이 모두 이 서버인 TCP 연결을, 받는 쪽 서비스별로 묶었습니다. root 없이 읽어 접속한 프로그램 이름은 모르고 주소만 압니다. 연결은 열려 있는 동안만 보입니다(연결 풀은 계속 열려 있고, 한 번의 요청은 이미 끝났을 수 있음).'],
   'lv.links_none': ['No open connection between services right now.', '지금 서비스 사이에 열린 연결이 없습니다.'],
   'lv.links_unknown': ['unknown: the connection table could not be read', '알 수 없음: 연결 표를 읽지 못했습니다'],
+  'lv.rel': ['Relations of this server', '이 서버의 관계'], 'lv.rel_p': ['Reverse-proxy targets from the loaded web configuration, the time source, and the clients connected over SSH.',
+    '읽어 들인 웹 설정의 리버스 프록시 대상, 시간 소스, SSH 로 접속한 클라이언트입니다.'],
+  'lv.rel_proxy': ['Reverse proxy', '리버스 프록시'], 'lv.rel_time': ['Time synchronisation', '시간 동기화'], 'lv.rel_ssh': ['SSH connections', 'SSH 연결'],
+  'lv.rel_none': ['none', '없음'], 'lv.rel_unread': ['Not read, so missing from this picture: {e}', '읽지 못해 이 그림에 없는 것: {e}'],
   'lv.link_row': ['{n} connection(s) from {c}', '{c} 에서 연결 {n}개'], 'lv.local_proc': ['a local program', '이 서버의 프로그램'],
 });
 
@@ -119,6 +125,7 @@ export async function render(root, ctx) {
           h('div.lv-sec', h('span', t('lv.active')), h('span.badge', String(act.length))),
           h('div.lv-grid', act.length ? act.map(svc) : h('div.lv-empty.small', icon('info', 'sm'), h('span', t('lv.empty_p')))),
           act.length ? links(d) : null,
+          relations(),
           d.other_listeners.length ? [h('div.lv-sec', h('span', t('lv.others')), h('span.badge', String(d.other_listeners.length))), h('p.tiny.muted', t('lv.others_p')),
             h('div.lv-others', d.other_listeners.map(other))] : null,
           h('details.lv-rest', h('summary.lv-sec', h('span', t('lv.inactive')), h('span.badge', String(rest.length))), h('div.lv-grid.compact', rest.map(svc))))),
@@ -136,6 +143,20 @@ export async function render(root, ctx) {
           h('span.small.muted', t('lv.link_row', { n: l.count, c: l.clients.join(', ') })))))
         : h('div.small.muted', t('lv.links_none'));
     return h('div.lv-links', h('div.lv-sec', h('span', t('lv.links')), prov('runtime')), body, h('p.tiny.muted', t('lv.links_p')));
+  }
+
+  // configuration-derived and observed relations, each drawn with its own line (svc/flow.js)
+  function relations() {
+    const box = h('div.stack', { style: { gap: '10px' } }, loading());
+    const ws = { go: () => {} };
+    const part = (title, chains) => [h('b.small', title), chains.length ? diagram(ws, chains) : h('div.small.muted', t('lv.rel_none'))];
+    api.get('/api/infra/relations').then(r => {
+      clear(box,
+        r.unread.length ? h('div.guard.warn.small', icon('alert'), h('div', t('lv.rel_unread', { e: r.unread.join(', ') }))) : null,
+        ...part(t('lv.rel_proxy'), proxyChains(r.proxies)), ...part(t('lv.rel_time'), r.time.daemon ? timeChains(r.time) : []),
+        ...part(t('lv.rel_ssh'), sshChains(r.ssh.tcp, r.ssh.records_read)), sourceLine(r._source));
+    }).catch(e => clear(box, h('div.guard.deny.small', icon('x'), h('div', String(e.detail || e.message || e)))));
+    return h('div.lv-links.lv-rel', h('div.lv-sec', h('span', t('lv.rel'))), h('p.tiny.muted', t('lv.rel_p')), box);
   }
 
   function svc(s) {

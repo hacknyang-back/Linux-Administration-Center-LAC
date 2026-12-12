@@ -5,7 +5,8 @@ import { t, addStrings } from '../i18n.js';
 import { h, icon, card, kv, clear, loading, sourceLine, fmt } from '../ui.js';
 import { listCard, mono, badge, row, warn, deny, wrap, httpBox } from './common.js';
 import { prov } from './prov.js';
-import { flow, serverStage, names } from './flow.js';
+import { flow, diagram, serverStage, names } from './flow.js';
+import { proxyChains } from './relations.js';
 
 addStrings({
   'web.sites': ['Sites the server loaded', '서버가 읽은 사이트'], 'web.no_sites': ['No site.', '사이트가 없습니다.'],
@@ -19,6 +20,7 @@ addStrings({
   'web.targets': ['Proxy targets written in the configuration', '설정에 적힌 프록시 대상'], 'web.not_probed': ['not checked', '확인 안 함'],
   'web.probe_target': ['Request from the server', '서버에서 요청'], 'web.no_targets': ['No proxy target.', '프록시 대상이 없습니다.'],
   'web.root': ['Document root', '문서 루트'],
+  'web.proxy_map': ['Reverse proxy relations', '리버스 프록시 관계'],
   'web.open_file': ['Configuration file of this site', '이 사이트의 설정 파일'],
 });
 
@@ -108,6 +110,8 @@ export function webConsole(kind) {
         { label: t('flow.vhost'), kind: 'loaded', tab: 'sites', unknown: !ss, value: ss && String(ss.length), sub: ss && names(ss.map(K.names)) },
         { label: t('flow.proxy'), kind: 'loaded', tab: 'sites', unknown: !ss, value: targets && String(targets.length), sub: targets && names(targets, 2) },
         { label: t('flow.answer'), kind: 'probe', tab: 'probe', idle: true, value: t('flow.not_sent'), sub: 'HTTP' }])));
+      el.append(card(t('web.proxy_map'), data.proxies === null || data.proxies === undefined ? h('div.muted.small', t('svc.unknown'))
+        : data.proxies.length ? diagram(ws, proxyChains(data.proxies)) : h('div.muted.small', t('web.no_targets'))));
       el.append(card(t('web.sites'), kv([
         [t('web.sites'), sites(data) ? String(sites(data).length) : t('svc.unknown')],
         ['sites-available', mono(data.available.join(', '))], ['sites-enabled', mono(data.enabled.join(', '))],

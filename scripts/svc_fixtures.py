@@ -242,7 +242,11 @@ def web(kind, state="running", ok=True):
     else:
         sites = [{**base, "addr": "*:443", "name": "lab.test", "aliases": ["www.lab.test"], "line": 1, "root": None, "proxy": ["http://127.0.0.1:8080/"], "lac": False},
                  {**base, "addr": "*:80", "name": "plain.test", "aliases": [], "line": 9, "root": "/srv/www", "proxy": [], "lac": False, "tls": None, "includes": ["conf.d/x.conf"]}]
-    body = {"installed": True, "available": [name], "enabled": [name], key: sites if ok else None,
+    tg = lambda port, state, host="127.0.0.1": {"host": host, "port": port, "state": state, "connections": 2 if state == "connected" else 0, "local": host == "127.0.0.1"}
+    proxies = [{"server": kind, "file": file, "listen": ["443"], "names": ["lab.test"], "location": loc, "url": url, "upstream": up, "targets": tgs}
+               for loc, url, up, tgs in (("/", "http://127.0.0.1:8080", None, [tg(8080, "connected")]), ("/two", "http://127.0.0.1:8081", None, [tg(8081, "listening")]),
+                                         ("/gone", "http://127.0.0.1:9", None, [tg(9, "closed")]), ("/far", "http://backend_pool", "backend_pool", [tg(80, "unverified", "192.0.2.9")]))]
+    body = {"installed": True, "available": [name], "enabled": [name], key: sites if ok else None, "proxies": proxies if ok else None,
             "check": {"ok": ok, "output": "" if ok else "nginx: [emerg] unexpected end of file"}, "_source": SRC}
     return [_svc(kind, state, "nginx" if kind == "nginx" else "apache2", "nginx" if kind == "nginx" else "apache2", "80/tcp"),
             (re.compile(rf"/api/infra/{kind}$"), body),
@@ -251,6 +255,13 @@ def web(kind, state="running", ok=True):
 
 def web_checks(open_page, settle, check, out, text):
     for kind in ("nginx", "apache"):
+        pg = open_page(f"#/svc/{kind}/overview", web(kind))
+        lines = pg.locator(".card", has_text="리버스 프록시 관계").locator(".flow-row").evaluate_all(
+            "rows => rows.map(r => [...r.querySelectorAll('.flow-link')].pop().className.replace('flow-link ', ''))")
+        check(f"fixture {kind}: connected / listening / nothing there / other machine are four different lines",
+              lines == ["obs", "cfg", "down", "unv"], lines)
+        pg.locator(".card", has_text="리버스 프록시 관계").screenshot(path=out / f"fixture-{kind}-proxy.png")
+        pg.close()
         pg = open_page(f"#/svc/{kind}/probe", web(kind))
         before = text(pg)
         check(f"fixture {kind}: a proxy target is not shown as working before a request", "확인 안 함" in before and "HTTP 502" not in before, before[:400])
@@ -890,15 +901,16 @@ def flow_checks(open_page, settle, check, out, text):
              ("tomcat", tomcat(), 3), ("mariadb", mariadb(), 3)]
     for sid, routes, n in cases:
         pg = open_page(f"#/svc/{sid}/overview", routes)
-        f = pg.locator(".svc-flow")
+        f = pg.locator(".card", has_text="이 서비스의 구조").locator(".svc-flow")       # web consoles also draw proxy relations
         stages = f.locator(".flow-stage").count() if f.count() else 0
-        links = f.locator(".flow-link").evaluate_all("els => els.map(e => e.className)") if f.count() else []
+        links = f.locator(".flow-row .flow-link").evaluate_all("els => els.map(e => e.className)") if f.count() else []
         check(f"flow {sid}: the overview draws the service chain ({n} stages)", stages == n, [stages, links])
-        check(f"flow {sid}: configured links are dashed, observed links solid", f.count() and any("cfg" in c for c in links + ["cfg"]) and all(("cfg" in c) != ("obs" in c) for c in links), links)
+        check(f"flow {sid}: every line states its evidence (observed, configured, unverified or absent)",
+              bool(links) and all(len({"obs", "cfg", "unv", "down"} & set(c.split())) == 1 for c in links), links)
         # an arrow into a step that was not requested or not read is never drawn as observed (solid)
-        into = f.evaluate("el => [...el.querySelectorAll('.flow-link')].map(l => [l.className, l.nextElementSibling.className])") if f.count() else []
-        bad = [x for x in into if "obs" in x[0] and "unknown" in x[1]]
-        check(f"flow {sid}: no solid arrow into a step that was not requested or read", not bad, into)
+        into = f.evaluate("el => [...el.querySelectorAll('.flow-row .flow-link')].map(l => [l.className, l.nextElementSibling.className])") if f.count() else []
+        bad = [x for x in into if "unknown" in x[1] and "unv" not in x[0]]
+        check(f"flow {sid}: a step that was not requested or read is reached by a dotted 'not verified' line", not bad, into)
         if sid in ("dhcp", "samba") and f.count():
             f.scroll_into_view_if_needed()
             f.screenshot(path=out / f"fixture-flow-{sid}.png")
@@ -908,8 +920,8 @@ def flow_checks(open_page, settle, check, out, text):
     pg = open_page("#/svc/samba/overview", samba(known=False))
     st = pg.locator(".svc-flow .flow-stage.unknown").count()
     check("flow samba: unread sessions are an 'unknown' stage, not 0", st >= 1, st)
-    into = pg.locator(".svc-flow").evaluate("el => [...el.querySelectorAll('.flow-link')].map(l => [l.className, l.nextElementSibling.className])")
-    check("flow samba: the arrow into unread sessions is not solid", not [x for x in into if "obs" in x[0] and "unknown" in x[1]], into)
+    into = pg.locator(".svc-flow").evaluate("el => [...el.querySelectorAll('.flow-row .flow-link')].map(l => [l.className, l.nextElementSibling.className])")
+    check("flow samba: the line into unread sessions says 'not verified'", not [x for x in into if "unknown" in x[1] and "unv" not in x[0]], into)
     pg.close()
 
 
@@ -945,14 +957,14 @@ def topology_inside_checks(open_page, settle, check, out, text):
            "local_links": [{"to": "mariadb", "port": "3306/tcp", "count": 3, "clients": ["127.0.0.1"]}]}
     pg = open_page("#/topology?view=live", [("**/api/discovery*", two)])
     pg.wait_for_selector(".lv-node")
-    box = pg.locator(".lv-links")
+    box = pg.locator(".lv-links:not(.lv-rel)")
     tx = box.inner_text() if box.count() else ""
     check("topology live: connections between services inside the server are drawn (observed)", "MariaDB" in tx and "3306/tcp" in tx and "3" in tx, tx)
     pg.screenshot(path=out / "fixture-topology-inside.png", full_page=True)
     pg.close()
     pg = open_page("#/topology?view=live", [("**/api/discovery*", {**two, "local_links": None})])
     pg.wait_for_selector(".lv-node")
-    tx = pg.locator(".lv-links").inner_text() if pg.locator(".lv-links").count() else ""
+    tx = pg.locator(".lv-links:not(.lv-rel)").inner_text() if pg.locator(".lv-links:not(.lv-rel)").count() else ""
     check("topology live: unread connections are unknown, not 'none'", "알 수 없음" in tx, tx)
     pg.close()
 

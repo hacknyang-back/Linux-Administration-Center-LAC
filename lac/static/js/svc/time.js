@@ -4,9 +4,14 @@ import { t, addStrings } from '../i18n.js';
 import { h, icon, card, kv, sourceLine } from '../ui.js';
 import { listCard, mono, badge, row, warn } from './common.js';
 import { prov } from './prov.js';
+import { diagram } from './flow.js';
+import { timeChains } from './relations.js';
 
 addStrings({
-  'tm.sync_now': ['Synchronise now', '지금 동기화'],
+  'tm.map': ['Where the time comes from and where it goes', '시간이 오는 곳과 가는 곳'], 'tm.sync_now': ['Synchronise now', '지금 동기화'],
+  'tm.allowed': ['Allowed to ask', '요청 허용 대상'], 'tm.clients': ['Clients actually asking', '실제 요청한 클라이언트'],
+  'tm.clients_unverified': ['not verified (chronyc clients needs root)', '확인 못 함 (chronyc clients 는 root 필요)'],
+  'tm.not_serving': ['serves no one (no allow line)', '아무에게도 제공 안 함 (allow 없음)'],
   'tm.daemon': ['Time daemon running', '실행 중인 시간 데몬'], 'tm.none': ['no time daemon is running', '실행 중인 시간 데몬 없음'], 'tm.synced': ['Clock synchronized (timedatectl)', '시계 동기화됨 (timedatectl)'],
   'tm.yes': ['yes', '예'], 'tm.no': ['no', '아니요'], 'tm.unknown_show': ['timedatectl did not answer.', 'timedatectl 이 응답하지 않았습니다.'],
   'tm.sources': ['Sources (chronyc sources)', '소스 (chronyc sources)'], 'tm.no_sources': ['chrony lists no source.', 'chrony 에 소스가 없습니다.'],
@@ -40,6 +45,17 @@ const act = (ws, action, title, o = {}) => ws.action({ action, title, iconName: 
 const reach = r => h('span.mono.tiny', { title: `reach ${r.toString(8)} (octal)` }, r.toString(2).padStart(8, '0').replace(/1/g, '●').replace(/0/g, '○'));
 const synced = data => data.show.NTPSynchronized === undefined ? t('svc.unknown') : data.show.NTPSynchronized === 'yes' ? t('tm.yes') : t('tm.no');
 
+// who this server gives the time to: the allow lines are configuration; who really asks is not readable without root
+function servingChains(data) {
+  if (data.daemon !== 'chrony') return [];
+  const me = { label: t('rel.server'), value: 'chrony', kind: 'runtime' };
+  const open = data.port123 === null ? t('svc.unknown') : data.port123 ? '123/udp open' : '123/udp closed';
+  if (data.allow === null) return [[me, { label: t('tm.allowed'), unknown: true, sub: open }]];
+  if (!data.allow.length) return [[me, { label: t('tm.allowed'), value: t('tm.not_serving'), sub: open, kind: 'config' }]];
+  return data.allow.map(n => [me, { label: t('tm.allowed'), value: n, sub: open, kind: 'config', tab: 'sources' },
+    { label: t('tm.clients'), value: t('tm.clients_unverified'), link: 'unv', idle: true }]);
+}
+
 export const tabs = [
   { id: 'overview', label: ['Overview', '개요'], icon: 'gauge', render(el, data, ws) {
     const known = data.show.NTPSynchronized !== undefined;
@@ -47,6 +63,7 @@ export const tabs = [
       [t('tm.synced'), badge(!known ? '' : data.show.NTPSynchronized === 'yes' ? 'ok' : 'warn', synced(data))], ['NTP', mono(data.show.NTP)], [t('tm.zone'), mono(data.show.Timezone)]]),
     { actions: [prov('runtime')] }));
     if (!known) el.append(warn(t('tm.unknown_show')));
+    if (data.daemon) el.append(card(t('tm.map'), diagram(ws, [...timeChains(data), ...servingChains(data)])));
     el.append(row(
       // only a running client can be asked to sync; which one decides the commands (chronyc / restart timesyncd)
       data.daemon && ws.running() ? h('button.btn.sm.primary', { onclick: () => act(ws, 'time.sync_now', t('tm.sync_now')) }, icon('refresh', 'sm'), t('tm.sync_now')) : null,

@@ -6,7 +6,7 @@
 | Pretendard Variable (`fonts/PretendardVariable.woff2`) | Kil Hyung-jin, github.com/orioncactus/pretendard | SIL OFL 1.1 | 글꼴 파일을 단독 판매 금지, 라이선스 문구 동봉, 예약 글꼴명 `Pretendard` — `fonts/LICENSE.Pretendard.txt` (tarball 에 포함) |
 | JetBrains Mono (`fonts/JetBrainsMono-*.woff2`) | JetBrains s.r.o. | SIL OFL 1.1 | `fonts/LICENSE.JetBrainsMono.txt` (tarball 에 포함) |
 | 아이콘 | LAC 가 자체 SVG path 를 인라인으로 포함(예시 HTML 의 `<symbol>`) | 프로젝트 자체 코드 | 외부 아이콘 패키지·CDN 없음 |
-| Juice-1 시안 | 디자인 **참고 자료**(방향 B) | 코드를 복사하지 않고 값만 조정 | 원본은 LAC 저장소 `docs/design-system/juice/` 에 보존 (이 패키지에는 넣지 않음) |
+| Juice-1 시안 | 디자인 **참고 자료**(방향 B) | 코드를 복사하지 않고 값만 조정 | 원본 시안은 배포하지 않음 |
 
 * 마스코트(Prompt 등)와 제품 브랜드 자산은 **패키지에 포함하지 않습니다.** 각 제품이 소유·출처를 따로 기록합니다.
 * 외부 네트워크 의존성: 없음 (CDN·웹폰트 서비스·분석 스크립트 없음).

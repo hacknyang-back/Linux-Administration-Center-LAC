@@ -4,6 +4,8 @@ import { t, addStrings } from '../i18n.js';
 import { h, icon, card, kv, clear, loading, sourceLine, fmt } from '../ui.js';
 import { listCard, mono, badge, row, warn, deny, wrap } from './common.js';
 import { prov } from './prov.js';
+import { diagram, serverStage, names } from './flow.js';
+import { sshChains } from './relations.js';
 
 addStrings({
   'sshc.user': ['Account', '계정'], 'sshc.settings': ['Settings', '설정 값'], 'sshc.key': ['Keyword', '항목'], 'sshc.file': ['In the files', '파일의 값'], 'sshc.effective': ['Effective (sshd -T)', '유효 값 (sshd -T)'],
@@ -14,6 +16,14 @@ addStrings({
   'sshc.comment': ['Comment', '주석'], 'sshc.add_key': ['Add public key', '공개키 추가'], 'sshc.remove_key': ['Remove', '삭제'], 'sshc.pubkey': ['Public key', '공개키'],
   'sshc.logins_now': ['Logged in now (who)', '지금 로그인 (who)'], 'sshc.tcp': ['TCP connections to sshd', 'sshd 의 TCP 연결'], 'sshc.peer': ['Peer', '접속 주소'], 'sshc.local': ['Local', '이 서버'],
   'sshc.no_tcp': ['No established connection on the SSH port.', 'SSH 포트의 연결이 없습니다.'], 'sshc.no_login': ['Nobody is logged in.', '로그인한 사용자가 없습니다.'],
+  'sshc.map': ['How a login works on this server', '이 서버의 로그인 구조'], 'sshc.live': ['Connections open now', '지금 열린 연결'],
+  'sshc.methods': ['Methods allowed', '허용된 인증 방법'], 'sshc.no_method': ['none', '없음'], 'sshc.root': ['root login: {v}', 'root 로그인: {v}'],
+  'sshc.required': ['required: {v}', '필수 조합: {v}'], 'sshc.session': ['Session', '세션'], 'sshc.shell': ['shell / command', '셸 / 명령'],
+  'sshc.only_sftp': ['SFTP only', 'SFTP 전용'], 'sshc.match': ['Match block', 'Match 블록'], 'sshc.restrict': ['Restriction', '제한'],
+  'sshc.no_port': ['unknown: the port sshd uses was not read (sshd -T needs root), so connections are not listed.', '알 수 없음: sshd 가 쓰는 포트를 읽지 못해(sshd -T 는 root 필요) 연결을 나열하지 않습니다.'],
+  'sshc.no_conn': ['No open connection on the SSH port right now.', '지금 SSH 포트에 열린 연결이 없습니다.'], 'sshc.auth_col': ['Authentication (log)', '인증 (로그)'],
+  'sshc.sessions': ['Session processes (ps)', '세션 프로세스 (ps)'], 'sshc.kind': ['Kind', '종류'], 'sshc.k.terminal': ['terminal', '터미널'],
+  'sshc.k.sftp': ['SFTP (internal-sftp)', 'SFTP (internal-sftp)'], 'sshc.k.no_terminal': ['no terminal (SFTP or a remote command)', '터미널 없음 (SFTP 또는 원격 명령)'],
   'sshc.history': ['Login history', '로그인 기록'], 'sshc.failed': ['Failed logins', '실패한 로그인'], 'sshc.no_history': ['No record.', '기록이 없습니다.'], 'sshc.console': ['on the machine itself', '서버 본체(콘솔)'], 'sshc.from': ['From', '접속 위치'], 'sshc.since': ['Since', '시각'],
 });
 
@@ -46,6 +56,36 @@ export const meta = { id: 'ssh', title: ['SSH / SFTP', 'SSH / SFTP'], audit: 'ss
 export const load = api => api.get('/api/infra/ssh');
 
 const text = v => Array.isArray(v) ? v.join(', ') : v;
+const METHODS = [['pubkeyauthentication', 'publickey'], ['passwordauthentication', 'password'], ['kbdinteractiveauthentication', 'keyboard-interactive'],
+  ['hostbasedauthentication', 'hostbased'], ['gssapiauthentication', 'gssapi']];
+
+// what the configuration allows: the general path, then one chain per Match block
+function configChains(ws, data) {
+  const eff = data.effective || {}, known = !data.error;
+  const on = METHODS.filter(([k]) => text(eff[k]) === 'yes').map(([, n]) => n);
+  const required = text(eff.authenticationmethods);
+  const sshd = { ...serverStage(ws, 'sshd'), sub: known ? `port ${text(eff.port)}` : t('svc.unknown'), link: 'cfg', tab: 'settings' };
+  const out = [[{ label: t('rel.client'), value: 'SSH / SFTP', sub: t('rel.client_sub') }, sshd,
+    { label: t('sshc.methods'), kind: 'loaded', tab: 'settings', unknown: !known, value: on.join(', ') || t('sshc.no_method'),
+      sub: !known ? null : [t('sshc.root', { v: text(eff.permitrootlogin) }), required && required !== 'any' ? t('sshc.required', { v: required }) : null].filter(Boolean).join(' · ') },
+    { label: t('sshc.session'), kind: 'loaded', unknown: !known, value: names([t('sshc.shell'), data.sftp ? 'SFTP' : null].filter(Boolean)) }]];
+  for (const b of data.match || []) {
+    const s = Object.fromEntries(Object.entries(b.settings).map(([k, v]) => [k.toLowerCase(), v]));
+    const sftpOnly = /internal-sftp/.test(s.forcecommand || '');
+    const rest = Object.entries(b.settings).filter(([k]) => !['forcecommand', 'chrootdirectory'].includes(k.toLowerCase()));
+    const problems = s.chrootdirectory && (data.chroot || {})[s.chrootdirectory];
+    out.push([sshd, { label: t('sshc.match'), value: b.criteria, kind: 'config', tab: 'match' },
+      { label: t('sshc.session'), kind: 'config', tab: 'match', value: sftpOnly ? t('sshc.only_sftp') : s.forcecommand ? `ForceCommand ${s.forcecommand}` : t('sshc.shell') },
+      { label: t('sshc.restrict'), kind: 'config', tab: 'match', value: s.chrootdirectory ? `chroot ${s.chrootdirectory}` : '—',
+        sub: [problems ? (problems.length ? problems.join(' · ') : t('inf.chroot_ok')) : null, names(rest.map(([k, v]) => `${k} ${v}`), 2)].filter(Boolean).join(' · ') }]);
+  }
+  return out;
+}
+
+const sessionsList = s => listCard(t('sshc.sessions'), [{ key: 'user', label: t('sshc.user'), render: r => mono(r.user) },
+  { key: 'kind', label: t('sshc.kind'), render: r => h('span.small', t('sshc.k.' + r.kind)) }, { key: 'tty', label: 'tty', render: r => mono(r.tty) }],
+s.sessions, { empty: t('sshc.no_login'), kind: 'runtime', key: 'n' });
+
 const banners = (data, ws) => [data.error ? ws.blocked(data.error) : null, data.file_error ? warn(t('sshc.file_error'), h('div.small.mono', data.file_error)) : null].filter(Boolean);
 
 function settings(data, ws, user) {
@@ -70,6 +110,13 @@ export const tabs = [
   { id: 'overview', label: ['Overview', '개요'], icon: 'gauge', render(el, data, ws) {
     el.append(...banners(data, ws));
     const eff = data.effective || {}, known = !data.error;
+    const live = h('div.stack', { style: { gap: '10px' } }, loading());
+    el.append(card(t('sshc.map'), diagram(ws, configChains(ws, data)), { actions: [prov('loaded')] }),
+      card(t('sshc.live'), live, { actions: [prov('runtime')] }));
+    ws.get('/api/infra/ssh/sessions').then(s => {
+      clear(live, s.tcp === null ? h('div.muted.small', t(s.ports ? 'svc.unknown' : 'sshc.no_port')) : s.tcp.length ? diagram(ws, sshChains(s.tcp, s.records_read)) : h('div.muted.small', t('sshc.no_conn')),
+        s.sessions?.length ? sessionsList(s) : null, sourceLine(s._source));
+    }).catch(e => clear(live, deny(String(e.detail || e))));
     el.append(card('SSH', kv([[t('sshc.listen'), known ? mono(text(eff.listenaddress)) : t('svc.unknown')], ['port', known ? mono(text(eff.port)) : t('svc.unknown')],
       ['SFTP', known ? badge(data.sftp ? 'ok' : '', t(data.sftp ? 'inf.sftp_on' : 'inf.sftp_off')) : t('svc.unknown')], [t('inf.match'), data.file_error ? t('svc.unknown') : String(data.match.length)],
       [t('inf.files'), mono(data.files.join(', '))]]), { actions: [prov('loaded')] }), h('p.small.muted', t('inf.ssh_desc')));
@@ -151,8 +198,10 @@ export const tabs = [
         listCard(t('sshc.logins_now'), [{ key: 'user', label: t('sshc.user'), render: r => mono(r.user) }, { key: 'tty', label: 'tty', render: r => mono(r.tty) },
           { key: 'from', label: t('sshc.from'), render: r => mono(r.from) }, { key: 'since', label: t('sshc.since'), render: r => mono(r.since) }],
         s.logins, { empty: t('sshc.no_login'), kind: 'runtime', key: 'n' }),
-        listCard(t('sshc.tcp'), [{ key: 'peer', label: t('sshc.peer'), render: r => mono(r.peer) }, { key: 'local', label: t('sshc.local'), render: r => mono(r.local) }],
+        listCard(t('sshc.tcp'), [{ key: 'peer', label: t('sshc.peer'), render: r => mono(r.peer) }, { key: 'local', label: t('sshc.local'), render: r => mono(r.local) },
+          { key: 'auth', label: t('sshc.auth_col'), render: r => r.auth ? mono(`${r.auth.user} · ${r.auth.method}`) : h('span.muted.small', t(s.records_read ? 'rel.no_record' : 'rel.records_unread')) }],
           s.tcp, { empty: t('sshc.no_tcp'), kind: 'runtime', key: 'n' }),
+        sessionsList(s),
         l.last_status?.status === 'failed' ? ws.blocked(l.last_status) : hist(t('sshc.history'), l.last.rows),
         l.failed_status.status === 'success' ? hist(t('sshc.failed'), l.failed.rows) : ws.blocked(l.failed_status),
         sourceLine([...s._source, ...l._source]));

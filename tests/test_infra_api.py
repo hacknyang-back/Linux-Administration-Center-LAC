@@ -12,7 +12,7 @@ from lac.core.runner import Runner
 
 from test_remote import sshd  # noqa: F401 — fixture: a throwaway non-root sshd on 127.0.0.1
 
-ROUTES = ["/api/infra", "/api/infra/ssh", "/api/infra/ssh/sessions", "/api/infra/nfs", "/api/infra/samba", "/api/infra/samba/access", "/api/infra/samba/probe", "/api/infra/dns", "/api/infra/dns/query",
+ROUTES = ["/api/infra", "/api/infra/ssh", "/api/infra/ssh/sessions", "/api/infra/nfs", "/api/infra/relations", "/api/infra/samba", "/api/infra/samba/access", "/api/infra/samba/probe", "/api/infra/dns", "/api/infra/dns/query",
           "/api/infra/dns/compare", "/api/infra/time", "/api/infra/dhcp", "/api/infra/dhcp/events", "/api/infra/nginx", "/api/infra/apache", "/api/infra/mariadb",
           "/api/infra/tomcat", "/api/infra/http"]
 
@@ -370,7 +370,7 @@ def _server(monkeypatch, files=None, cmds=None, which=()):
             out = out(argv)
         if out is None:
             return real_run(self, argv, **kw)
-        return ExecResult(kind="exec", display=" ".join(argv), argv=argv, returncode=out[0], stdout=out[1], stderr="")
+        return ExecResult(kind="exec", display=" ".join(argv), argv=argv, returncode=out[0], stdout=out[1], stderr=out[2] if len(out) > 2 else "")
 
     monkeypatch.setattr(LocalExecutor, "read_text", read_text)
     monkeypatch.setattr(LocalExecutor, "run", run)
@@ -549,8 +549,16 @@ def test_ssh_sessions_parse(client, monkeypatch):
     d = client.get("/api/infra/ssh/sessions").json()
     assert d["logins"] == [{"user": "guru", "tty": "pts/0", "since": "2026-12-12 10:00", "from": "192.0.2.5"},
                            {"user": "lac", "tty": "tty7", "since": "2026-12-12 09:00", "from": None}]
-    assert d["tcp"] == [{"local": "192.0.2.1:22", "peer": "192.0.2.5:51000"}] and d["ports"] == ["22", "2222"]
+    assert d["tcp"] == [{"local": "192.0.2.1:22", "peer": "192.0.2.5:51000", "auth": None}] and d["ports"] == ["22", "2222"]
     assert seen[0][-1] == "( sport = :22 or sport = :2222 )"
+
+
+def test_ssh_log_hidden_from_the_account_is_unread_not_no_login(client, monkeypatch):
+    hint = "Hint: You are currently not seeing messages from other users and the system."
+    _server(monkeypatch, cmds={"who": (0, ""), "ss": (0, "0 0 192.0.2.1:22 192.0.2.5:51000\n"), "journalctl": (0, "", hint)})
+    _read_answers(monkeypatch, {"ssh.effective": [(0, "port 22\n")]})
+    d = client.get("/api/infra/ssh/sessions").json()
+    assert d["records_read"] is False and d["tcp"][0]["auth"] is None
 
 
 def test_ssh_sessions_unknown_port_is_not_no_session(client, monkeypatch):

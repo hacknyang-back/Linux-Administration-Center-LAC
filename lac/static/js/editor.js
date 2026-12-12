@@ -6,6 +6,7 @@ import { api } from './api.js';
 import { t, addStrings } from './i18n.js';
 import { h, clear, icon, fmt, toast, cmdLine, modal, confirmBox, copyText } from './ui.js';
 import { runAction } from './actions.js';
+import { pick, MODES, LABELS } from './syntax.js';
 
 addStrings({
   'ed.edit': ['Edit', '편집'], 'ed.stop_edit': ['Read-only', '읽기 전용'], 'ed.save': ['Save', '저장'], 'ed.reload': ['Reload from disk', '디스크에서 다시 불러오기'],
@@ -75,9 +76,10 @@ const ACC = { direct: 'ok', helper: 'perm-req', remote: 'info', remote_sudo: 'pe
 const ACC_ICON = { direct: 'edit', helper: 'shield', remote: 'globe', remote_sudo: 'shield', read_only: 'eye', none: 'lock' };
 const EDITABLE = new Set(['direct', 'helper', 'remote', 'remote_sudo']);
 
-function language(cm, mode) {
-  const m = { nginx: cm.nginx, bind: cm.nginx, shell: cm.shell, yaml: cm.yaml, json: cm.json, xml: cm.xml, html: cm.html, toml: cm.toml,
-    ini: cm.properties, conf: cm.properties, sshd: cm.properties, apache: cm.properties }[mode];
+// syntax.js picks the mode from the path and the server's hint; the bundled modes cover what CodeMirror already reads well
+function language(cm, file) {
+  const id = pick(file.path, file.mode);
+  const m = MODES[id] || { nginx: cm.nginx, shell: cm.shell, yaml: cm.yaml, json: cm.json, xml: cm.xml, html: cm.html, toml: cm.toml }[id];
   return m ? [cm.StreamLanguage.define(m)] : [];
 }
 
@@ -99,7 +101,8 @@ function baseTheme(cm) {
     '.cm-insertedLine, .cm-changedText': { backgroundColor: 'var(--ed-add-bg) !important' }, '.cm-deletedLine, .cm-deletedText': { backgroundColor: 'var(--ed-del-bg) !important' },
   }), cm.syntaxHighlighting(cm.HighlightStyle.define([
     { tag: cm.tags.comment, color: 'var(--syn-comment)', fontStyle: 'italic' },
-    { tag: [cm.tags.keyword, cm.tags.atom, cm.tags.bool, cm.tags.modifier], color: 'var(--syn-keyword)', fontWeight: '600' },
+    { tag: [cm.tags.keyword, cm.tags.modifier], color: 'var(--syn-keyword)', fontWeight: '600' },
+    { tag: [cm.tags.atom, cm.tags.bool], color: 'var(--syn-meta)' },
     { tag: [cm.tags.string, cm.tags.special(cm.tags.string), cm.tags.regexp], color: 'var(--syn-string)' },
     { tag: [cm.tags.number, cm.tags.integer, cm.tags.float], color: 'var(--syn-number)' },
     { tag: [cm.tags.variableName, cm.tags.propertyName, cm.tags.attributeName], color: 'var(--syn-prop)' },
@@ -218,7 +221,7 @@ export function createEditor({ onOpenPath, onState = () => {}, showFilesLink = f
       cm.lineNumbers(), cm.highlightActiveLineGutter(), cm.highlightSpecialChars(), cm.history(), cm.drawSelection(), cm.dropCursor(),
       cm.indentOnInput(), cm.bracketMatching(), cm.highlightActiveLine(), cm.highlightSelectionMatches(), cm.search({ top: true }),
       cm.keymap.of([{ key: 'Mod-s', preventDefault: true, run: () => { save(); return true; } }, ...cm.searchKeymap, ...cm.historyKeymap, ...cm.defaultKeymap, cm.indentWithTab]),
-      ...baseTheme(cm), ...language(cm, f.mode),
+      ...baseTheme(cm), ...language(cm, f),
       st.comp.ro.of(roExt()), st.comp.wrap.of(st.wrap ? cm.EditorView.lineWrapping : []), st.comp.indent.of(indentExt()),
       cm.EditorView.contentAttributes.of({ 'aria-label': `${f.path} — ${f.server}` }),
       cm.EditorView.updateListener.of(u => { if (u.docChanged) { const d = !u.state.doc.eq(st.origDoc); if (d !== st.dirty) { st.dirty = d; drawTool(); onState(api_); } } if (u.docChanged || u.selectionSet) drawStatus(); }),
@@ -284,10 +287,10 @@ export function createEditor({ onOpenPath, onState = () => {}, showFilesLink = f
 
   function drawStatus() {
     const f = st.file;
-    if (!st.view) { clear(status, f && f.mode ? h('span', f.mode) : null); return; }
+    if (!st.view) { clear(status, f && f.mode ? h('span', LABELS[pick(f.path, f.mode)]) : null); return; }
     const pos = st.view.state.selection.main.head, line = st.view.state.doc.lineAt(pos);
     clear(status, h('span', t('ed.ln', { l: line.number, c: pos - line.from + 1 })), h('span', t('ed.lines', { n: st.view.state.doc.lines })),
-      h('span', f.mode), h('span', f.eol === 'crlf' ? 'CRLF' : 'LF'), h('span', f.encoding || ''),
+      h('span', LABELS[pick(f.path, f.mode)]), h('span', f.eol === 'crlf' ? 'CRLF' : 'LF'), h('span', f.encoding || ''),
       st.editing ? h('span.muted.hide-sm', t('ed.esc_tab')) : null);
   }
 
@@ -340,7 +343,7 @@ export function createEditor({ onOpenPath, onState = () => {}, showFilesLink = f
     if (on) {
       const host = h('div.ed-diffhost');
       body.append(host);
-      st.diffView = new cm.EditorView({ parent: host, doc: content(), extensions: [cm.lineNumbers(), ...baseTheme(cm), ...language(cm, st.file.mode),
+      st.diffView = new cm.EditorView({ parent: host, doc: content(), extensions: [cm.lineNumbers(), ...baseTheme(cm), ...language(cm, st.file),
         cm.EditorState.readOnly.of(true), cm.EditorView.editable.of(false), st.wrap ? cm.EditorView.lineWrapping : [],
         cm.unifiedMergeView({ original: other !== undefined ? other : st.file.content, mergeControls: false, gutter: true })] });
     } else {

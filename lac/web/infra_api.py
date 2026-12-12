@@ -14,6 +14,7 @@ from fastapi import Depends, HTTPException, Request
 from ..core.executor import trace
 from ..core.queries import accounts as QA
 from ..core.queries import ops as QO
+from . import relations as RL
 
 
 def _listdir(ex, path):
@@ -201,7 +202,45 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
             calls += more
             if c.returncode == 0:
                 tcp = [{"local": x[2], "peer": x[3]} for x in (ln.split() for ln in c.stdout.splitlines()) if len(x) >= 4]
-        return {"logins": logins, "tcp": tcp, "ports": ports, "_source": calls}
+        with trace() as more:
+            ps = ex.run(["ps", "-eo", "pid=,args="])
+            # without permission journalctl succeeds with nothing and a hint: that is "not read", never "no login"
+            j = ex.run(["journalctl", "_COMM=sshd", "--grep=^Accepted ", "-n", "200", "-o", "short-iso", "--no-pager"])
+        calls += more
+        pids, sessions = RL.parse_sshd_ps(ps.stdout) if ps.returncode == 0 else (set(), None)
+        blind = "not seeing messages" in j.stderr or (j.returncode != 0 and j.stderr.strip() != "")
+        records = None if blind or j.returncode not in (0, 1) else RL.parse_accepted(j.stdout)
+        return {"logins": logins, "tcp": None if tcp is None else RL.join_logins(tcp, records, pids), "ports": ports,
+                "sessions": sessions, "records_read": records is not None, "_source": calls}
+
+    @app.get("/api/infra/relations")
+    def infra_relations(request: Request, sess=Depends(require)):
+        """For the topology: reverse-proxy targets in the loaded web configurations, the time source and the SSH clients.
+        `unread` names what could not be read — it is missing from the picture, not absent from the server."""
+        ex, lang = ex_for(request), lang_of(request)
+        unread, proxies, calls = [], [], []
+        if ex.which("nginx"):
+            got, _, more = _nginx_proxies(request, ex, lang)
+            calls += more
+            if got is None:
+                unread.append("nginx -T")
+            else:
+                calls += _observe(ex, got)
+                proxies += got
+        if ex.which("apache2ctl"):
+            data = infra_apache(request, sess)
+            calls += data["_source"]
+            if data["proxies"] is None:
+                unread.append("apache2ctl -S")
+            else:
+                proxies += data["proxies"]
+        t_ = infra_time(request, sess)
+        s_ = infra_ssh_sessions(request, sess)
+        calls += t_["_source"] + s_["_source"]
+        if s_["tcp"] is None:
+            unread.append("ss (sshd)")
+        return {"proxies": proxies, "time": {k: t_.get(k) for k in ("daemon", "daemon_unknown", "timesync", "sources", "show")},
+                "ssh": {k: s_.get(k) for k in ("tcp", "ports", "records_read")}, "unread": unread, "_source": calls}
 
     @app.get("/api/infra/nfs")
     def infra_nfs(request: Request, sess=Depends(require)):
@@ -401,6 +440,10 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
             if daemon == "systemd-timesyncd":
                 ts = ex.run(["timedatectl", "timesync-status"])
                 out["timesync"] = None if ts.returncode else TS.parse_kv(ts.stdout) or None
+                cfg = ex.run(["timedatectl", "show-timesync", "--all"])
+                kv = TS.parse_kv(cfg.stdout)
+                out["configured_sources"] = None if cfg.returncode else [
+                    {"name": n, "from": k} for k in ("LinkNTPServers", "SystemNTPServers", "FallbackNTPServers") for n in kv.get(k, "").split()]
             if daemon == "chrony":
                 src, trk = ex.run(["chronyc", "-N", "-c", "sources"]), ex.run(["chronyc", "-c", "tracking"])
                 out["sources"] = None if src.returncode else TS.parse_sources(src.stdout)       # None: chronyc did not answer
@@ -552,6 +595,25 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         return {"access": fix(access) if access else f"{base}/access.log", "error": fix(error) if error else f"{base}/error.log",
                 "default": [k for k, v in (("access", access), ("error", error)) if not v]}
 
+    def _observe(ex, proxies: list[dict]) -> list[str]:
+        """Adds to every proxy target what the socket tables show about it now. Returns the commands used."""
+        with trace() as calls:
+            if any(p["targets"] for p in proxies):
+                listen, est, addr = (ex.run(a) for a in (["ss", "-Htln"], ["ss", "-Htn", "state", "established"], ["ip", "-o", "addr", "show"]))
+                own = re.findall(r"\binet6? ([0-9a-fA-F.:]+)/", addr.stdout) if addr.returncode == 0 else []
+                for p in proxies:
+                    p["targets"] = [{**tg, **RL.observe(tg, listen.stdout if listen.returncode == 0 else None,
+                                                        est.stdout if est.returncode == 0 else None, own)} for tg in p["targets"]]
+        return calls
+
+    def _nginx_proxies(request, ex, lang):
+        """(proxies of the loaded configuration or None when nginx -T was not read, its parsed server blocks, commands)."""
+        from ..core.actions import web as WB
+        r = runner_for(request).read("web.nginx_dump", {}, lang)
+        calls = [st_.display for st_ in r.steps]
+        ok = r.steps and r.status != "permission_required" and r.steps[0].returncode == 0
+        return (RL.nginx_proxies(r.steps[0].stdout) if ok else None), r, calls
+
     @app.get("/api/infra/nginx")
     def infra_nginx(request: Request, sess=Depends(require)):
         """Nginx: server blocks from nginx -T (root; every loaded file), sites-available / sites-enabled, LAC sites,
@@ -561,10 +623,12 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         with trace() as calls:
             avail = sorted(_listdir(ex, WB.AVAIL))
             enabled = sorted(_listdir(ex, WB.ENABLED))
-        out = {"installed": ex.which("nginx") is not None, "available": avail, "enabled": enabled, "servers": None, "check": None}
+        out = {"installed": ex.which("nginx") is not None, "available": avail, "enabled": enabled, "servers": None, "check": None,
+               "proxies": None}
         if out["installed"]:
-            r = runner_for(request).read("web.nginx_dump", {}, lang)
-            calls += [st_.display for st_ in r.steps]
+            out["proxies"], r, more_calls = _nginx_proxies(request, ex, lang)
+            calls += more_calls
+            calls += _observe(ex, out["proxies"] or [])
             if r.steps and r.status != "permission_required":     # a refused sudo is not a configuration error
                 dump = r.steps[0]
                 out["check"] = {"ok": dump.returncode == 0, "output": dump.stderr.strip()[-600:]}
@@ -594,7 +658,8 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         with trace() as calls:
             avail = sorted(_listdir(ex, AP.AVAIL))
             enabled = sorted(_listdir(ex, AP.ENABLED))
-        out = {"installed": ex.which("apache2ctl") is not None, "available": avail, "enabled": enabled, "vhosts": None, "check": None}
+        out = {"installed": ex.which("apache2ctl") is not None, "available": avail, "enabled": enabled, "vhosts": None, "check": None,
+               "proxies": None}
         if out["installed"]:
             r = runner_for(request).read("apache.vhosts", {}, lang)
             calls += [st_.display for st_ in r.steps]
@@ -603,7 +668,7 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                 out["check"] = {"ok": st_.returncode == 0, "output": st_.stderr.strip()[-600:]}
                 vhosts = AP.parse_vhosts(st_.stdout)
                 if st_.returncode == 0 or vhosts:
-                    out["vhosts"] = []
+                    out["vhosts"], out["proxies"] = [], []
                     with trace() as more:
                         now = _now(ex)
                         for v in vhosts:
@@ -617,12 +682,16 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                             bare = re.sub(r"(?m)^\s*#.*$", "", block)
                             find = lambda k: (re.findall(rf"(?im)^\s*{k}\s+(\S+)", bare) or [None])[0]
                             on = (find("SSLEngine") or "").lower() == "on"
+                            hosted = RL.apache_proxies(block, text)
+                            out["proxies"] += [{**p, "server": "apache", "file": v["file"], "listen": [v["addr"]],
+                                                "names": [v["name"], *v["aliases"]]} for p in hosted]
                             out["vhosts"].append({
-                                **v, **AP.site_info(block), "lac": AP.is_lac(text),
+                                **v, **AP.site_info(block), "lac": AP.is_lac(text), "proxy": [p["url"] for p in hosted],
                                 "includes": re.findall(r"(?im)^\s*Include(?:Optional)?\s+(\S+)", bare),
                                 "tls": _tls(ex, find("SSLCertificateFile"), "/etc/apache2", now) if on else None,
                                 "logs": _site_logs(find("CustomLog"), find("ErrorLog"), "/var/log/apache2")})
                     calls += more
+                    calls += _observe(ex, out["proxies"])
             elif r.status != "success":
                 out["error"] = {"status": r.status, "message": r.message}
         out["_source"] = calls

@@ -1,5 +1,5 @@
 /* HackNyang Admin Design System (HADS) — shared tokens, v1.0 (2026-12-12)
-   Source of the visual direction: Juice-1 generation "dash-B" (docs/design-system/juice/), adapted for readability and Korean UI.
+   Source of the visual direction: Juice-1 generation "dash-B", adapted for readability and Korean UI.
    Product-neutral: NO brand colour and NO mascot here. Each product loads one file from brands/ AFTER this one.
    Load order: hn-tokens.css → brands/<product>.css → product CSS (or hn-components.css for a new product).
    Themes switch by [data-theme="light"|"dark"] on <html>. Fonts: the product declares @font-face (paths differ per product). */
