@@ -120,7 +120,7 @@ function renderPreview(p) {
 // ---------------------------------------------------------------- result
 export function renderResult(res, { compact = false } = {}) {
   const ok = res.status === 'success';
-  const iconFor = { success: 'check', failed: 'x', invalid: 'x', no_change: 'info', permission_required: 'lock', confirmation_required: 'alert', unsupported: 'alert' };
+  const iconFor = { success: 'check', failed: 'x', invalid: 'x', no_change: 'info', permission_required: 'lock', confirmation_required: 'alert', unsupported: 'alert', conflict: 'alert' };
   const stepsDone = res.steps || [];
   const rm = res.data && res.data.remote;
   const out = h('div');
@@ -168,7 +168,8 @@ export function renderResult(res, { compact = false } = {}) {
 // ---------------------------------------------------------------- the dialog
 export function runAction(opts) {
   return new Promise(resolve => {
-    const { action, title, iconName = 'zap', fields = [], values = {}, fixed = {}, toArgs, submitLabel, intro, size = 'wide' } = opts;
+    const { action, title, iconName = 'zap', fields = [], values = {}, fixed = {}, toArgs, submitLabel, intro, extra, target, size = 'wide' } = opts;
+    // target: pin the server (the editor saves to the server it opened the file on, even if the selector changes meanwhile)
     let preview = null, done = false, running = false, result = null;
     let revision = 0;
     const confirmBox = h('div');
@@ -181,11 +182,11 @@ export function runAction(opts) {
       return Object.fromEntries(Object.entries({ ...a, ...fixed }).filter(([, x]) => x !== undefined && x !== '' && x !== null));
     };
     const runBtn = h('button.btn.primary', { disabled: true, onclick: () => go() }, icon('play', 'sm'), submitLabel || t('run'));
-    const left = h('div', intro ? h('p', { style: { marginTop: 0, color: 'var(--text-2)' } }, intro) : null, fields.length ? form.el : null, confirmBox);
+    const left = h('div', intro ? h('p', { style: { marginTop: 0, color: 'var(--text-2)' } }, intro) : null, extra || null, fields.length ? form.el : null, confirmBox);
     const consolePane = h('div.console', h('div.console-head', h('span.lights', h('i'), h('i'), h('i')), h('span', action),
       h('span.live', h('span.dot.ok.live'), t('live_preview'))), previewBox);
     const body = h('div.action-layout', left, consolePane);
-    const m = modal({ title, iconName, body, size: fields.length ? 'sheet' : 'sheet narrow', onClose: () => resolve(result),
+    const m = modal({ title, iconName, body, size: fields.length || extra ? 'sheet' : 'sheet narrow', onClose: () => resolve(result),
       foot: [h('div.left', h('span.tiny.muted', h('kbd', 'Esc'), ' ', t('cancel'))), h('button.btn', { onclick: () => m.close() }, t('cancel')), runBtn] });
     void size;
 
@@ -197,7 +198,7 @@ export function runAction(opts) {
     const fetchPreview = debounce(async expected => {
       if (done || running) return;
       let next;
-      try { next = await api.preview(action, args()); }
+      try { next = await api.preview(action, args(), target); }
       catch (e) { next = { ok: false, error: e.detail || e.message || String(e) }; }
       if (done || running || expected !== revision) return;
       preview = next;
@@ -236,7 +237,7 @@ export function runAction(opts) {
       clear(runBtn, h('span.spinner'), ' ', t('running'));
       const g = (preview && preview.guards) || [];
       try {
-        result = await api.run(action, args(), { confirm: g.some(x => x.level === 'confirm' || x.level === 'retype'), confirm_text: retypeInp ? retypeInp.value.trim() : null });
+        result = await api.run(action, args(), { confirm: g.some(x => x.level === 'confirm' || x.level === 'retype'), confirm_text: retypeInp ? retypeInp.value.trim() : null }, target);
       } catch (e) {
         result = { status: 'failed', action, title, message: e.detail || String(e), steps: [], checks: [] };
       }

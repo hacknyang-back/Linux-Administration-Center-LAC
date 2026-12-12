@@ -21,11 +21,12 @@ async function req(method, url, body, target = getTarget()) {
   return data;
 }
 export const api = {
-  get: (url, params) => {
+  // target (optional): pin one server for this call (the editor keeps reading/saving the server it opened a file on)
+  get: (url, params, target) => {
     if (params) { const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')); url += (url.includes('?') ? '&' : '?') + q; }
-    return req('GET', url);
+    return req('GET', url, undefined, target);
   },
-  post: (url, body = {}) => req('POST', url, body),
+  post: (url, body = {}, target) => req('POST', url, body, target),
   preview: (action, args, target) => req('POST', `/api/actions/${action}/preview`, { args }, target),
   run: (action, args, opts = {}, target) => req('POST', `/api/actions/${action}/run`, { args, ...opts }, target),
 };

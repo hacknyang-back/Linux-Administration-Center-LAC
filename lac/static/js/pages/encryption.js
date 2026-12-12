@@ -2,7 +2,7 @@ import { api } from '../api.js';
 import { t, addStrings } from '../i18n.js';
 import { h, clear, icon, pageHead, card, loading, tabs, toast, dataTable, cmdLine } from '../ui.js';
 import { runAction } from '../actions.js';
-import { explorer, pickPath } from '../files.js';
+import { explorer, pickPath, workspace } from '../files.js';
 
 addStrings({
   'enc.desc': ['GPG symmetric encryption for files and folders (folders are packed with tar first), and LUKS disk encryption. Passphrases go through stdin (--passphrase-fd 0) — on a remote server through a 0600 root file (--passphrase-file) that is deleted afterwards — never on a command line, and are not cached by gpg-agent.',
@@ -21,8 +21,8 @@ export async function render(root, ctx) {
   let tab = 'gpg';
   const tb = tabs([{ id: 'gpg', label: t('enc.gpg'), icon: 'lock' }, { id: 'luks', label: t('enc.luks'), icon: 'disk' }], id => { tab = id; draw(); });
   root.append(pageHead('lock', t('nav.encryption'), t('enc.desc')), tb, body);
-  let ex = null;
-  const side = h('div');
+  let ex = null, ws = null;
+  const side = h('div.stack');
 
   function pwFields(confirm) {
     return [{ name: 'passphrase', label: t('enc.passphrase'), type: 'password', required: true }, confirm ? { name: 'passphrase2', label: t('password_repeat'), type: 'password', required: true } : null].filter(Boolean);
@@ -50,9 +50,11 @@ export async function render(root, ctx) {
 
   async function draw() {
     if (tab === 'gpg') {
-      ex = explorer({ path: ctx.params.path || '', multiple: true, onSelect: panel });
-      clear(body, h('div.grid.side', ex.el, side));
-      panel([]);
+      ex = explorer({ path: ctx.params.path || '', multiple: true, onSelect: sel => { ws && ws.setIdle(!sel.length); panel(sel); } });
+      if (ws) ws.destroy();
+      ws = workspace({ left: ex.el, right: h('div.ws-panel-in', side), key: 'enc', def: 420 });
+      clear(body, h('div.row', { style: { justifyContent: 'flex-end', marginBottom: '8px' } }, ws.controls()), ws.el);
+      panel([]); ws.setIdle(true);
     } else {
       clear(body, loading());
       const d = await api.get('/api/storage');
@@ -80,5 +82,5 @@ export async function render(root, ctx) {
     }
   }
   draw();
-  return { refresh: () => tab === 'gpg' ? ex && ex.refresh() : draw() };
+  return { destroy: () => ws && ws.destroy(), refresh: () => tab === 'gpg' ? ex && ex.refresh() : draw() };
 }

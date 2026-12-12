@@ -23,7 +23,7 @@ add({
   // ---- status
   'status.success': ['Success', '성공'], 'status.failed': ['Failed', '실패'], 'status.no_change': ['No change', '변경 없음'],
   'status.permission_required': ['Permission required', '권한 필요'], 'status.unsupported': ['Unsupported', '지원 안 됨'],
-  'status.confirmation_required': ['Confirmation required', '확인 필요'], 'status.invalid': ['Invalid input', '입력 오류'],
+  'status.confirmation_required': ['Confirmation required', '확인 필요'], 'status.invalid': ['Invalid input', '입력 오류'], 'status.conflict': ['Conflict — changed on disk', '충돌 — 디스크에서 변경됨'],
   passed: ['passed', '통과'], failed: ['failed', '실패'],
   // ---- auth
   login: ['Sign in', '로그인'], sign_in: ['Sign in to manage this server', '서버 관리를 위해 로그인하세요'], first_setup: ['First-time setup', '최초 설정'],

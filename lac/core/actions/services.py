@@ -368,3 +368,17 @@ for _verb, _title in (("hold", T("Hold package version", "패키지 버전 고�
                                                      f"apt-mark showhold 에 {'있음' if verb == 'hold' else '없음'}"),
                                                    ["apt-mark", "showhold"], lambda r: (a["package"] in r.stdout.split()) == (verb == "hold"))])(_verb),
     ))
+
+
+register(Action(
+    id="service.daemon_reload", area="services", title=T("Reload systemd unit files (daemon-reload)", "systemd 유닛 파일 다시 읽기 (daemon-reload)"),
+    risk="low", privileged=True, commands=["systemctl"],
+    summary=T("systemctl daemon-reload makes systemd re-read unit files after one was edited. Running services keep running; a changed "
+              "service uses its new definition only after its next restart.",
+              "systemctl daemon-reload 는 유닛 파일을 고친 뒤 systemd 가 다시 읽게 합니다. 실행 중인 서비스는 그대로이며, 바뀐 서비스는 다음 "
+              "재시작부터 새 정의를 씁니다."),
+    params=[], plan=lambda a, ctx: [Step(["systemctl", "daemon-reload"])],
+    remote=lambda a, ctx: [command_step(ctx, ["systemctl", "daemon-reload"], become=True)],
+    verify=lambda a, ctx: [Check(T("systemd answers (systemctl is-system-running)", "systemd 응답 (systemctl is-system-running)"),
+                                 ["systemctl", "is-system-running"], lambda r: r.stdout.strip() in ("running", "degraded"))],
+))

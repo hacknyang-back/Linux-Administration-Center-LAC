@@ -1,8 +1,9 @@
-import { api } from '../api.js';
-import { t } from '../i18n.js';
-import { h, clear, icon, pageHead, prompt, card, kv, fmt, loading } from '../ui.js';
+import { api, getTarget } from '../api.js';
+import { t, addStrings } from '../i18n.js';
+import { h, clear, icon, pageHead, prompt, card, loading, tabs } from '../ui.js';
 import { runAction, runBatch } from '../actions.js';
-import { explorer, fileIcon, permText } from '../files.js';
+import { explorer, fileIcon, permText, workspace } from '../files.js';
+import { createEditor } from '../editor.js';
 
 export function symbolic(mode, type = '-') {
   const b = n => (mode >> n) & 1;
@@ -12,16 +13,81 @@ export function symbolic(mode, type = '-') {
     + (b(2) ? 'r' : '-') + (b(1) ? 'w' : '-') + x(b(0), b(9), 't', 'T');
 }
 
+addStrings({
+  'pt.content': ['Content · edit', '내용·편집'], 'pt.perm': ['Permissions · ACL', '권한·ACL'], 'pt.details': ['File details', '파일 상세'], 'pt.diff': ['Compare changes', '변경 비교'],
+  'pt.diff_none': ['No unsaved edits. Open the Content tab, switch to Edit and change something; this tab then shows the difference to the file on disk.',
+    '저장하지 않은 편집이 없습니다. 내용·편집 탭에서 편집으로 바꾼 뒤 수정하면 이 탭에 디스크의 파일과의 차이가 표시됩니다.'],
+  'pt.diff_of': ['Your edit ↔ file on disk (when opened)', '내 편집 ↔ 디스크의 파일 (열었을 때)'],
+  'pt.idle': ['Select a file or folder: its permissions, owner and ACL appear here. Double-click a text file to read it, a folder to open it.',
+    '파일이나 폴더를 선택하면 권한, 소유자, ACL 이 여기에 나타납니다. 텍스트 파일은 더블클릭으로 읽고, 폴더는 더블클릭으로 엽니다.'],
+  'pt.rwx_help': ['How rwx works', 'rwx 읽는 법'], 'pt.no_text': ['Folders have no text content.', '폴더에는 텍스트 내용이 없습니다.'],
+});
+
+// files and links to files can open in the editor (a link shows where it points and offers the real file)
+const isText = e => e.type === 'file' || (e.type === 'link' && !e.link_is_dir);
+
 export async function render(root, ctx) {
-  const panel = h('div.stack');
+  const panel = h('div.ws-panel-in');
   let accounts = null;
+  let cur = null;                 // the single selected entry the panel shows
+  let tab = ['content', 'perm', 'details', 'diff'].includes(sessionStorage.getItem('lac.perm.tab')) ? sessionStorage.getItem('lac.perm.tab') : 'perm';
   api.get('/api/groups').then(d => { accounts = d; });
-  const ex = explorer({ path: ctx.params.path || '', multiple: true, onSelect: sel => showPanel(sel),
+  const ed = createEditor({ onOpenPath: p => jump(p, true), onState: () => { if (tab === 'diff') drawDiff(); markDirty(); } });
+  const want = ctx.params.file || null;
+  const ex = explorer({ path: ctx.params.path || (want ? want.replace(/\/[^/]*$/, '') || '/' : ''), multiple: true, onSelect: sel => onSel(sel),
+    onOpen: e => { if (isText(e)) { setTab('content'); onSel([e], true); } },
     toolbar: x => [
       h('button.btn.sm', { onclick: () => create(x, 'file.mkdir') }, icon('folderplus', 'sm'), h('span.hide-sm', t('new_folder'))),
       h('button.btn.sm', { onclick: () => create(x, 'file.touch') }, icon('fileplus', 'sm'), h('span.hide-sm', t('new_file')))] });
-  root.append(pageHead('key', t('nav.permissions'), t('perm.desc')), h('div.grid.side', ex.el, panel));
-  showPanel([]);
+  const ws = workspace({ left: ex.el, right: panel, key: 'perm', def: 520 });
+  root.append(pageHead('key', t('nav.permissions'), t('perm.desc'), [ws.controls()]), ws.el);
+  let firstLoad = !!want;
+
+  // panel skeleton: title row + tabs + four bodies (the editor body is kept alive while switching tabs)
+  const title = h('div.ws-title');
+  const bodies = { content: h('div.pt-body.pt-content'), perm: h('div.pt-body'), details: h('div.pt-body'), diff: h('div.pt-body') };
+  bodies.content.append(ed.el);
+  const TABS = () => [{ id: 'content', label: t('pt.content'), icon: 'file' }, { id: 'perm', label: t('pt.perm'), icon: 'key' },
+    { id: 'details', label: t('pt.details'), icon: 'info' }, { id: 'diff', label: t('pt.diff'), icon: 'diff' }];
+  const bar = tabs(TABS(), id => setTab(id, true), tab);
+  bar.classList.add('pt-tabs');
+  const full = h('div.ws-detail', title, bar, ...Object.values(bodies));
+
+  function setTab(id, fromBar = false) {
+    tab = id; sessionStorage.setItem('lac.perm.tab', id);
+    if (!fromBar) bar.set(id);
+    Object.entries(bodies).forEach(([k, b]) => { b.hidden = k !== id; });
+    full.classList.toggle('on-content', id === 'content');
+    if (cur && id === 'content') openContent();
+    if (id === 'diff') drawDiff();
+    if (id === 'content' && cur && isText(cur)) ws.setMode(ws.mode() === 'left' ? 'split' : ws.mode());
+  }
+  function markDirty() {
+    const b = bar.querySelector('button');   // first tab = content
+    if (b) b.classList.toggle('dirty', ed.isDirty());
+  }
+  async function openContent() {
+    if (!cur) return;
+    if (!isText(cur)) { const f = ed.file(); if (!f || f.path !== cur.path) clear(bodies.content, h('div.empty', icon('folder'), t('pt.no_text'))); return; }
+    if (!bodies.content.contains(ed.el)) clear(bodies.content, ed.el);
+    const f = ed.file();
+    if (f && f.path === cur.path) return;
+    await ed.open(cur.path, getTarget());
+  }
+  function drawDiff() {
+    const d = ed.diffNow();
+    if (!d || !ed.isDirty()) return clear(bodies.diff, h('div.empty.small', icon('diff'), t('pt.diff_none')));
+    const f = ed.file();
+    clear(bodies.diff, h('div.stack', { style: { gap: '8px' } }, h('div.row.small', { style: { gap: '8px', flexWrap: 'wrap' } }, h('b', t('pt.diff_of')), h('code', f.path),
+      h('span.badge.ok', `+${d.add}`), h('span.badge.err', `−${d.del}`)), d.el));
+  }
+
+  async function jump(path, openIt) {
+    const dir = path.replace(/\/[^/]*$/, '') || '/';
+    await ex.go(dir);
+    ex.select([path]);
+    if (openIt) setTab('content');
+  }
 
   async function create(x, action) {
     const name = await prompt(action === 'file.mkdir' ? t('new_folder') : t('new_file'), t('name'), { placeholder: action === 'file.mkdir' ? 'new-folder' : 'new-file.txt' });
@@ -31,23 +97,48 @@ export async function render(root, ctx) {
     if (r && r.status === 'success') x.refresh();
   }
 
-  async function showPanel(sel) {
-    if (!sel.length) {
-      const d = ex.data();
-      clear(panel, card(t('perm.howto'), h('div.small', h('p', { style: { marginTop: 0 } }, t('perm.howto_text')),
+  let selSeq = 0;
+  async function onSel(sel, force = false) {
+    if (firstLoad && want) { firstLoad = false; const hit = sel.length ? null : (ex.data().entries || []).find(e => e.path === want);
+      if (hit) { if (ctx.params.open) setTab('content'); ex.select([want]); return; } }
+    const one = sel.length === 1 ? sel[0] : null;
+    // the same entry again (an action finished and the listing was refreshed): refresh the side tabs, keep the editor as it is
+    if (one && cur && one.path === cur.path && !force) { cur = one; loadDetail(one, ++selSeq, true); return; }
+    if (ed.isDirty() && (!one || !cur || one.path !== cur.path)) {
+      if (!(await ed.confirmLeave())) { if (cur) ex.select([cur.path]); return; }
+    }
+    if (!sel.length) { cur = null; ws.setIdle(true); return clear(panel, idlePanel()); }
+    ws.setIdle(false);
+    if (sel.length > 1) { cur = null; return clear(panel, bulkPanel(sel)); }
+    cur = one;
+    if (!panel.contains(full)) clear(panel, full);
+    if (!isText(one) && tab === 'content') tab = 'perm';
+    bar.querySelector('button')?.toggleAttribute('disabled', !isText(one));
+    setTab(tab);
+    clear(title, h('span.fname', fileIcon(one), h('span', { title: one.path }, one.name)), h('code.ws-path', { title: one.path }, one.path));
+    loadDetail(one, ++selSeq, false);
+  }
+
+  async function loadDetail(e, seq, quiet) {
+    if (!quiet) { clear(bodies.perm, loading()); clear(bodies.details, loading()); }
+    let det = e;
+    try { det = await api.get('/api/files/detail', { path: e.path }); } catch { /* keep listing info */ }
+    if (seq !== selSeq) return;
+    const [permEl, detEl] = singlePanel(det);
+    clear(bodies.perm, permEl); clear(bodies.details, detEl);
+  }
+
+  function idlePanel() {
+    const d = ex.data();
+    return h('div.stack.ws-idle', h('div.guard.small', icon('info'), h('div', t('pt.idle'))),
+      d && d.self ? card(t('this_folder'), selfInfo(d.self)) : null,
+      h('details.card.small', h('summary.card-head', h('h3', icon('key', 'sm'), t('pt.rwx_help'))), h('div.card-body', h('p', { style: { marginTop: 0 } }, t('perm.howto_text')),
         h('table.rwx', h('tr', h('th', ''), h('th', 'r = 4'), h('th', 'w = 2'), h('th', 'x = 1')),
           h('tr', h('td', t('perm.file')), h('td', t('perm.read_file')), h('td', t('perm.write_file')), h('td', t('perm.exec_file'))),
           h('tr', h('td', t('perm.dir')), h('td', t('perm.read_dir')), h('td', t('perm.write_dir')), h('td', t('perm.exec_dir')))),
-        h('p', t('perm.special_text')))), d && d.self ? card(t('this_folder'), selfInfo(d.self)) : null);
-      return;
-    }
-    if (sel.length > 1) return clear(panel, bulkPanel(sel));
-    const e = sel[0];
-    clear(panel, loading());
-    let det = e;
-    try { det = await api.get('/api/files/detail', { path: e.path }); } catch { /* keep listing info */ }
-    clear(panel, singlePanel(det));
+        h('p', t('perm.special_text')))));
   }
+  clear(panel, idlePanel()); ws.setIdle(true);
 
   function selfInfo(s) {
     return h('div.small', h('div.row', permText(s.mode_symbolic), h('span.mono', s.mode_octal), h('span', `${s.owner}:${s.group}`)),
@@ -91,9 +182,8 @@ export async function render(root, ctx) {
       return runAction({ action: 'file.chown', title: `chown: ${e.name}`, iconName: 'user', submitLabel: t('apply'),
         fixed: { path: e.path, owner: ownerSel.value, group: groupSel.value, recursive: isDir && recursive.checked } });
     };
-    return h('div.stack',
-      card(h('span.fname', fileIcon(e), h('span', e.name)), h('div',
-        h('div.mono.small.muted', { style: { wordBreak: 'break-all' } }, e.path),
+    const permEl = h('div.stack',
+      card(null, h('div',
         h('div.access',
           h('div', icon(e.readable ? 'check' : 'x', 'sm ' + (e.readable ? 'yes' : 'no')), t('can_read')),
           h('div', icon(e.writable ? 'check' : 'x', 'sm ' + (e.writable ? 'yes' : 'no')), t('can_write')),
@@ -108,7 +198,8 @@ export async function render(root, ctx) {
       card(t('perm.ownership'), h('div',
         h('div.form-grid', h('div.field', h('label', t('owner')), ownerSel), h('div.field', h('label', t('group')), groupSel)),
         h('div.row', h('span.small.muted', { style: { flex: 1 } }, t('perm.owner_help')), h('button.btn.primary', { onclick: applyOwner }, icon('check', 'sm'), 'chown / chgrp'))), { iconName: 'user' }),
-      e.acl_entries ? aclCard(e, isDir) : null,
+      e.acl_entries ? aclCard(e, isDir) : null);
+    const detEl = h('div.stack',
       card(t('details'), h('div',
         h('pre.code.plain.small', e.ls_output || ''),
         e.stat_output ? h('details', h('summary.small', 'stat'), h('pre.code.plain', e.stat_output)) : null,
@@ -120,6 +211,7 @@ export async function render(root, ctx) {
           } }, icon('edit', 'sm'), t('rename')),
           h('button.btn.sm.danger', { onclick: async () => { const r = await runAction({ action: 'file.delete', title: `${t('delete')}: ${e.name}`, iconName: 'trash', fixed: { path: e.path }, submitLabel: t('delete') }); if (r && r.status === 'success') ex.refresh(); } },
             icon('trash', 'sm'), t('delete')))), { iconName: 'info' }));
+    return [permEl, detEl];
   }
 
   function aclCard(e, isDir) {
@@ -154,5 +246,5 @@ export async function render(root, ctx) {
         : { action: 'file.chgrp', args: { path: e.path, group: group.value.trim() }, label: `chgrp ${group.value} ${e.name}` })).then(() => ex.refresh()) }, t('apply'))),
       h('p.tiny.muted', t('bulk_note'))), { iconName: 'layers' }));
   }
-  return { refresh: () => ex.refresh() };
+  return { refresh: () => ex.refresh(), canLeave: () => ed.confirmLeave(), destroy: () => { ed.destroy(); ws.destroy(); } };
 }

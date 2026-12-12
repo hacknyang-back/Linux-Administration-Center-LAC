@@ -183,7 +183,9 @@ async function openTargets() {
     row('local', 'server', state.meta.host, `${t('tg.local')} · ${state.meta.app_user}`, null),
     items.map(s => row(s.id, 'globe', s.name, `${s.role} · ${s.user}@${s.host}:${s.port}`, h('span.badge', { class: s.status === 'ok' ? 'ok' : s.status === 'new' ? 'info' : 'err' }, t('srv.st.' + s.status)))));
 }
-export function selectTarget(id) {
+export async function selectTarget(id) {
+  if (state.page && state.page.canLeave && !(await state.page.canLeave())) return;
+  if (state.page && state.page.destroy) { state.page.destroy(); state.page = null; }
   setTarget(id);
   location.hash = location.hash || '#/dashboard';
   boot();
@@ -226,7 +228,13 @@ window.addEventListener('lac:rollback', e => showRollbackBar({ ...e.detail, titl
 window.addEventListener('lac:rollback-cleared', () => showRollbackBar(null));
 
 // ---------------------------------------------------------------- router
+let lastHash = location.hash;
 async function route() {
+  // a page with unsaved edits (the file editor) may refuse to be left: put the address back and stay
+  if (state.page && state.page.canLeave && location.hash !== lastHash) {
+    if (!(await state.page.canLeave())) { window.history.replaceState(null, '', lastHash || '#/dashboard'); return; }
+  }
+  lastHash = location.hash;
   const [path, qs] = (location.hash.slice(2) || 'dashboard').split('?');
   const id = path.split('/')[0] || 'dashboard';
   const params = Object.fromEntries(new URLSearchParams(qs || ''));

@@ -105,6 +105,14 @@ const P = {
   pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
   chevrons: '<path d="m7 15 5 5 5-5M7 9l5-5 5 5"/>',
   more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+  maximize: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>',
+  minimize: '<path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/>',
+  redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
+  wrap: '<path d="M3 6h18M3 12h15a3 3 0 1 1 0 6h-4"/><path d="m16 16-2 2 2 2"/><path d="M3 18h7"/>',
+  diff: '<path d="M12 3v10M7 8h10"/><path d="M7 19h10"/>',
+  columns: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>',
+  hsplit: '<path d="m9 6-6 6 6 6M15 6l6 6-6 6"/>',
+  sortup: '<path d="m7 14 5-5 5 5"/>', sortdown: '<path d="m7 10 5 5 5-5"/>',
 };
 export function icon(name, cls = '') {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -289,7 +297,7 @@ export function dataTable({ columns, rows, key = 'id', selectable = false, onRow
 
 // ---------------------------------------------------------------- small widgets
 export function statusBadge(status) {
-  const map = { success: 'ok', failed: 'err', invalid: 'err', no_change: 'info', permission_required: 'perm-req', unsupported: 'warn', confirmation_required: 'warn' };
+  const map = { success: 'ok', failed: 'err', invalid: 'err', no_change: 'info', permission_required: 'perm-req', unsupported: 'warn', confirmation_required: 'warn', conflict: 'warn' };
   return h('span.badge', { class: map[status] || '' }, t('status.' + status));
 }
 export function bar(pct, extra = '') {

@@ -2,7 +2,7 @@ import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { h, clear, icon, pageHead, card, fmt, loading, dataTable, toast } from '../ui.js';
 import { runAction } from '../actions.js';
-import { explorer, pickPath } from '../files.js';
+import { explorer, pickPath, workspace } from '../files.js';
 
 const ARCH = /\.(zip|7z|tar|tgz|tbz2|txz|tar\.(gz|bz2|xz))$/i;
 export const FORMATS = [
@@ -16,10 +16,12 @@ const DEF_LEVEL = { zip: 6, 'zip-aes': 6, tar: 0, 'tar.gz': 6, 'tar.bz2': 9, 'ta
 export async function render(root, ctx) {
   const panel = h('div.stack');
   const ex = explorer({ path: ctx.params.path || '', multiple: true, onSelect: sel => show(sel), onOpen: e => ARCH.test(e.name) && show([e]) });
-  root.append(pageHead('archive', t('nav.compression'), t('comp.desc')), h('div.grid.side', ex.el, panel));
+  const ws = workspace({ left: ex.el, right: h('div.ws-panel-in', panel), key: 'comp', def: 440 });
+  root.append(pageHead('archive', t('nav.compression'), t('comp.desc'), [ws.controls()]), ws.el);
   show([]);
 
   function show(sel) {
+    ws.setIdle(!sel.length);
     const archives = sel.filter(e => e.type === 'file' && ARCH.test(e.name));
     if (sel.length === 1 && archives.length === 1) return clear(panel, extractPanel(archives[0]), compressPanel(sel));
     clear(panel, compressPanel(sel));
@@ -85,5 +87,5 @@ export async function render(root, ctx) {
       h('button.btn.primary', { style: { width: '100%', justifyContent: 'center' }, onclick: () => runAction({ action: 'archive.extract', title: `${t('extract')}: ${e.name}`, iconName: 'archive', submitLabel: t('extract'),
         fixed: { archive: e.path, dest_dir: st.dest, password: st.password || undefined } }).then(r => { if (r && r.status === 'success') ex.refresh(); }) }, icon('download', 'sm'), t('extract'))), { iconName: 'archive' });
   }
-  return { refresh: () => ex.refresh() };
+  return { destroy: () => ws.destroy(), refresh: () => ex.refresh() };
 }

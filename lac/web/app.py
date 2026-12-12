@@ -352,7 +352,10 @@ def create_app(s: Settings | None = None) -> FastAPI:
             path = u["home"] if u else "/"
         try:
             path = V.abs_path(path)
-            return traced(QF.listing, ex, path, user, groups_, hidden)
+            out = traced(QF.listing, ex, path, user, groups_, hidden)
+            srv = getattr(request.state, "server", None)   # which machine this listing is from: the explorer shows it next to the path
+            out["server"] = {"name": srv["name"] if srv else os.uname().nodename, "remote": bool(srv)}
+            return out
         except V.ValidationError as e:
             raise HTTPException(400, e.message)
         except FileNotFoundError:
@@ -397,7 +400,7 @@ def create_app(s: Settings | None = None) -> FastAPI:
         pol = TF.classify(path, () if remote else _editor_deny())
         with trace() as calls:
             r = {"error": "protected"} if pol["level"] == "deny" else ex.read_exact(path, TF.MAX_BYTES)
-        out = {"target": srv["id"] if srv else "local", "server": srv["name"] if srv else QS.static_info(st.executor)["hostname"],
+        out = {"target": srv["id"] if srv else "local", "server": srv["name"] if srv else os.uname().nodename,
                "address": ex.address if remote else None, "remote": remote, "node": r.get("node"), "path": path, "policy": pol,
                "error": r.get("error"), "stat": r.get("stat"), "xattrs": r.get("xattrs", []), "max_bytes": TF.MAX_BYTES,
                "mode": TF.syntax_mode(path, pol.get("mode")), "pre_check": TF.pre_check_kind(path), "_source": calls}
