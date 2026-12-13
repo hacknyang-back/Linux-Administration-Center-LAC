@@ -1,5 +1,8 @@
 # Project status
 
+이 문서는 **지금의 상태와, 그 상태에 이르기까지의 영역별 상태표**다. 전체 흐름은 [개발 역사](docs/DEVELOPMENT_JOURNEY.md), 작업 이유와 결정은 [DEV_LOG.md](DEV_LOG.md),
+버전별 변경은 [CHANGELOG.md](CHANGELOG.md), 검증 결과는 [VERIFICATION.md](VERIFICATION.md).
+
 **Current release: v1.1.0 (2026-12-13)** — service consoles, configuration editor, explorer workspace, live topology and relation
 diagrams, fleet overview, official Prompt brand. Scope: [CHANGELOG.md](CHANGELOG.md) [1.1.0]; evidence: [VERIFICATION.md](VERIFICATION.md)
 "v1.1.0 release" and [docs/REMOTE_NODE_VERIFICATION.md](docs/REMOTE_NODE_VERIFICATION.md). Open items are listed in the README
@@ -155,6 +158,8 @@ OS 칸 이름 없음 · 관리 서버 전체 화면이 원격 칩 아래 보임 
 혼합 줄바꿈의 상태 표시).
 
 ## 서비스별 전문 관리 콘솔 (v1.2.0 후보, 2026-12-12, 브랜치 `feature/lac-service-consoles`)
+
+> 당시 기록이다. 이 콘솔은 v1.1.0 에 포함돼 출시됐다. 표의 "노드 실측 ⬜" 는 그날의 상태이며 이후 [원격 노드 검증](docs/REMOTE_NODE_VERIFICATION.md)에서 상당 부분을 확인했다. 남은 미검증 항목은 [SERVICE_CONSOLES.md](docs/SERVICE_CONSOLES.md) 의 제한 사항에 있다.
 
 설명·한계: [docs/SERVICE_CONSOLES.md](docs/SERVICE_CONSOLES.md). 미게시(Push·Tag·Release 없음).
 

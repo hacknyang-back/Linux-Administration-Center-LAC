@@ -10,7 +10,7 @@
     <img src="https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white" alt="Python 3.10">
     <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache License 2.0">
   </p>
-  <p><a href="#화면">화면</a> · <a href="#어떻게-동작하나">구조</a> · <a href="#설치">설치</a> · <a href="#안전-원칙과-보안">보안</a> · <a href="#지원-환경과-알려진-제한">지원·제한</a> · <a href="#문서">문서</a></p>
+  <p><a href="#화면">화면</a> · <a href="#어떻게-동작하나">구조</a> · <a href="#개발-여정">개발 여정</a> · <a href="#설치">설치</a> · <a href="#안전-원칙과-보안">보안</a> · <a href="#지원-환경과-알려진-제한">지원·제한</a> · <a href="#문서">문서</a></p>
 </div>
 
 ![LAC 서버 대시보드: CPU·메모리·디스크 사용률 링, 실시간 그래프, 상태 점검과 주요 서비스](docs/screenshots/v1.1.0/dashboard.webp)
@@ -76,6 +76,23 @@ flowchart LR
 
 GUI와 CLI는 **같은 리눅스**를 읽고 바꿉니다. LAC는 상태를 따로 저장해 두고 믿지 않으며, 화면마다 어떤 명령으로 읽었는지 "데이터 출처"를 붙입니다. 자세한 설계는 [ARCHITECTURE.md](ARCHITECTURE.md)에 있습니다.
 
+## 개발 여정
+
+LAC는 2026-12-04, "실제 Linux를 관리하면서 GUI 작업이 어떤 명령인지 배울 수 있는 도구"라는 요청서에서 시작했습니다. 아래는 당시 기록에 남은 흐름이며, 수치는 **각 시점의 결과**입니다.
+
+| 시기 | 한 일 | 그때의 성과·확인 |
+|---|---|---|
+| **12-04** 최초 Standalone | 18개 관리 영역, GUI↔CLI 연결, Action 레지스트리, root 소유 헬퍼, Web·TUI·터미널 | 작업 74개, root 권한 실측 28/28 + 9/9 |
+| **12-07** 배포 검수·첫 공개 | 설치·복구 다듬기, 개발용 sudo 옵션 제거 | 별도 clone 설치 확인, GitHub 첫 커밋 |
+| **12-09** Phase 4 · 중앙 관리 | SSH 조회·검증 + Ansible 변경, 호스트 키 신뢰, 대상 서버 안의 자동 롤백 | 원격 노드 82/82. SSH가 끊긴 서버가 스스로 복구 |
+| **12-09** Phase 5 · 원격 접속 | Tailscale Serve HTTPS | 실제 휴대폰 로그인 확인 |
+| Phase 6 · Docker | 계획만 | **구현하지 않음** |
+| **12-09~10** 운영 영역 확장 | RAID·LVM·쿼터·ACL·NFS·Samba·DNS·DHCP·NTP·웹·DB·백업·파티션·스왑·타이머 등 | 영역마다 원격 노드에서 실제 변경 후 재확인 |
+| **12-11** 보안 평가 · **v1.0.1** | 10개 영역 검사, 7건 수정, 설치·업데이트·롤백 | [v1.0.1](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.0.1) |
+| **12-12~13** **v1.1.0** | 설정 편집기, 탐색기, 실시간 토폴로지, 통합 대시보드, 서비스 콘솔 10종, 제품 감사, 원격 노드 검증, 관계 시각화 | 원격 노드 930 검사(관계 시각화 추가 전 코드), [v1.1.0](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.1.0) |
+
+단계별 목표·구현·해결한 문제·검증·근거는 **[개발 역사 문서](docs/DEVELOPMENT_JOURNEY.md)** 에 있습니다. 초기 개발 로드맵의 "Phase" 번호는 원본 기록에 4·5·6만 남아 있어, 1~3과 7~10은 만들지 않았습니다.
+
 ## 설치
 
 지원 환경은 **Ubuntu 22.04 LTS (x86_64)**, sudo 가능한 일반 계정입니다.
@@ -112,13 +129,13 @@ sudo bash scripts/setup-privileged.sh     # 시스템 변경 기능: root 소유
 
 - 관리 서버와 원격 대상 모두 **Ubuntu 22.04** 기준입니다. 다른 배포판·버전은 지원한다고 표시하지 않습니다.
 - 원격 실측은 노드 1대에서 했습니다([기록](docs/REMOTE_NODE_VERIFICATION.md)). DNS 보조 서버, NFS/Samba 클라이언트, MariaDB 복제처럼 여러 대가 필요한 구성은 검증하지 않았습니다.
-- SSH를 끊는 방화벽 규칙의 자동 복구, `ens32`·DNS·기본 경로 변경, 전체 패키지 업그레이드, 재부팅 후 설정 유지, 물리 디스크 작업은 실측하지 않았습니다.
+- v1.1.0 검증에서는 SSH를 끊는 방화벽 규칙의 자동 복구(2026-12-09 개발 시점에는 실측), `ens32`·DNS·기본 경로 변경, 전체 패키지 업그레이드를 실측하지 않았습니다. 재부팅 후 설정 유지와 물리 디스크 작업은 확인한 적이 없습니다.
 - 서비스 문법 검사는 저장 **후** 실행합니다(저장 전 검사는 JSON·YAML·systemd 유닛만). Tomcat은 애플리케이션 단위 중지가 없습니다.
 - 여러 관리자 계정, 역할 기반 접근 제어, HTTPS 종단은 없습니다. 외부에서는 SSH 터널이나 [Tailscale Serve](docs/PHASE5_TAILSCALE.md)를 쓰세요.
 
 ## 문서
 
-[설치](docs/INSTALLATION.md) · [업그레이드·롤백](docs/UPGRADE.md) · [배포·운영](docs/DEPLOYMENT.md) · [문제 해결](TROUBLESHOOTING.md) · [서비스 콘솔](docs/SERVICE_CONSOLES.md) · [편집기](docs/EDITOR_GUIDE.md) · [토폴로지](docs/TOPOLOGY.md) · [통합 대시보드](docs/FLEET_OVERVIEW.md) · [강사 가이드](docs/INSTRUCTOR_GUIDE.md) · [검증 기록](VERIFICATION.md) · [변경 이력](CHANGELOG.md)
+[설치](docs/INSTALLATION.md) · [업그레이드·롤백](docs/UPGRADE.md) · [배포·운영](docs/DEPLOYMENT.md) · [문제 해결](TROUBLESHOOTING.md) · [서비스 콘솔](docs/SERVICE_CONSOLES.md) · [편집기](docs/EDITOR_GUIDE.md) · [토폴로지](docs/TOPOLOGY.md) · [통합 대시보드](docs/FLEET_OVERVIEW.md) · [강사 가이드](docs/INSTRUCTOR_GUIDE.md) · [개발 역사](docs/DEVELOPMENT_JOURNEY.md) · [검증 기록](VERIFICATION.md) · [변경 이력](CHANGELOG.md)
 
 개발: `./install.sh --with-tests` 뒤 `.venv/bin/python -m pytest -q tests`, `python3 scripts/check_i18n.py`.
 

@@ -76,6 +76,23 @@ flowchart LR
 
 GUI and CLI read and change **the same Linux**. LAC does not trust a copy of the state of its own, and every page lists the commands it read from. Design details: [ARCHITECTURE.md](ARCHITECTURE.md).
 
+## Development journey
+
+LAC began on 2026-12-04 with one brief: manage a real Linux system from the browser while showing which command each action is. This is the path as the records have it; numbers are **results at that time**.
+
+| When | Work | Result then |
+|---|---|---|
+| **12-04** first standalone build | 18 management areas, GUI↔CLI link, action registry, root-owned helper, Web, TUI, terminal | 74 actions; privileged runs 28/28 + 9/9 |
+| **12-07** deployment review, first publication | install and recovery hardening, development sudo option removed | install from a separate clone; first GitHub commit |
+| **12-09** Phase 4 · central management | SSH reads and checks, Ansible changes, host-key trust, rollback running on the target | 82/82 on a remote node; a server that lost SSH restored itself |
+| **12-09** Phase 5 · remote access | Tailscale Serve over HTTPS | login confirmed on a real phone |
+| Phase 6 · Docker | planned only | **not implemented** |
+| **12-09–10** operations areas | RAID, LVM, quota, ACL, NFS, Samba, DNS, DHCP, NTP, web, database, backup, partitions, swap, timers and more | each changed on the remote node and read back |
+| **12-11** security assessment · **v1.0.1** | 10 areas, 7 findings fixed, install/update/rollback | [v1.0.1](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.0.1) |
+| **12-12–13** **v1.1.0** | configuration editor, explorer, live topology, fleet overview, 10 service consoles, product audit, real-node verification, relation diagrams | 930 checks on the remote node (code before the relation diagrams); [v1.1.0](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.1.0) |
+
+Goals, implementation, problems solved, verification and sources for each stage: **[development history](docs/DEVELOPMENT_JOURNEY.md)** (Korean). In the original records the early roadmap has Phases 4, 5 and 6 only; no Phases 1–3 or 7–10 were made up.
+
 ## Install
 
 Supported: **Ubuntu 22.04 LTS (x86_64)**, a normal account with sudo.
@@ -114,13 +131,13 @@ For v1.1.0: 6 of 10 areas pass, 1 needs a retest and 3 were not run (DAST, malwa
 
 - Manager and managed servers: **Ubuntu 22.04**. Other releases and distributions are not claimed.
 - Real remote verification used one node ([record](docs/REMOTE_NODE_VERIFICATION.md)). Set-ups that need several machines (DNS secondary, NFS/Samba clients, MariaDB replication) are unverified.
-- Not measured: automatic recovery of a firewall rule that cuts SSH, changes to the management NIC/DNS/default route, full package upgrade, persistence across reboot, physical disks.
+- Not measured for v1.1.0: automatic recovery of a firewall rule that cuts SSH (it was measured during development on 2026-12-09), changes to the management NIC/DNS/default route, full package upgrade. Persistence across reboot and physical disks were never checked.
 - Service configuration is syntax-checked **after** saving (before saving: JSON, YAML and systemd units only). Tomcat has no per-application stop.
 - One administrator account model, no role-based access control, no built-in HTTPS. Use an SSH tunnel or [Tailscale Serve](docs/PHASE5_TAILSCALE.md).
 
 ## Documentation
 
-Most documents are in Korean: [installation](docs/INSTALLATION.md) · [upgrade](docs/UPGRADE.md) · [deployment](docs/DEPLOYMENT.md) · [troubleshooting](TROUBLESHOOTING.md) · [service consoles](docs/SERVICE_CONSOLES.md) · [editor](docs/EDITOR_GUIDE.md) · [topology](docs/TOPOLOGY.md) · [instructor guide](docs/INSTRUCTOR_GUIDE.md) · [verification](VERIFICATION.md) · [changelog](CHANGELOG.md)
+Most documents are in Korean: [installation](docs/INSTALLATION.md) · [upgrade](docs/UPGRADE.md) · [deployment](docs/DEPLOYMENT.md) · [troubleshooting](TROUBLESHOOTING.md) · [service consoles](docs/SERVICE_CONSOLES.md) · [editor](docs/EDITOR_GUIDE.md) · [topology](docs/TOPOLOGY.md) · [instructor guide](docs/INSTRUCTOR_GUIDE.md) · [development history](docs/DEVELOPMENT_JOURNEY.md) · [verification](VERIFICATION.md) · [changelog](CHANGELOG.md)
 
 Development: `./install.sh --with-tests`, then `.venv/bin/python -m pytest -q tests` and `python3 scripts/check_i18n.py`.
 

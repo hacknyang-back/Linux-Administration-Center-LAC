@@ -1,5 +1,8 @@
 # Changelog
 
+이 문서는 **버전별 변경 내용**이다. 초기 개발(2026-12-04~)부터의 과정과 근거는 [개발 역사](docs/DEVELOPMENT_JOURNEY.md), 날짜별 작업 기록은 [DEV_LOG.md](DEV_LOG.md),
+영역별 상태는 [PROJECT_STATUS.md](PROJECT_STATUS.md), 검증 결과는 [VERIFICATION.md](VERIFICATION.md) 에 있다.
+
 버전 규칙: [SemVer](https://semver.org/lang/ko/). 태그는 `vMAJOR.MINOR.PATCH`. v1.0.0 이전에는 버전 번호 없이
 작업 기준점 태그(`ui-polish-base`, `sec-base`)만 있었다. 이후 수업 피드백 수정은 `1.0.x`(버그·긴급 수정) 또는
 `1.x.0`(누적 개선) 으로 올린다.

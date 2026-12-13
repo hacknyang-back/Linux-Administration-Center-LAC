@@ -1,6 +1,10 @@
 # Verification log
 
+이 문서는 **날짜별 검증 기록**이다. 각 절의 수치는 그 시점 코드의 결과다. 출시 코드의 결과는 맨 아래 "v1.1.0 release" 절, 흐름은 [개발 역사](docs/DEVELOPMENT_JOURNEY.md).
+
 ## v1.1.0 (branch `feature/lac-v1.1-experience`, 2026-12-12) — NOT a release yet
+
+> 출시 전 2026-12-12 시점의 기록이다(v1.1.0 은 2026-12-13 출시). 출시 코드의 결과가 아니다.
 
 Environment: the same Ubuntu 22.04.5 VM that runs the installed v1.0.1 (port 8000; files and data untouched — on 2026-12-12 the
 owner made the VM a dedicated v1.1 dev node: the v1.0.1 user service was stopped gracefully, the v1.1 root helper installed). v1.1 ran as a **separate dev
