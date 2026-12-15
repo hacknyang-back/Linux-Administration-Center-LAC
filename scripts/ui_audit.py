@@ -7,7 +7,8 @@ Starts LAC on 127.0.0.1:8011 with a temporary LAC_DATA_DIR (the LAC SSH key is s
 the remote server of the db-* variants (--server, default DB-01) from the real inventory with its already-trusted host keys, then for every page and every tab (.tabs buttons) in each
 variant records: JS errors, failed /api calls (status >= 400 except expected 409), horizontal page overflow, elements that run
 past their card / panel / clipping container, text smaller than 12px, and a screenshot. Writes OUTDIR/report.json and prints a
-summary. Read-only: it only opens pages and tabs, it does not submit forms.
+summary. mode-<light|dark|ember|orbit>-<1440|820|390> compare the design modes on local pages and need no server; they run only
+when named. Read-only: it only opens pages and tabs, it does not submit forms.
 """
 from __future__ import annotations
 
@@ -28,6 +29,13 @@ sys.path.insert(0, str(ROOT))
 from lac.config import settings  # noqa: E402
 from lac.core.inventory import Inventory, parse_keyscan  # noqa: E402
 
+
+def set_mode(pg, lang, mode):     # as lac/static/js/theme.js stores it; a preset runs on the light theme
+    preset = mode if mode in ("ember", "orbit") else None
+    pg.evaluate(f"localStorage.setItem('lac.lang','{lang}'); localStorage.setItem('lac.theme','{'light' if preset else mode}'); "
+                + (f"localStorage.setItem('lac.preset','{preset}')" if preset else "localStorage.removeItem('lac.preset')"))
+
+
 PORT = 8011
 URL = f"http://127.0.0.1:{PORT}"
 PASS = "Lac-Ui-Audit-1"
@@ -36,13 +44,17 @@ PAGES = ["fleet", "dashboard", "servers", "topology", "users", "groups", "permis
          "logs", "packages", "scheduler", "sysconf", "storage", "encryption", "compression", "backup", "integrity", "guide", "audit",
          "terminal", "settings", "svc", "svc/dns", "svc/dhcp", "svc/nfs", "svc/samba", "svc/nginx", "svc/apache",
          "svc/tomcat", "svc/mariadb", "svc/ssh", "svc/time"]
-VARIANTS = {   # name: (target, lang, theme, width, height, visit tabs)
+VARIANTS = {   # name: (target, lang, design mode, width, height, visit tabs); the mode is light, dark or a preset (ember, orbit)
     "local-1366": ("local", "ko", "light", 1366, 768, True),
     "db-1366": ("DB-01", "ko", "light", 1366, 768, True),
     "db-1920": ("DB-01", "ko", "light", 1920, 1080, False),
     "db-1440-dark": ("DB-01", "en", "dark", 1440, 900, False),
     "db-390": ("DB-01", "en", "light", 390, 844, True),
 }
+for _m in ("light", "dark", "ember", "orbit"):      # the same local pages in every design mode (no remote server needed)
+    VARIANTS |= {f"mode-{_m}-1440": ("local", "ko", _m, 1440, 900, True), f"mode-{_m}-820": ("local", "ko", _m, 820, 1180, False),
+                 f"mode-{_m}-390": ("local", "en", _m, 390, 844, False)}
+DEFAULT = [v for v in VARIANTS if not v.startswith("mode-")]
 
 # drawers and action forms (opened, measured, closed with Escape — never submitted)
 INTERACT = [("security", ".main table.t tbody tr >> nth=0", "drawer"), ("users", ".main table.t tbody tr >> nth=0", "drawer"), ("users", ".main button.btn.primary >> nth=0", "form"),
@@ -80,13 +92,14 @@ MEASURE = """() => {
 }"""
 
 
-def start_instance():
+def start_instance(remote=True):
     real = settings()
-    inv = Inventory(real.data_dir, real.ansible_bin)
-    srv = next((x for x in inv.list() if x["name"] == SERVER), None) or sys.exit(f"{SERVER} is not registered")
+    srv = None
+    if remote:
+        srv = next((x for x in Inventory(real.data_dir, real.ansible_bin).list() if x["name"] == SERVER), None) or sys.exit(f"{SERVER} is not registered")
     d = Path(tempfile.mkdtemp(prefix="lac-ui-audit-"))
     (d / "ssh").mkdir(mode=0o700)
-    for f in ("id_ed25519", "id_ed25519.pub"):
+    for f in ("id_ed25519", "id_ed25519.pub") if remote else ():
         os.symlink(Path(real.data_dir) / "ssh" / f, d / "ssh" / f)
     env = {**os.environ, "LAC_DATA_DIR": str(d), "LAC_CONFIG": str(d / "c.json"), "LAC_PORT": str(PORT)}
     proc = subprocess.Popen([str(ROOT / "run.sh")], cwd=ROOT, env=env, stdout=open(d / "server.log", "w"), stderr=subprocess.STDOUT,
@@ -99,6 +112,8 @@ def start_instance():
             time.sleep(0.5)
     c = httpx.Client(base_url=URL, timeout=120)
     c.headers["X-CSRF-Token"] = c.post("/api/setup", json={"username": "admin", "password": PASS}).json()["csrf"]
+    if not remote:
+        return proc, d, None
     s = c.post("/api/servers", json={"name": SERVER, "host": srv["host"], "port": srv["port"], "user": srv["user"], "role": "DB"}).json()
     trusted = {k["fingerprint"] for k in parse_keyscan(srv["host_keys"])}
     fps = [k["fingerprint"] for k in c.post(f"/api/servers/{s['id']}/hostkey/scan").json()["keys"] if k["fingerprint"] in trusted]
@@ -121,8 +136,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     args = sys.argv[2:]
     pages = next((a.split("=", 1)[1].split(",") for a in args if a.startswith("--pages=")), PAGES)
-    names = next((a.split("=", 1)[1].split(",") for a in args if a.startswith("--variants=")), list(VARIANTS))
-    proc, data, sid = start_instance()
+    names = next((a.split("=", 1)[1].split(",") for a in args if a.startswith("--variants=")), DEFAULT)
+    proc, data, sid = start_instance(remote=any(VARIANTS[n][0] != "local" for n in names))
     report = []
     try:
         with sync_playwright() as p:
@@ -136,8 +151,8 @@ def main():
                 pg.on("console", lambda m, errs=errs: m.type == "error" and "Failed to load resource" not in m.text and errs.append(m.text[:200]))
                 pg.on("response", lambda r, bad=bad: "/api/" in r.url and r.status >= 400 and bad.append(f"{r.status} {r.url.split(URL)[-1][:90]}"))
                 pg.goto(URL + "/")
-                pg.evaluate(f"localStorage.setItem('lac.lang','{lang}'); localStorage.setItem('lac.theme','{theme}'); "
-                            f"sessionStorage.removeItem('lac.target'); localStorage.setItem('lac.target','{'local' if target == 'local' else sid}')")
+                set_mode(pg, lang, theme)
+                pg.evaluate(f"sessionStorage.removeItem('lac.target'); localStorage.setItem('lac.target','{'local' if target == 'local' else sid}')")
                 pg.goto(URL + "/")
                 pg.wait_for_selector("form")
                 ins = pg.query_selector_all("form input")

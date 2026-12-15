@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Take screenshots of LAC pages with Playwright (light/dark, ko/en, narrow) and report JS errors.
+"""Take screenshots of LAC pages with Playwright (design modes, ko/en, widths) and report JS errors.
 
 usage: LAC_URL=http://127.0.0.1:18710 LAC_USER=admin LAC_PASS=... .venv/bin/python scripts/screenshots.py OUTDIR [page ...]
+Default variants: ko-light-1440, en-dark-1440 (NARROW=1 adds ko-light-390). Full matrix over the four design modes:
+  MODES=light,dark,ember,orbit LANGS=ko,en WIDTHS=1440,820,390   (any of the three; missing ones default to light / ko / 1440)
+The page name `login` is the signed-out screen. FULL=1 = whole page, WAIT=ms per page.
 """
 import os
 import sys
@@ -16,9 +19,19 @@ PAGES = ["dashboard", "servers", "users", "groups", "permissions", "network", "f
          "scheduler", "storage", "encryption", "compression", "backup", "integrity", "guide", "audit", "terminal", "settings"]
 
 
+PRESETS = ("ember", "orbit")
+HEIGHTS = {1440: 900, 820: 1180, 390: 844}
+
+
+def set_mode(page, lang, mode):
+    """mode: light | dark | ember | orbit — stored the way lac/static/js/theme.js reads it (a preset runs on the light theme)."""
+    preset = f"localStorage.setItem('lac.preset','{mode}')" if mode in PRESETS else "localStorage.removeItem('lac.preset')"
+    page.evaluate(f"localStorage.setItem('lac.lang','{lang}'); localStorage.setItem('lac.theme','{'light' if mode in PRESETS else mode}'); {preset}")
+
+
 def login(page, lang, theme):
     page.goto(URL + "/")
-    page.evaluate(f"localStorage.setItem('lac.lang','{lang}'); localStorage.setItem('lac.theme','{theme}')")
+    set_mode(page, lang, theme)
     page.goto(URL + "/")
     page.wait_for_selector("form, .app", timeout=10000)
     if page.query_selector("form"):
@@ -38,6 +51,9 @@ def main():
     variants = [("ko", "light", 1440, 900), ("en", "dark", 1440, 900)]
     if os.environ.get("NARROW"):
         variants.append(("ko", "light", 390, 844))
+    if any(k in os.environ for k in ("MODES", "LANGS", "WIDTHS")):
+        get = lambda k, d: os.environ.get(k, d).split(",")
+        variants = [(lang, mode, int(w), HEIGHTS.get(int(w), 900)) for mode in get("MODES", "light") for lang in get("LANGS", "ko") for w in get("WIDTHS", "1440")]
     errors = []
     with sync_playwright() as p:
         b = p.chromium.launch()
@@ -46,8 +62,15 @@ def main():
             page = ctx.new_page()
             page.on("pageerror", lambda e: errors.append(f"{lang}/{theme}: {e}"))
             page.on("console", lambda m: m.type == "error" and errors.append(f"console {m.text}"))
+            if "login" in pages:
+                page.goto(URL + "/")
+                set_mode(page, lang, theme)
+                page.reload()
+                page.wait_for_selector("form")
+                page.wait_for_timeout(400)
+                page.screenshot(path=str(out / f"login-{lang}-{theme}-{w}.png"))
             login(page, lang, theme)
-            for name in pages:
+            for name in [n for n in pages if n != "login"]:
                 page.goto(f"{URL}/#/{name}")
                 page.wait_for_timeout(int(os.environ.get("WAIT", "1800")))
                 page.screenshot(path=str(out / f"{name}-{lang}-{theme}-{w}.png"), full_page=bool(os.environ.get("FULL")))
