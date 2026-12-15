@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { t, addStrings, getLang, setLang } from '../i18n.js';
 import { h, icon, pageHead, toast, cmdLine } from '../ui.js';
-import { PRESETS, applyMode, getPreset } from '../theme.js';
+import { DESIGNS, getDesign, getTheme, setDesign, setTheme } from '../theme.js';
 
 addStrings({
   'set.desc': ['LAC administrator account, privileged helper status and where LAC keeps its data.', 'LAC 관리자 계정, 권한 헬퍼 상태, LAC 데이터 저장 위치입니다.'],
@@ -16,7 +16,7 @@ addStrings({
   'set.sec3': ['Passwords are passed through stdin, never on a command line, and never stored in Audit.', '비밀번호는 stdin 으로 전달되며 명령줄이나 감사 기록에 남지 않습니다.'],
   'set.sec4': ['The server listens on 127.0.0.1 only; sessions use HttpOnly cookies and a CSRF token.', '서버는 127.0.0.1 에서만 수신하며 세션은 HttpOnly 쿠키와 CSRF 토큰을 사용합니다.'],
   'set.account_d': ['The LAC sign-in is separate from Linux accounts. It is stored as a scrypt hash.', 'LAC 로그인 계정은 리눅스 계정과 별개이며 scrypt 해시로 저장됩니다.'],
-  'set.prefs_d': ['Stored in this browser only.', '이 브라우저에만 저장됩니다.'], 'set.theme': ['Theme', '테마'], 'set.light': ['Light', '라이트'], 'set.dark': ['Dark', '다크'], 'set.preset': ['Design preset', '디자인 프리셋'],
+  'set.prefs_d': ['Stored in this browser only.', '이 브라우저에만 저장됩니다.'], 'set.theme': ['Brightness', '밝기'], 'set.light': ['Light', '라이트'], 'set.dark': ['Dark', '다크'], 'set.design': ['Design', '디자인'],
   'set.helper_d': ['Root-owned program that runs privileged actions after re-validating them.', '권한 작업을 다시 검증한 뒤 실행하는 root 소유 프로그램입니다.'],
   'set.app_d': ['Where this LAC instance runs and keeps its data.', '이 LAC 인스턴스가 실행되는 위치와 데이터 저장 위치입니다.'],
   'set.security_d': ['How LAC keeps root access narrow.', 'LAC 가 root 권한을 최소한으로 유지하는 방법입니다.'],
@@ -34,24 +34,22 @@ export async function render(root, ctx) {
     catch (err) { toast(t('status.failed'), err.detail, 'error'); }
   } }, h('div.field', h('label', t('set.current_pw')), cur), h('div.form-grid', h('div.field', h('label', t('new_password')), n1), h('div.field', h('label', t('password_repeat')), n2)),
     h('div', h('button.btn.primary', { type: 'submit' }, icon('key', 'sm'), t('set.change_pw'))));
-  // one design mode is active: with a preset on, neither Light nor Dark is marked
-  const modeSeg = modes => h('div.seg', modes.map(([m, label]) => h('button', { 'data-mode': m, onclick: () => applyMode(m) }, label)));
-  const theme = modeSeg([['light', t('set.light')], ['dark', t('set.dark')]]), preset = modeSeg(Object.entries(PRESETS));
-  const markMode = () => [theme, preset].forEach(seg => [...seg.children].forEach(b => {
-    const on = b.dataset.mode === (getPreset() || document.documentElement.dataset.theme);
-    b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+  const choice = (opts, pick) => h('div.seg', opts.map(([v, label]) => h('button', { 'data-v': v, onclick: () => pick(v) }, label)));
+  const theme = choice([['light', t('set.light')], ['dark', t('set.dark')]], setTheme), design = choice(DESIGNS.map(d => [d, t('ds.' + d)]), setDesign);
+  const mark = () => [[theme, getTheme()], [design, getDesign()]].forEach(([seg, cur]) => [...seg.children].forEach(b => {
+    b.classList.toggle('on', b.dataset.v === cur); b.setAttribute('aria-pressed', String(b.dataset.v === cur));
   }));
-  markMode();
-  const followTheme = () => {   // the header switches change the mode too: keep this control in step, and drop the listener once the page is gone
-    if (!theme.isConnected) return window.removeEventListener('lac:theme', followTheme);
-    markMode();
+  mark();
+  const follow = () => {   // the header switches change these too: keep the controls in step, and drop the listener once the page is gone
+    if (!theme.isConnected) return window.removeEventListener('lac:theme', follow);
+    mark();
   };
-  window.addEventListener('lac:theme', followTheme);
+  window.addEventListener('lac:theme', follow);
   const sections = [
     ['account', 'key', t('set.account'), t('set.account_d'), pwForm],
     ['prefs', 'sliders', t('set.prefs'), t('set.prefs_d'), h('div.s-rows',
       row(t('set.language'), h('div.seg', [['ko', '한국어'], ['en', 'English']].map(([v, l]) => h('button', { class: getLang() === v ? 'on' : '', onclick: () => { setLang(v); location.reload(); } }, l)))),
-      row(t('set.theme'), theme), row(t('set.preset'), preset))],
+      row(t('set.design'), design), row(t('set.theme'), theme))],
     ['helper', 'shield', t('set.helper'), t('set.helper_d'), h('div.stack', { style: { gap: '12px' } },
       h('div.s-rows', row(t('set.installed'), yn(hs.installed)), row(t('set.usable'), yn(hs.usable)), row(t('set.current'), yn(hs.current)),
         hs.version ? row('helper', h('span.mono.small', hs.version.slice(0, 16))) : null, hs.detail ? row('detail', h('span.small', hs.detail)) : null),

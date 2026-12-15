@@ -90,7 +90,7 @@ def snap(page, out, name):
 
 def shoot(page, out, shot):
     if shot in ("dashboard", "dashboard-en"):
-        go(page, "#/dashboard", ".gauge-tile", 45 if os.environ.get("CHARTS") else 8)       # let the live charts fill
+        go(page, "#/dashboard", ".live-badge", 45 if os.environ.get("CHARTS") else 8)       # let the live charts fill
     elif shot == "ssh":
         go(page, "#/svc/ssh/overview", ".svc-flow")
         scroll_to(page, "로그인 구조")

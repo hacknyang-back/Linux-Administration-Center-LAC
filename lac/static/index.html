@@ -9,10 +9,20 @@
   <link rel="apple-touch-icon" href="/static/img/prompt-176.png">
   <link rel="stylesheet" href="/static/hn/hn-tokens.css">
   <link rel="stylesheet" href="/static/hn/brands/lac.css">
-  <link rel="stylesheet" href="/static/hn/presets/ember.css">
-  <link rel="stylesheet" href="/static/hn/presets/orbit.css">
   <link rel="stylesheet" href="/static/hn/hn-gauge.css">
   <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="/static/css/designs.css">
+  <!-- app.js and everything it imports, requested together instead of one import level after the other (kept complete by tests/test_designs.py) -->
+  <link rel="modulepreload" href="/static/js/app.js">
+  <link rel="modulepreload" href="/static/js/api.js">
+  <link rel="modulepreload" href="/static/js/i18n.js">
+  <link rel="modulepreload" href="/static/js/ui.js">
+  <link rel="modulepreload" href="/static/js/theme.js">
+  <link rel="modulepreload" href="/static/js/shell.js">
+  <link rel="modulepreload" href="/static/js/actions.js">
+  <link rel="modulepreload" href="/static/js/palette.js">
+  <link rel="modulepreload" href="/static/js/svc/catalog.js">
+  <link rel="modulepreload" href="/static/js/files.js">
 </head>
 <body>
   <div id="app"></div>

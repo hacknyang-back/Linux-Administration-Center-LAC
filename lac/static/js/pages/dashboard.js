@@ -4,6 +4,8 @@ import { h, clear, icon, fmt, bar, card, sourceLine, statusBadge } from '../ui.j
 import { lineChart } from '../chart.js';
 import { quick } from '../actions.js';
 import { THRESHOLDS, CPU_WINDOW, usageState, sustained, gauge } from '../../hn/hn-gauge.js';
+import { getDesign } from '../theme.js';
+import { emberView, orbitView } from './dashboard-views.js';
 
 addStrings({
   'dash.desc': ['Live state of this machine, sampled every 2 seconds from /proc and standard tools.', '/proc 와 표준 도구에서 2초마다 수집한 이 컴퓨터의 실시간 상태입니다.'],
@@ -31,9 +33,29 @@ addStrings({
 
 const RO = ['iso9660', 'squashfs', 'udf'];
 const STATE_KEY = { ok: 'dash.s_ok', warn: 'dash.s_warn', crit: 'dash.s_crit', unknown: 'dash.s_unknown' };
-const stateText = st => t(STATE_KEY[st] || STATE_KEY.unknown);
+export const stateText = st => t(STATE_KEY[st] || STATE_KEY.unknown);
 
-export async function render(root, ctx) {
+// ---------------------------------------------------------------- one reading of the data for every design
+// The controller below owns requests, timers and judgement; a view only draws. So the designs cannot disagree about a state.
+const worst = (...sts) => sts.includes('crit') ? 'crit' : sts.includes('warn') ? 'warn' : 'ok';
+function judge(d, p, cpuHist, ctx) {
+  const cpuAvg = sustained(cpuHist), root = d.disks.find(x => x.target === '/') || d.disks[0] || null;
+  const failed = d.services.filter(s => s.active === 'failed');
+  const rw = d.disks.filter(x => !RO.includes(x.fstype)), maxFs = rw.length ? Math.max(...rw.map(x => x.percent)) : null;
+  const full90 = rw.filter(x => usageState(x.percent) === 'crit'), hs = ctx.meta.helper;
+  const st = { cpu: usageState(cpuAvg), mem: usageState(p.mem), disk: root ? usageState(root.percent) : 'unknown', fs: maxFs === null ? 'ok' : worst(...rw.map(x => usageState(x.percent))), svc: failed.length ? 'crit' : 'ok' };
+  // same rule as the rings: a row fails only at "critical" (>= 90 %, so "below 90 %" is literally true); caution (>= 75 %) keeps the check but is marked
+  const checks = [
+    { id: 'cpu', st: st.cpu, ok: t('dash.check_cpu'), bad: t('sum.cpu_high'), v: `${Math.round(p.cpu)}%`, href: '#/processes' },
+    { id: 'mem', st: st.mem, ok: t('dash.check_mem'), bad: t('sum.mem_high'), v: `${Math.round(p.mem)}%`, href: '#/processes' },
+    { id: 'fs', st: st.fs, ok: t('dash.check_disk'), bad: full90.map(x => t('sum.disk_high', { m: x.target, p: x.percent })).join(', '), v: maxFs === null ? null : `max ${maxFs}%`, href: '#/storage' },
+    { id: 'svc', st: st.svc, ok: t('dash.check_svc'), bad: failed.map(s => t('sum.svc_failed', { u: s.unit })).join(', '), v: `${failed.length}`, href: '#/services' }];
+  if (!ctx.target) checks.push({ id: 'helper', st: hs.usable && hs.current ? 'ok' : 'crit', ok: t('dash.check_helper'), bad: t('sum.helper'), v: null, href: '#/settings' });
+  return { p, d, cpuAvg, root, st, checks };
+}
+export const isReadOnlyFs = x => RO.includes(x.fstype);
+
+function classicView(root, ctx) {
   const heroTitle = h('h1'), heroMeta = h('div.h-meta'), heroTop = h('div.h-top');
   const q = (href, ic, key) => h('a', { href }, icon(ic), t(key));
   root.append(h('section.dash-hero',
@@ -50,7 +72,6 @@ export async function render(root, ctx) {
     return { el, v, f, c, g, st };
   };
   const cpu = tile('cpu', t('dash.cpu'), 'usage'), mem = tile('memory', t('dash.memory'), 'usage'), disk = tile('disk', t('dash.disk_root'), 'usage'), net = tile('network', t('dash.net'), 'net');
-  const cpuHist = [];   // recent CPU samples (2 s apart) for the sustained-average state
   const setUsage = (tl, pct, state, foot, extra = '') => {
     tl.g.set(pct, state, { text: String(Math.round(pct)), valuetext: `${Math.round(pct)}% — ${stateText(state)}` });
     tl.el.dataset.state = state;
@@ -81,94 +102,113 @@ export async function render(root, ctx) {
   const cpuChart = lineChart(c1, { series: [{ color: '--chart-1', label: 'CPU', fill: false }, { color: '--chart-2', label: 'MEM', fill: false }], max: 100, fmtY: v => `${Math.round(v)}%`, xLabels });
   const netChart = lineChart(c2, { series: [{ color: '--chart-1', label: 'RX', fill: false }, { color: '--chart-2', label: 'TX', fill: false }], fmtY: v => fmt.rate(v), xLabels });
 
-  let d = null;
+  let uptimeEl = null;
+  return {
+    activity(items) {
+      clear(actBox, items.length ? items.map(r => {
+        const s = (r.steps || [])[0];
+        return h('a.svc-row', { href: `#/audit?id=${r.id}`, style: { color: 'inherit', textDecoration: 'none' } },
+          h('div.s-main', h('b', r.title || r.action), h('span.mono', s ? (s.kind === 'api' ? (s.api || s.display) : s.display) : r.action)), statusBadge(r.status));
+      }) : h('div.empty', icon('history'), t('dash.no_activity')));
+    },
+    full(d, hist, liveEl) {
+      cpuChart.set([hist.map(p => p.cpu), hist.map(p => p.mem)]);
+      netChart.set([hist.map(p => p.rx), hist.map(p => p.tx)]);
+      netSpark.set([hist.map(p => p.rx), hist.map(p => p.tx)]);
+      const i = d.info;
+      clear(heroTop, liveEl, ctx.target ? h('span.badge.accent', icon('globe', 'sm'), `ssh ${ctx.target.user}@${ctx.target.host}`) : null, h('span', i.os));
+      heroTitle.textContent = i.hostname;
+      clear(heroMeta, h('span', icon('cpu'), `${i.cores} ${t('cores')} · ${i.cpu_model}`), h('span', icon('layers'), `${i.kernel} · ${i.arch}`),
+        h('span', icon('clock'), t('dash.uptime'), ' ', uptimeEl = h('b', fmt.dur(d.uptime))), i.virtualization ? h('span', icon('server'), i.virtualization) : null);
+      clear(diskBox, d.disks.map(x => h('div.fs-row', h('div.fs-top', h('b', { title: x.target }, x.target), h('span', `${x.percent}% · ${t('used_of', { used: fmt.bytes(x.used), total: fmt.bytes(x.size) })}`)),
+        bar(x.percent, RO.includes(x.fstype) ? 'neutral' : ''), h('div.sub.tiny.muted', { style: { marginTop: '5px' } }, `${x.source} · ${x.fstype}`))));
+      clear(svcBox, d.services.map(s => {
+        const on = s.active === 'active';
+        const act = (a, ic, k) => h('button.btn.sm', { title: `${t(k)} ${s.unit}`, 'aria-label': `${t(k)} ${s.unit}`, onclick: () => quick(a, { unit: s.unit }, `${t(k)}: ${s.unit}`, ic, t(k)) }, t(k));
+        return h('div.svc-row', h('span.dot', { class: on ? 'ok' : s.active === 'failed' ? 'err' : '' }),
+          h('div.s-main', h('b.mono', s.unit.replace('.service', '')), h('span', `${s.active} · ${s.enabled} · ${s.description}`)),
+          h('div.s-act', on ? [act('service.restart', 'restart', 'dash.restart'), act('service.stop', 'stop', 'dash.stop')] : act('service.start', 'play', 'dash.start')));
+      }));
+      clear(src, sourceLine(d._source));
+    },
+    push(x) { cpuChart.push([x.cpu, x.mem]); netChart.push([x.rx, x.tx]); netSpark.push([x.rx, x.tx]); },
+    uptime(s) { if (uptimeEl) uptimeEl.textContent = fmt.dur(s); },
+    tick({ p, d, cpuAvg, root: r, st, checks }) {
+      const m = d.memory;
+      setUsage(cpu, p.cpu, st.cpu, `${t('dash.load')} ${d.load.map(x => x.toFixed(2)).join(' · ')}`, t('dash.avg', { n: CPU_WINDOW * 2, v: Math.round(cpuAvg) }));
+      setUsage(mem, p.mem, st.mem, `${fmt.bytes(m.used)} / ${fmt.bytes(m.total)} · ${t('dash.swap')} ${fmt.pct(p.swap)}`);
+      if (r) setUsage(disk, r.percent, st.disk, t('dash.free_of', { free: fmt.bytes(r.avail), size: fmt.bytes(r.size) }));
+      net.v.replaceChildren(h('span', '↓ ', fmt.rate(p.rx))); net.f.textContent = `↑ ${fmt.rate(p.tx)}`;
+      clear(heatBox, (p.cores || []).map((c, k) => { const el = h('div', { title: `CPU${k} ${Math.round(c)}%` }, h('span', `CPU${k}`), h('b', `${Math.round(c)}%`)); el.style.setProperty('--p', Math.round(c * .85)); return el; }));
+      const chip = (st, v) => h('span.mono-chip', { class: st === 'ok' ? '' : st === 'warn' ? 'warn' : 'err' }, st === 'ok' ? v : `${v} · ${stateText(st)}`);
+      clear(sumBox, checks.map(c => h('div.health-item', icon(c.st === 'ok' ? 'check' : 'alert', c.st === 'ok' ? 'ok' : c.st === 'warn' ? 'warn' : 'err'), h('span', c.st === 'crit' ? c.bad : c.ok), c.v === null ? null : chip(c.st, c.v))));
+    },
+    redraw() { cpuChart.redraw(); netChart.redraw(); netSpark.redraw(); },
+    destroy() { [cpuChart, netChart, netSpark].forEach(c => c.destroy()); },
+  };
+}
+
+const VIEWS = { classic: classicView, ember: emberView, orbit: orbitView };
+export async function render(root, ctx) {
+  const cpuHist = [];   // recent CPU samples (2 s apart) for the sustained-average state
+  let d = null, hist = [], items = null, view = null, last = 0, liveEl = null, live = true, gone = false;
+  const now = () => hist[hist.length - 1];
+  function build() {
+    view?.destroy();
+    view = VIEWS[getDesign()](clear(root), ctx);
+    if (!d) return;
+    liveEl = h('span');
+    view.full(d, hist, liveEl);
+    setLive(live);
+    if (now()) view.tick(judge(d, now(), cpuHist, ctx));
+    if (items) view.activity(items);
+  }
   async function recent() {
-    let items = [];
     // the history of the server this dashboard shows, not of every server
-    try { items = (await api.get('/api/audit', { limit: 5, target: ctx.target ? String(ctx.target.id) : 'local' })).items; } catch { /* audit optional here */ }
-    clear(actBox, items.length ? items.map(r => {
-      const s = (r.steps || [])[0];
-      return h('a.svc-row', { href: `#/audit?id=${r.id}`, style: { color: 'inherit', textDecoration: 'none' } },
-        h('div.s-main', h('b', r.title || r.action), h('span.mono', s ? (s.kind === 'api' ? (s.api || s.display) : s.display) : r.action)), statusBadge(r.status));
-    }) : h('div.empty', icon('history'), t('dash.no_activity')));
+    try { items = (await api.get('/api/audit', { limit: 5, target: ctx.target ? String(ctx.target.id) : 'local' })).items; } catch { items = []; /* audit optional here */ }
+    if (!gone) view.activity(items);
   }
   async function full() {
-    d = await api.get('/api/dashboard');
-    const hist = d.history || [];
-    cpuHist.splice(0, cpuHist.length, ...hist.map(p => p.cpu).slice(-CPU_WINDOW, -1));   // tick() below adds the newest sample
-    cpuChart.set([hist.map(p => p.cpu), hist.map(p => p.mem)]);
-    netChart.set([hist.map(p => p.rx), hist.map(p => p.tx)]);
-    netSpark.set([hist.map(p => p.rx), hist.map(p => p.tx)]);
-    const i = d.info;
-    liveEl = h('span.badge.ok', h('span.dot.ok'), t('dash.live'));
-    clear(heroTop, liveEl, ctx.target ? h('span.badge.accent', icon('globe', 'sm'), `ssh ${ctx.target.user}@${ctx.target.host}`) : null, h('span', i.os));
-    heroTitle.textContent = i.hostname;
-    clear(heroMeta, h('span', icon('cpu'), `${i.cores} ${t('cores')} · ${i.cpu_model}`), h('span', icon('layers'), `${i.kernel} · ${i.arch}`),
-      h('span', icon('clock'), t('dash.uptime'), ' ', uptimeEl = h('b', fmt.dur(d.uptime))), i.virtualization ? h('span', icon('server'), i.virtualization) : null);
-    clear(diskBox, d.disks.map(x => h('div.fs-row', h('div.fs-top', h('b', { title: x.target }, x.target), h('span', `${x.percent}% · ${t('used_of', { used: fmt.bytes(x.used), total: fmt.bytes(x.size) })}`)),
-      bar(x.percent, RO.includes(x.fstype) ? 'neutral' : ''), h('div.sub.tiny.muted', { style: { marginTop: '5px' } }, `${x.source} · ${x.fstype}`))));
-    clear(svcBox, d.services.map(s => {
-      const on = s.active === 'active';
-      const act = (a, ic, k) => h('button.btn.sm', { title: `${t(k)} ${s.unit}`, 'aria-label': `${t(k)} ${s.unit}`, onclick: () => quick(a, { unit: s.unit }, `${t(k)}: ${s.unit}`, ic, t(k)) }, t(k));
-      return h('div.svc-row', h('span.dot', { class: on ? 'ok' : s.active === 'failed' ? 'err' : '' }),
-        h('div.s-main', h('b.mono', s.unit.replace('.service', '')), h('span', `${s.active} · ${s.enabled} · ${s.description}`)),
-        h('div.s-act', on ? [act('service.restart', 'restart', 'dash.restart'), act('service.stop', 'stop', 'dash.stop')] : act('service.start', 'play', 'dash.start')));
-    }));
-    clear(src, sourceLine(d._source));
-    tick(hist[hist.length - 1]);
+    const x = await api.get('/api/dashboard');
+    if (gone) return;
+    d = x; hist = (d.history || []).slice(-150); last = now()?.t || 0;
+    cpuHist.splice(0, cpuHist.length, ...hist.map(p => p.cpu).slice(-CPU_WINDOW));
+    live = true;
+    if (view) {
+      liveEl = h('span');
+      view.full(d, hist, liveEl); setLive(true);
+      if (now()) view.tick(judge(d, now(), cpuHist, ctx));
+    } else build();
     recent();
   }
-  function tick(p) {
-    if (!p || !d) return;
-    const m = d.memory;
-    cpuHist.push(p.cpu); if (cpuHist.length > CPU_WINDOW) cpuHist.shift();
-    const cpuAvg = sustained(cpuHist), cpuState = usageState(cpuAvg), memState = usageState(p.mem);
-    setUsage(cpu, p.cpu, cpuState, `${t('dash.load')} ${d.load.map(x => x.toFixed(2)).join(' · ')}`, t('dash.avg', { n: CPU_WINDOW * 2, v: Math.round(cpuAvg) }));
-    setUsage(mem, p.mem, memState, `${fmt.bytes(m.used)} / ${fmt.bytes(m.total)} · ${t('dash.swap')} ${fmt.pct(p.swap)}`);
-    const r = d.disks.find(x => x.target === '/') || d.disks[0];
-    if (r) setUsage(disk, r.percent, usageState(r.percent), t('dash.free_of', { free: fmt.bytes(r.avail), size: fmt.bytes(r.size) }));
-    net.v.replaceChildren(h('span', '↓ ', fmt.rate(p.rx))); net.f.textContent = `↑ ${fmt.rate(p.tx)}`;
-    clear(heatBox, (p.cores || []).map((c, k) => { const el = h('div', { title: `CPU${k} ${Math.round(c)}%` }, h('span', `CPU${k}`), h('b', `${Math.round(c)}%`)); el.style.setProperty('--p', Math.round(c * .85)); return el; }));
-    const failed = d.services.filter(s => s.active === 'failed');
-    const rw = d.disks.filter(x => !RO.includes(x.fstype)), maxFs = rw.length ? Math.max(...rw.map(x => x.percent)) : null;
-    const full90 = rw.filter(x => usageState(x.percent) === 'crit'), hs = ctx.meta.helper;
-    const worst = (...sts) => sts.includes('crit') ? 'crit' : sts.includes('warn') ? 'warn' : 'ok';
-    // same rule as the rings: a row fails only at "critical" (>= 90 %, so "below 90 %" is literally true); caution (>= 75 %) keeps the check but is marked
-    const chip = (st, v) => h('span.mono-chip', { class: st === 'ok' ? '' : st === 'warn' ? 'warn' : 'err' }, st === 'ok' ? v : `${v} · ${stateText(st)}`);
-    const row = (st, ok, bad, v) => h('div.health-item', icon(st === 'ok' ? 'check' : 'alert', st === 'ok' ? 'ok' : st === 'warn' ? 'warn' : 'err'), h('span', st === 'crit' ? bad : ok), v === null ? null : chip(st, v));
-    const dSt = maxFs === null ? 'ok' : worst(...rw.map(x => usageState(x.percent)));
-    const rows = [row(usageState(sustained(cpuHist)), t('dash.check_cpu'), t('sum.cpu_high'), `${Math.round(p.cpu)}%`),
-      row(usageState(p.mem), t('dash.check_mem'), t('sum.mem_high'), `${Math.round(p.mem)}%`),
-      row(dSt, t('dash.check_disk'), full90.map(x => t('sum.disk_high', { m: x.target, p: x.percent })).join(', '), maxFs === null ? null : `max ${maxFs}%`),
-      row(failed.length ? 'crit' : 'ok', t('dash.check_svc'), failed.map(s => t('sum.svc_failed', { u: s.unit })).join(', '), `${failed.length}`)];
-    if (!ctx.target) rows.push(row(hs.usable && hs.current ? 'ok' : 'crit', t('dash.check_helper'), t('sum.helper'), null));
-    clear(sumBox, rows);
-  }
-  let last = 0, liveEl = null, uptimeEl = null;
   // 'Live' only while new samples arrive: a failed poll (server unreachable) or a sample older than 10 s turns the badge
   // into 'not updated since …' — old values are never shown as the current state
-  const setLive = ok => {
+  function setLive(ok) {
+    live = ok;
     if (!liveEl) return;
-    liveEl.className = `badge ${ok ? 'ok' : 'warn'}`;
+    liveEl.className = `badge live-badge ${ok ? 'ok' : 'warn'}`;
     clear(liveEl, h('span.dot', { class: ok ? 'ok' : 'warn' }), ok ? t('dash.live') : t('dash.stale', { t: last ? new Date(last * 1000).toLocaleTimeString() : '—' }));
-  };
+  }
   async function poll() {
     try {
       const m = await api.get('/api/metrics');
+      if (gone) return;
       setLive(!!m.latest && (m.now ?? Date.now() / 1000) - m.latest.t < 10);   // both times from the manager's clock
       if (m.latest && m.latest.t !== last) {
         last = m.latest.t;
-        d.memory = m.memory; d.load = m.load;
-        cpuChart.push([m.latest.cpu, m.latest.mem]); netChart.push([m.latest.rx, m.latest.tx]); netSpark.push([m.latest.rx, m.latest.tx]);
-        tick(m.latest);
-        if (uptimeEl) uptimeEl.textContent = fmt.dur(m.uptime);
+        d.memory = m.memory; d.load = m.load; d.uptime = m.uptime;
+        hist.push(m.latest); if (hist.length > 150) hist.shift();
+        cpuHist.push(m.latest.cpu); if (cpuHist.length > CPU_WINDOW) cpuHist.shift();
+        view.push(m.latest);
+        view.tick(judge(d, m.latest, cpuHist, ctx));
+        view.uptime(m.uptime);
       }
     } catch { setLive(false); /* keep polling */ }
   }
   await full();
   const iv = setInterval(poll, 2000);
-  const iv2 = setInterval(full, 30000);
-  const redraw = () => { cpuChart.redraw(); netChart.redraw(); netSpark.redraw(); };
+  const iv2 = setInterval(() => full().catch(() => setLive(false)), 30000);
+  const redraw = () => view.redraw();
   window.addEventListener('lac:theme', redraw);
-  return { refresh: full, destroy() { clearInterval(iv); clearInterval(iv2); window.removeEventListener('lac:theme', redraw); [cpuChart, netChart, netSpark].forEach(c => c.destroy()); } };
+  return { refresh: full, redesign: build, destroy() { gone = true; clearInterval(iv); clearInterval(iv2); window.removeEventListener('lac:theme', redraw); view.destroy(); } };
 }

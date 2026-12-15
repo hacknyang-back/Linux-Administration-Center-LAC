@@ -30,10 +30,15 @@ from lac.config import settings  # noqa: E402
 from lac.core.inventory import Inventory, parse_keyscan  # noqa: E402
 
 
-def set_mode(pg, lang, mode):     # as lac/static/js/theme.js stores it; a preset runs on the light theme
-    preset = mode if mode in ("ember", "orbit") else None
-    pg.evaluate(f"localStorage.setItem('lac.lang','{lang}'); localStorage.setItem('lac.theme','{'light' if preset else mode}'); "
-                + (f"localStorage.setItem('lac.preset','{preset}')" if preset else "localStorage.removeItem('lac.preset')"))
+def split_mode(mode):
+    """light | dark = the classic design; ember, ember-dark, orbit, orbit-dark = the new designs -> (design, brightness)"""
+    name, _, dark = mode.partition("-")
+    return (name, "dark" if dark else "light") if name in ("ember", "orbit") else ("classic", mode)
+
+
+def set_mode(pg, lang, mode):     # as lac/static/js/theme.js stores it
+    design, theme = split_mode(mode)
+    pg.evaluate(f"localStorage.setItem('lac.lang','{lang}'); localStorage.setItem('lac.theme','{theme}'); localStorage.setItem('lac.design','{design}')")
 
 
 PORT = 8011
@@ -44,14 +49,14 @@ PAGES = ["fleet", "dashboard", "servers", "topology", "users", "groups", "permis
          "logs", "packages", "scheduler", "sysconf", "storage", "encryption", "compression", "backup", "integrity", "guide", "audit",
          "terminal", "settings", "svc", "svc/dns", "svc/dhcp", "svc/nfs", "svc/samba", "svc/nginx", "svc/apache",
          "svc/tomcat", "svc/mariadb", "svc/ssh", "svc/time"]
-VARIANTS = {   # name: (target, lang, design mode, width, height, visit tabs); the mode is light, dark or a preset (ember, orbit)
+VARIANTS = {   # name: (target, lang, design mode, width, height, visit tabs); modes: see split_mode
     "local-1366": ("local", "ko", "light", 1366, 768, True),
     "db-1366": ("DB-01", "ko", "light", 1366, 768, True),
     "db-1920": ("DB-01", "ko", "light", 1920, 1080, False),
     "db-1440-dark": ("DB-01", "en", "dark", 1440, 900, False),
     "db-390": ("DB-01", "en", "light", 390, 844, True),
 }
-for _m in ("light", "dark", "ember", "orbit"):      # the same local pages in every design mode (no remote server needed)
+for _m in ("light", "dark", "ember", "ember-dark", "orbit", "orbit-dark"):      # the same local pages in every design mode (no remote server needed)
     VARIANTS |= {f"mode-{_m}-1440": ("local", "ko", _m, 1440, 900, True), f"mode-{_m}-820": ("local", "ko", _m, 820, 1180, False),
                  f"mode-{_m}-390": ("local", "en", _m, 390, 844, False)}
 DEFAULT = [v for v in VARIANTS if not v.startswith("mode-")]

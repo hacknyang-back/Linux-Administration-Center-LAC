@@ -737,7 +737,7 @@ pre.code.plain { background: var(--bg-sunken); color: var(--text); border-color:
   .modal-body { padding: 16px; } .overlay { padding: 2vh 8px 8px; } .overlay.sheet-ov { padding: 0; }
   .modal.sheet { border-radius: 0; }
   .diagram { flex-direction: column; } .diagram .arrow { min-height: 52px; } .diagram .arrow .i { transform: rotate(90deg); }
-  .ex-body { grid-template-columns: 1fr; } .places { display: none; }
+  .explorer .ex-body { grid-template-columns: minmax(0, 1fr); } .places { display: none; }   /* no places: the list gets the whole width, not the 50 px icon column */
   .statusbar .sb-item { display: none; }
   .sel-bar { bottom: 16px; }
   .toasts { bottom: 16px; right: 12px; }

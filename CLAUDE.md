@@ -8,6 +8,7 @@ Phase 5 setup (Tailscale Serve, `allowed_hosts`): `docs/PHASE5_TAILSCALE.md`.
 plan `docs/SERVICE_CONSOLES_PLAN.md`; what is implemented and verified: `docs/SERVICE_CONSOLES.md`.
 Console rules: a value that was not read is `None`/"unknown", never an empty list or 0; every data group names its source (config / loaded / runtime / probe / history); consoles add reads only — changes go through registry actions.
 Shared design system for all HackNyang Admin Centers (tokens, brand split, components): `docs/DESIGN_SYSTEM.md` (`lac/static/hn/`) — change colours there, never as literals in `app.css`.
+LAC screen designs (Ember, Orbit, Classic): `docs/DESIGNS.md` — `theme.js` stores the choice, `shell.js` builds the frame, `css/designs.css` styles it; Classic stays as it is, views never judge states themselves.
 Standalone portable copy: `packages/hacknyang-design-system/` is GENERATED (`python3 scripts/build_design_package.py`, `--check` in pytest) — edit `lac/static/hn/`, never the package.
 **Security Assurance & Trust master directive: `docs/SECURITY_ASSURANCE.md`** (10 official areas; never mark an unrun check PASS).
 Reports: `docs/SECURITY_ASSURANCE_REPORT.md` (internal — not in the public repository), `docs/SECURITY_AND_TRUST.md` (public); tools/scripts in `scripts/security/`.

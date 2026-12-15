@@ -5,7 +5,8 @@ import { t, setLang, getLang, addStrings } from './i18n.js';
 import { h, clear, icon, drawer, closeDrawers, toast, cmdLine, statusBadge, fmt, setPageContext } from './ui.js';
 import { history, rollbackControls } from './actions.js';
 import { openPalette } from './palette.js';
-import { PRESETS, applyMode, cyclePreset, getPreset, getTheme, nextPreset, storedMode, toggleClassic } from './theme.js';
+import { getDesign, getTheme, initLook, nextDesign, setDesign, toggleTheme } from './theme.js';
+import { buildShell, designPicker } from './shell.js';
 import { SERVICES, serviceName } from './svc/catalog.js';
 
 addStrings({
@@ -48,7 +49,7 @@ PAGE.svc = { section: 'nav.s.system', icon: 'database', nav: 'infra' };   // con
 const state = { meta: null, page: null, user: null, target: null };
 const root = document.getElementById('app');
 
-applyMode(storedMode());   // before the first render
+initLook();   // before the first render
 // Prompt (프롬프트), the official HackNyang LAC mascot — cropped from the official reference card, never redrawn (docs/brand)
 const logoMark = (size = 30) => h('img.logo-img', { src: size > 40 ? '/static/img/prompt-176.png' : '/static/img/prompt-64.png', width: size, height: size, alt: 'Prompt', draggable: 'false' });
 const wordmark = () => h('div.wordmark', h('span.wm-a', 'HackNyang '), h('b', 'LAC'));
@@ -90,81 +91,79 @@ function authScreen(setup) {
     h('div.login-side', h('div.login-card',
       h('div.login-mini', logoMark(44), h('div', wordmark(), h('div.small.muted', 'Prompt (프롬프트) · Linux Administration Center'))),
       h('h1', setup ? t('first_setup') : t('login.welcome')), h('p', setup ? t('setup_hint') : t('sign_in')), form,
-      h('div.l-foot', langToggle(), h('span.row', { style: { gap: '4px' } }, themeButton(), presetButton()))))));
+      h('div.l-foot', langToggle(), h('span.row', { style: { gap: '4px' } }, themeButton(), designButton()))))));
   setTimeout(() => (setup ? pw : user).focus(), 50);
 }
 
-// Two switches, next to each other. Theme: moon = a click gives Dark, sun = a click gives Light; from a preset it returns to the
-// saved classic theme. Palette: Ember <-> Orbit only. Labels name the current design and what a click does; every instance follows
-// the 'lac:theme' event, so the header, the login screen and the Settings page can never disagree.
-function modeTips() {
-  const p = getPreset(), to = p ? getTheme() : document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  const now = p ? PRESETS[p] : t(to === 'dark' ? 'theme.light' : 'theme.dark');
-  const tip = result => t('theme.tip', { now, result });
-  return { to, theme: tip(p ? t(to === 'dark' ? 'theme.back_dark' : 'theme.back_light') : t(to === 'dark' ? 'theme.dark' : 'theme.light')), preset: tip(PRESETS[nextPreset()]) };
-}
+// Two switches, next to each other: sun/moon = brightness (moon: a click gives dark), layout icon = design picker. Every instance
+// follows the 'lac:theme' event, so the header, the login screen and the Settings page can never disagree.
 function syncThemeButtons() {
-  const m = modeTips();
-  for (const [sel, ic, tip] of [['theme-btn', m.to === 'dark' ? 'moon' : 'sun', m.theme], ['preset-btn', 'palette', m.preset]]) {
-    document.querySelectorAll(`button.${sel}`).forEach(b => { clear(b, icon(ic)); b.title = tip; b.setAttribute('aria-label', tip); });
-  }
+  const dark = getTheme() === 'dark', tip = t(dark ? 'theme.to_light' : 'theme.to_dark'), dtip = t('ds.open', { n: t('ds.' + getDesign()) });
+  document.querySelectorAll('button.theme-btn').forEach(b => { clear(b, icon(dark ? 'sun' : 'moon')); b.title = tip; b.setAttribute('aria-label', tip); });
+  document.querySelectorAll('button.design-btn').forEach(b => { b.title = dtip; b.setAttribute('aria-label', dtip); });
 }
 window.addEventListener('lac:theme', syncThemeButtons);
-function themeButton() { queueMicrotask(syncThemeButtons); return h('button.btn.ghost.icon.theme-btn', { onclick: toggleClassic }); }
-function presetButton() { return h('button.btn.ghost.icon.preset-btn', { onclick: cyclePreset }); }   // labelled together with the theme button
+function themeButton() { queueMicrotask(syncThemeButtons); return h('button.btn.ghost.icon.theme-btn', { onclick: toggleTheme }); }
+function designButton() { return h('button.btn.ghost.icon.design-btn', { 'aria-haspopup': 'dialog', onclick: e => designPicker(e.currentTarget) }, icon('palette')); }   // labelled together with the theme button
 function langToggle() {
   return h('div.btn-group', ['ko', 'en'].map(l => h('button.btn.sm', { class: getLang() === l ? 'on' : '', onclick: () => { setLang(l); location.reload(); } }, l === 'ko' ? '한국어' : 'English')));
 }
 
 // ---------------------------------------------------------------- shell
-let mainEl, topHelper, rbBar, navEl, crumbEl, sbLast, hostDot, app;
-function shell() {
-  const m = state.meta;
-  navEl = h('nav.nav', NAV.map(sec => [h('div.section', t(sec.section)),
-    sec.items.map(([id, ic]) => h('a', { href: `#/${id}`, 'data-id': id, title: t('nav.' + id), onclick: () => app.classList.remove('nav-open') }, icon(ic), h('span.lbl', t('nav.' + id))))]));
-  mainEl = h('main.main', { tabindex: '-1' });
+let mainEl, topHelper, rbBar, navEl, crumbEl, sbLast, hostDot, app, frame, lastRun = null;
+// keepMain: a design change rebuilds the frame around the page and moves the page itself over untouched (open forms, an unsaved
+// editor and running timers stay as they are; nothing is requested again)
+function shell(keepMain = false) {
+  const m = state.meta, close = () => app.classList.remove('nav-open');
+  if (!keepMain) mainEl = h('main.main', { tabindex: '-1' });
   topHelper = h('span');
   crumbEl = h('div.crumb');
   hostDot = h('span.dot');
   sbLast = h('button.sb-last', { onclick: openActivity, title: t('cli_history') });
-  app = h('div.app',
-    h('aside.sidebar',
-      h('div.brand', { title: 'HackNyang LAC — Prompt' }, logoMark(), wordmark()),
-      h('button.host-card', { onclick: openTargets, title: t('tg.title'), 'aria-label': t('tg.title'), class: state.target ? 'remote' : '' },
-        h('span.hc-icon', icon(state.target ? 'globe' : 'server', 'sm'), hostDot),
-        state.target ? h('span.hc-text', h('b', state.target.name), h('small', `${t('tg.remote')} · ${state.target.user}@${state.target.host}`))
-          : h('span.hc-text', h('b', m.host), h('small', m.os)), icon('chevrons', 'sm')),
-      h('button.search-trigger', { onclick: palette, title: t('pal.trigger') }, icon('search', 'sm'), h('span.lbl', t('pal.trigger')), h('kbd', 'Ctrl K')),
-      navEl,
-      h('div.side-foot', h('div.who', h('span.avatar', (state.user || 'a').slice(0, 1)), h('span', state.user || '')),
-        h('button.btn.ghost.icon', { title: t('logout'), 'aria-label': t('logout'), onclick: logout }, icon('logout')))),
-    h('div.frame',
-      h('header.topbar',
-        h('button.btn.ghost.icon.sm.menu-btn', { title: t('toggle_nav'), 'aria-label': t('toggle_nav'), onclick: toggleNav }, icon('sidebar', 'sm')),
-        h('span.vsep.hide-sm'), crumbEl, h('div.spacer'), themeButton(), presetButton(), topHelper,
-        h('button.btn.ghost.sm', { onclick: openActivity, title: t('cli_history') }, icon('history', 'sm'), h('span.hide-sm', t('activity'))),
-        h('span.hide-sm', langToggle())),
-      mainEl,
-      h('footer.statusbar', sbLast,
-        h('span.sb-item', icon('user', 'sm'), state.target ? `${state.target.user}@${state.target.name} (ssh)` : `${m.app_user}@${m.host}`), h('span.sb-item', icon('globe', 'sm'), m.bind))),
-    h('div.nav-backdrop', { onclick: () => app.classList.remove('nav-open') }));
-  app.classList.toggle('nav-collapsed', localStorage.getItem('lac.nav') === 'rail');
-  navEl.querySelectorAll('a').forEach(a => a.classList.toggle('off', !!state.target && !REMOTE_PAGES.has(a.dataset.id)));
+  const top = keepMain ? mainEl.scrollTop : 0;
+  frame = buildShell({ NAV, close, main: mainEl, crumb: crumbEl,
+    brand: h('div.brand', { title: 'HackNyang LAC — Prompt' }, logoMark(), wordmark()),
+    hostCard: h('button.host-card', { onclick: openTargets, title: t('tg.title'), 'aria-label': t('tg.title'), class: state.target ? 'remote' : '' },
+      h('span.hc-icon', icon(state.target ? 'globe' : 'server', 'sm'), hostDot),
+      state.target ? h('span.hc-text', h('b', state.target.name), h('small', `${t('tg.remote')} · ${state.target.user}@${state.target.host}`))
+        : h('span.hc-text', h('b', m.host), h('small', m.os)), icon('chevrons', 'sm')),
+    search: h('button.search-trigger', { onclick: palette, title: t('pal.trigger') }, icon('search', 'sm'), h('span.lbl', t('pal.trigger')), h('kbd', 'Ctrl K')),
+    foot: h('div.side-foot', h('div.who', h('span.avatar', (state.user || 'a').slice(0, 1)), h('span', state.user || '')),
+      h('button.btn.ghost.icon', { title: t('logout'), 'aria-label': t('logout'), onclick: logout }, icon('logout'))),
+    menuBtn: h('button.btn.ghost.icon.sm.menu-btn', { title: t('toggle_nav'), 'aria-label': t('toggle_nav'), onclick: toggleNav }, icon('sidebar', 'sm')),
+    tools: [themeButton(), designButton(), topHelper],
+    activity: h('button.btn.ghost.sm.act-btn', { onclick: openActivity, title: t('cli_history') }, icon('history', 'sm'), h('span.hide-sm', t('activity'))),
+    lang: h('span.hide-sm.lang-sw', langToggle()),
+    status: h('footer.statusbar', sbLast,
+      h('span.sb-item', icon('user', 'sm'), state.target ? `${state.target.user}@${state.target.name} (ssh)` : `${m.app_user}@${m.host}`), h('span.sb-item', icon('globe', 'sm'), m.bind)),
+    backdrop: h('div.nav-backdrop', { onclick: close }) });
+  ({ app, navEl } = frame);
+  navEl.querySelectorAll('a[data-id]').forEach(a => a.classList.toggle('off', !!state.target && !REMOTE_PAGES.has(a.dataset.id)));
   clear(root, app);
+  mainEl.scrollTop = top;
   renderHelperBadge();
-  renderLast(null);
-  api.get('/api/audit', { limit: 1 }).then(d => d.items[0] && renderLast(d.items[0])).catch(() => {});
+  renderLast(lastRun);
+  if (!keepMain) api.get('/api/audit', { limit: 1 }).then(d => d.items[0] && renderLast(d.items[0])).catch(() => {});
 }
+window.addEventListener('lac:design', () => {
+  if (!state.meta || !app?.isConnected) return;        // the sign-in page has no shell: its CSS follows the attribute
+  const y = navEl.scrollTop;
+  shell(true);
+  navEl.scrollTop = y;
+  paintHeader();
+  if (state.page?.redesign) state.page.redesign();     // a page composed differently per design (the server dashboard)
+});
 function toggleNav() {
   if (matchMedia('(max-width: 860px)').matches) return app.classList.toggle('nav-open');
+  if (getDesign() === 'ember') return;                  // always a rail: there is nothing to fold
   localStorage.setItem('lac.nav', app.classList.toggle('nav-collapsed') ? 'rail' : 'full');
 }
 async function logout() { await api.post('/api/logout'); location.hash = ''; location.reload(); }
 function palette() {
   openPalette({
     pages: NAV.flatMap(s => s.items.map(([id, ic]) => ({ label: t('nav.' + id), sub: t(s.section), icon: ic, href: `#/${id}` }))),
-    commands: [{ label: t('pal.theme'), sub: modeTips().theme, icon: 'moon', run: toggleClassic }, { label: t('pal.preset'), sub: modeTips().preset, icon: 'palette', run: cyclePreset }, { label: t('pal.lang'), icon: 'globe', run: () => { setLang(getLang() === 'ko' ? 'en' : 'ko'); location.reload(); } },
-      { label: t('activity'), sub: t('cli_history'), icon: 'history', run: openActivity }, { label: t('pal.sidebar'), icon: 'sidebar', run: toggleNav },
+    commands: [{ label: t('pal.theme'), icon: 'moon', run: toggleTheme }, { label: t('pal.design'), sub: `${t('ds.' + getDesign())} → ${t('ds.' + nextDesign())}`, icon: 'palette', run: () => setDesign(nextDesign()) }, { label: t('pal.lang'), icon: 'globe', run: () => { setLang(getLang() === 'ko' ? 'en' : 'ko'); location.reload(); } },
+      { label: t('activity'), sub: t('cli_history'), icon: 'history', run: openActivity }, ...(getDesign() === 'ember' ? [] : [{ label: t('pal.sidebar'), icon: 'sidebar', run: toggleNav }]),
       { label: t('logout'), icon: 'logout', run: logout }],
   });
 }
@@ -177,6 +176,7 @@ function renderHelperBadge() {
 }
 const cls = { success: 'ok', failed: 'err', invalid: 'err', no_change: 'info', permission_required: 'perm' };
 function renderLast(r) {
+  lastRun = r;
   if (!r) return clear(sbLast, icon('terminal', 'sm'), h('span', t('sb.none')));
   const s = (r.steps || [])[0];
   const cmd = s ? (s.kind === 'api' ? (s.api || s.display) : s.display) : (r.cli || [])[0] || r.action;
@@ -256,6 +256,21 @@ window.addEventListener('lac:rollback-cleared', () => showRollbackBar(null));
 // ---------------------------------------------------------------- router
 let lastHash = location.hash;
 let navSeq = 0;     // the newest navigation: an older page that finishes rendering later is destroyed, not shown
+let here = null;    // { id, pg, sub } of the page on screen
+const pageTitle = () => here.id === 'svc' && SERVICES.includes(here.sub[0]) ? serviceName(here.sub[0]) : t('nav.' + (here.pg.nav || here.id));
+// menu state and breadcrumb: which page this is and which machine it reads and changes — on every page
+function paintHeader() {
+  if (!here) return;
+  const { id, pg, sub } = here, nav = pg.nav || id, tg = state.target, title = pageTitle();
+  navEl.querySelectorAll('a[data-id]').forEach(a => { a.classList.toggle('active', a.dataset.id === nav); a.dataset.id === nav ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
+  const service = id === 'svc' && SERVICES.includes(sub[0]);
+  clear(crumbEl, id === 'fleet' ? h('button.tgt-chip', { title: t('tg.title'), onclick: openTargets }, icon('layers', 'sm'), h('b', t('tg.all')))
+    : h('button.tgt-chip', { class: tg ? 'remote' : '', title: `${t('tg.title')}: ${tg ? `${tg.name} — ${tg.user}@${tg.host}` : state.meta.host}`, onclick: openTargets },
+      icon(tg ? 'globe' : 'server', 'sm'), h('b', tg ? tg.name : state.meta.host), h('span.hide-sm', tg ? t('tg.remote_short') : t('tg.local_short'))),
+    h('span.sep', '/'), pg.section ? [h('span.hide-sm', t(pg.section)), h('span.sep.hide-sm', '/')] : null,
+    service ? [h('a.hide-sm', { href: '#/infra' }, t('nav.' + pg.nav)), h('span.sep.hide-sm', '/')] : null, h('b', title));
+  frame.onRoute(nav);
+}
 async function route() {
   // a page with unsaved edits (the file editor) may refuse to be left: put the address back and stay
   if (state.page && state.page.canLeave && location.hash !== lastHash) {
@@ -269,16 +284,9 @@ async function route() {
   const id = first || 'dashboard';
   const params = Object.fromEntries(new URLSearchParams(qs || ''));
   const pg = PAGE[id] || { section: '', icon: 'info' };
-  navEl.querySelectorAll('a').forEach(a => a.classList.toggle('active', a.dataset.id === (pg.nav || id)));
-  const service = id === 'svc' && SERVICES.includes(sub[0]) ? serviceName(sub[0]) : null;
-  const title = service || t('nav.' + (pg.nav || id));
-  const tg = state.target;    // which machine this page reads and changes — on every page, next to its title
-  const fleetPage = id === 'fleet';   // the overview is about every server, so no single target is shown as "current"
-  clear(crumbEl, fleetPage ? h('button.tgt-chip', { title: t('tg.title'), onclick: openTargets }, icon('layers', 'sm'), h('b', t('tg.all')))
-    : h('button.tgt-chip', { class: tg ? 'remote' : '', title: `${t('tg.title')}: ${tg ? `${tg.name} — ${tg.user}@${tg.host}` : state.meta.host}`, onclick: openTargets },
-      icon(tg ? 'globe' : 'server', 'sm'), h('b', tg ? tg.name : state.meta.host), h('span.hide-sm', tg ? t('tg.remote_short') : t('tg.local_short'))),
-    h('span.sep', '/'), pg.section ? [h('span.hide-sm', t(pg.section)), h('span.sep.hide-sm', '/')] : null,
-    service ? [h('a.hide-sm', { href: '#/infra' }, t('nav.' + pg.nav)), h('span.sep.hide-sm', '/')] : null, h('b', title));
+  here = { id, pg, sub };
+  paintHeader();
+  const title = pageTitle(), fleetPage = id === 'fleet';   // the overview is about every server, so no single target is shown as "current"
   setPageContext(pg.section ? t(pg.section) : '', pg.icon);
   if (state.page && state.page.destroy) state.page.destroy();
   state.page = null;
@@ -341,6 +349,8 @@ async function boot(next = getTarget()) {
   if (s.setup_required) return authScreen(true);
   if (!s.authenticated) return authScreen(false);
   setCsrf(s.csrf); state.user = s.user;
+  const first = location.hash.slice(2).split(/[/?]/)[0] || 'dashboard';
+  if (PAGE[first]) import(`./pages/${first}.js`).catch(() => {});      // fetch the page's code while /api/meta is read; route() imports it again and reports errors
   try {
     meta = await api.get('/api/meta', undefined, 'local');
     if (next !== 'local') {

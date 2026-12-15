@@ -14,7 +14,7 @@ LAC v1.1 의 Juice-1 디자인 작업(2026-12-12)에서 나왔고, **외부 디�
 | 브랜드 템플릿 | `lac/static/hn/brands/_template.css` | 다른 제품이 복사해 채우는 빈 브랜드 파일 (중립 잉크) |
 | 참조 컴포넌트 | `lac/static/hn/hn-components.css` | `.hn-*` 클래스: 셸, 버튼, 패널, 지표 타일, 표, 파일 탐색기, 탭, 편집기, 상태 칩. LAC 는 로드하지 않음 |
 | 게이지 | `lac/static/hn/hn-gauge.css` + `hn-gauge.js` | 원형 사용률 게이지(76 px) + **정상/주의/위험 판단 규칙**(`usageState`, `sustained`). LAC 가 실제로 로드·실행 (ES 모듈, 의존성 없음) |
-| 디자인 프리셋 (**실험 단계**) | `lac/static/hn/presets/ember.css`, `orbit.css` | 밝은 테마 변형 2개. 값·규칙·사용법은 [DESIGN_PRESETS.md](DESIGN_PRESETS.md). 이식 패키지에는 넣지 않음 |
+| LAC 화면 디자인 | `lac/static/css/designs.css` | Ember·Orbit. LAC 전용이며 [DESIGNS.md](DESIGNS.md) 에 설명. 이식 패키지에는 넣지 않음 |
 | 테마 스위치 | `lac/static/hn/hn-theme.js` | 라이트/다크 전환·저장·접근성 라벨 (일반 스크립트). LAC 는 자체 버튼을 쓰고 같은 `data-theme` 규칙만 공유 |
 | 참조 화면 | `docs/design-system/reference/dashboard.html`, `files.html` | 위 CSS/JS 만으로 만든 정적 페이지 (브라우저에서 바로 열기, 헤더 테마 스위치·브랜드 전환 버튼) |
 | **이식 패키지** | `packages/hacknyang-design-system/` | 위 공통 파일만 뽑아 낸 독립형 묶음 (§10). `scripts/build_design_package.py` 로 **생성** — 손으로 고치지 않음 |
@@ -120,7 +120,7 @@ LAC v1.1 의 Juice-1 디자인 작업(2026-12-12)에서 나왔고, **외부 디�
 
 ### 5.2 테마 스위치
 
-* 위치: **모든 화면 공통 상단 바 오른쪽, 권한 헬퍼 상태 배지의 왼쪽**. 라이트 = 달, 다크 = 해 (누르면 바뀔 모드). 툴팁과 `aria-label` 은 같은 문구이며 누르면 일어날 일을 말한다(프리셋 중에는 "기본 …로 돌아가기"). 키보드(Enter) 가능, 390 px 에서도 보인다. 바로 옆 팔레트 버튼은 디자인 프리셋 전환이다([DESIGN_PRESETS.md](DESIGN_PRESETS.md), 실험 단계).
+* 위치: **모든 화면 공통 상단 바 오른쪽, 권한 헬퍼 상태 배지의 왼쪽**. 라이트 = 달, 다크 = 해 (누르면 바뀔 모드). 툴팁과 `aria-label` 은 같은 문구이며 누르면 일어날 일을 말한다. 키보드(Enter) 가능, 390 px 에서도 보인다. 바로 옆 팔레트 버튼은 화면 디자인 선택이다([DESIGNS.md](DESIGNS.md)).
 * 저장: 기존 방식 그대로 `localStorage['lac.theme']`. 설정 페이지의 라이트/다크 선택과 **양방향 동기화**(`lac:theme` 이벤트): 헤더에서 바꾸면 열려 있는 설정의 선택이 따라가고, 설정에서 바꾸면 헤더 아이콘·툴팁이 바뀐다.
 * 사이드바 하단의 옛 테마 버튼은 **제거**했다: 상단 바가 모든 화면·모바일에 항상 보여 접근성이 같거나 낫고, 두 곳에 두면 상태가 어긋날 여지가 생기기 때문. (로그인 화면 하단 버튼은 유지 — 상단 바가 없다.)
 

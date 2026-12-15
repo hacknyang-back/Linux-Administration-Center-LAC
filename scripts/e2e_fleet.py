@@ -204,10 +204,10 @@ def run(out: Path, tmp: Path, sshd_port: int):
 
         # ---- 3. open a server: same selection state as the header selector, kept across reload and back
         rows(pg)["lac-test-up"].query_selector(".fleet-actions .btn").click()
-        pg.wait_for_selector(".dash-hero")
+        pg.wait_for_selector(".live-badge")
         check("opens that server's dashboard", pg.url.endswith("#/dashboard") and "lac-test-up" in pg.inner_text(".tgt-chip"), pg.inner_text(".tgt-chip"))
         pg.reload()
-        pg.wait_for_selector(".dash-hero")
+        pg.wait_for_selector(".live-badge")
         check("reload keeps the target", "lac-test-up" in pg.inner_text(".tgt-chip"))
         pg.go_back()
         settled(pg)
@@ -217,11 +217,11 @@ def run(out: Path, tmp: Path, sshd_port: int):
         sent: list[str] = []
         pg.on("request", lambda q: "/api/" in q.url and "/api/fleet" not in q.url and sent.append(q.headers.get("x-lac-target", "")))
         rows(pg)["lac-test-up"].query_selector(".fleet-actions .btn").click()
-        pg.wait_for_selector(".dash-hero")
+        pg.wait_for_selector(".live-badge")
         other = open_page()
         settled(other)
         rows(other)[socket.gethostname()].query_selector(".fleet-actions .btn").click()
-        other.wait_for_selector(".dash-hero")
+        other.wait_for_selector(".live-badge")
         sent.clear()
         pg.evaluate("location.hash = '#/services'")
         pg.wait_for_selector("tr.clickable")
@@ -241,7 +241,7 @@ def run(out: Path, tmp: Path, sshd_port: int):
         check("unreachable dashboard explains itself", "lac-test-down" in pg.inner_text(".empty h3"), pg.inner_text(".main")[:200])
         pg.screenshot(path=out / "real-unreachable-dashboard.png")
         pg.locator(".empty button", has_text="로컬").click()
-        pg.wait_for_selector(".dash-hero")
+        pg.wait_for_selector(".live-badge")
         check("way back to local", "lac-test" not in pg.inner_text(".tgt-chip"))
 
         # ---- 6. manage shortcuts open the existing page on the chosen server
