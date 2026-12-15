@@ -1,0 +1,31 @@
+/* HADS design preset — Ember Refined (experimental, docs/DESIGN_PRESETS.md). Light only: <html data-theme="light" data-preset="ember">.
+   Warm white floating cards on a blush ground, large radii, soft warm shadows, coral as the brand point.
+   Overrides grounds, lines, text, brand slots, shadows, radii and the chart grid ONLY. State (--hn-ok/warn/err/info/perm), data series,
+   code and file-kind tokens keep their meaning in every mode and must not appear here (tests/test_presets.py).
+   Load order: hn-tokens.css → brands/<product>.css → this file → product CSS. */
+html[data-preset="ember"] {
+  --hn-bg-page: #fdf1eb; --hn-bg-side: #fff8f4; --hn-bg-bar: #fffaf7; --hn-bg-panel: #fffdfc; --hn-bg-head: #fff9f6; --hn-bg-surface: #ffffff;
+  --hn-bg-hover: #fdf3ee; --hn-bg-muted: #fdf1eb; --hn-bg-active: #ffffff; --hn-bg-select: #fdf2ec;
+
+  --hn-ink: #2b1f1a; --hn-ink-hover: #40302a; --hn-on-ink: #fffdfc;
+  --hn-text: #261b17; --hn-text-2: #66544c; --hn-text-3: #705d55; --hn-text-nav: #493a34; --hn-text-inv: #fffdfc;
+
+  --hn-line: #f2e2da; --hn-line-strong: #dcc3b7; --hn-line-soft: #f7ece7;
+
+  /* coral for marks (≥ 3:1), clay for text (≥ 4.5:1): both kept away from the error red and the warning amber */
+  --hn-brand: #df6a4a; --hn-brand-strong: #74372a; --hn-brand-soft: #fce5d9; --hn-brand-text: #8f4332; --hn-brand-ring: rgba(223, 106, 74, .34);
+
+  --hn-shadow-1: 0 1px 2px rgba(116, 55, 42, .06), 0 10px 22px -14px rgba(116, 55, 42, .28);
+  --hn-shadow-2: 0 10px 28px -8px rgba(116, 55, 42, .20), 0 2px 6px rgba(116, 55, 42, .06);
+  --hn-shadow-3: 0 28px 70px -14px rgba(84, 40, 30, .34), 0 6px 18px rgba(84, 40, 30, .10);
+
+  --hn-r-chip: 7px; --hn-r-btn: 10px; --hn-r-panel: 16px; --hn-r-dialog: 20px;
+  --hn-chart-grid: #f4e7e0;
+}
+/* Exceptions — what the tokens alone cannot express (LAC class names; listed in docs/DESIGN_PRESETS.md) */
+html[data-preset="ember"] .wordmark b { color: #047857; }                     /* the HackNyang LAC wordmark keeps its official emerald */
+html[data-preset="ember"] .toast.success > .i { color: var(--hn-ok-dot); }    /* app.css uses the brand colour here: coral would read as an error */
+html[data-preset="ember"] .nav a.active { border-color: var(--hn-line); box-shadow: var(--hn-shadow-1); }   /* floating pill */
+/* 16 px cards: the bars that end a card follow its corners instead of showing square edges */
+html[data-preset="ember"] .card .table-foot:last-child, html[data-preset="ember"] .card .tree-row:last-child { border-radius: 0 0 calc(var(--hn-r-panel) - 1px) calc(var(--hn-r-panel) - 1px); }
+html[data-preset="ember"] details.card:not([open]) > summary.card-head { border-radius: calc(var(--hn-r-panel) - 1px); }

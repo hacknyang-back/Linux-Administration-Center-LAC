@@ -5,6 +5,7 @@ import { t, setLang, getLang, addStrings } from './i18n.js';
 import { h, clear, icon, drawer, closeDrawers, toast, cmdLine, statusBadge, fmt, setPageContext } from './ui.js';
 import { history, rollbackControls } from './actions.js';
 import { openPalette } from './palette.js';
+import { PRESETS, applyMode, cyclePreset, getPreset, getTheme, nextPreset, storedMode, toggleClassic } from './theme.js';
 import { SERVICES, serviceName } from './svc/catalog.js';
 
 addStrings({
@@ -47,9 +48,7 @@ PAGE.svc = { section: 'nav.s.system', icon: 'database', nav: 'infra' };   // con
 const state = { meta: null, page: null, user: null, target: null };
 const root = document.getElementById('app');
 
-function applyTheme(th) { document.documentElement.dataset.theme = th; localStorage.setItem('lac.theme', th); }
-applyTheme(localStorage.getItem('lac.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
-function toggleTheme() { applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); window.dispatchEvent(new Event('lac:theme')); }
+applyMode(storedMode());   // before the first render
 // Prompt (프롬프트), the official HackNyang LAC mascot — cropped from the official reference card, never redrawn (docs/brand)
 const logoMark = (size = 30) => h('img.logo-img', { src: size > 40 ? '/static/img/prompt-176.png' : '/static/img/prompt-64.png', width: size, height: size, alt: 'Prompt', draggable: 'false' });
 const wordmark = () => h('div.wordmark', h('span.wm-a', 'HackNyang '), h('b', 'LAC'));
@@ -91,22 +90,28 @@ function authScreen(setup) {
     h('div.login-side', h('div.login-card',
       h('div.login-mini', logoMark(44), h('div', wordmark(), h('div.small.muted', 'Prompt (프롬프트) · Linux Administration Center'))),
       h('h1', setup ? t('first_setup') : t('login.welcome')), h('p', setup ? t('setup_hint') : t('sign_in')), form,
-      h('div.l-foot', langToggle(), themeButton())))));
+      h('div.l-foot', langToggle(), h('span.row', { style: { gap: '4px' } }, themeButton(), presetButton()))))));
   setTimeout(() => (setup ? pw : user).focus(), 50);
 }
 
-// Theme switch: moon in light mode, sun in dark mode (the icon shows what a click switches TO). Every instance follows the
-// 'lac:theme' event, so the Settings page and the header can never disagree. Storage key stays lac.theme.
+// Two switches, next to each other. Theme: moon = a click gives Dark, sun = a click gives Light; from a preset it returns to the
+// saved classic theme. Palette: Ember <-> Orbit only. Labels name the current design and what a click does; every instance follows
+// the 'lac:theme' event, so the header, the login screen and the Settings page can never disagree.
+function modeTips() {
+  const p = getPreset(), to = p ? getTheme() : document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  const now = p ? PRESETS[p] : t(to === 'dark' ? 'theme.light' : 'theme.dark');
+  const tip = result => t('theme.tip', { now, result });
+  return { to, theme: tip(p ? t(to === 'dark' ? 'theme.back_dark' : 'theme.back_light') : t(to === 'dark' ? 'theme.dark' : 'theme.light')), preset: tip(PRESETS[nextPreset()]) };
+}
 function syncThemeButtons() {
-  const dark = document.documentElement.dataset.theme === 'dark', tip = t(dark ? 'theme.to_light' : 'theme.to_dark');
-  document.querySelectorAll('button.theme-btn').forEach(b => { clear(b, icon(dark ? 'sun' : 'moon')); b.title = tip; b.setAttribute('aria-label', tip); });
+  const m = modeTips();
+  for (const [sel, ic, tip] of [['theme-btn', m.to === 'dark' ? 'moon' : 'sun', m.theme], ['preset-btn', 'palette', m.preset]]) {
+    document.querySelectorAll(`button.${sel}`).forEach(b => { clear(b, icon(ic)); b.title = tip; b.setAttribute('aria-label', tip); });
+  }
 }
 window.addEventListener('lac:theme', syncThemeButtons);
-function themeButton() {
-  const b = h('button.btn.ghost.icon.theme-btn', { onclick: toggleTheme });
-  queueMicrotask(syncThemeButtons);
-  return b;
-}
+function themeButton() { queueMicrotask(syncThemeButtons); return h('button.btn.ghost.icon.theme-btn', { onclick: toggleClassic }); }
+function presetButton() { return h('button.btn.ghost.icon.preset-btn', { onclick: cyclePreset }); }   // labelled together with the theme button
 function langToggle() {
   return h('div.btn-group', ['ko', 'en'].map(l => h('button.btn.sm', { class: getLang() === l ? 'on' : '', onclick: () => { setLang(l); location.reload(); } }, l === 'ko' ? '한국어' : 'English')));
 }
@@ -136,7 +141,7 @@ function shell() {
     h('div.frame',
       h('header.topbar',
         h('button.btn.ghost.icon.sm.menu-btn', { title: t('toggle_nav'), 'aria-label': t('toggle_nav'), onclick: toggleNav }, icon('sidebar', 'sm')),
-        h('span.vsep.hide-sm'), crumbEl, h('div.spacer'), themeButton(), topHelper,
+        h('span.vsep.hide-sm'), crumbEl, h('div.spacer'), themeButton(), presetButton(), topHelper,
         h('button.btn.ghost.sm', { onclick: openActivity, title: t('cli_history') }, icon('history', 'sm'), h('span.hide-sm', t('activity'))),
         h('span.hide-sm', langToggle())),
       mainEl,
@@ -158,7 +163,7 @@ async function logout() { await api.post('/api/logout'); location.hash = ''; loc
 function palette() {
   openPalette({
     pages: NAV.flatMap(s => s.items.map(([id, ic]) => ({ label: t('nav.' + id), sub: t(s.section), icon: ic, href: `#/${id}` }))),
-    commands: [{ label: t('pal.theme'), icon: 'moon', run: toggleTheme }, { label: t('pal.lang'), icon: 'globe', run: () => { setLang(getLang() === 'ko' ? 'en' : 'ko'); location.reload(); } },
+    commands: [{ label: t('pal.theme'), sub: modeTips().theme, icon: 'moon', run: toggleClassic }, { label: t('pal.preset'), sub: modeTips().preset, icon: 'palette', run: cyclePreset }, { label: t('pal.lang'), icon: 'globe', run: () => { setLang(getLang() === 'ko' ? 'en' : 'ko'); location.reload(); } },
       { label: t('activity'), sub: t('cli_history'), icon: 'history', run: openActivity }, { label: t('pal.sidebar'), icon: 'sidebar', run: toggleNav },
       { label: t('logout'), icon: 'logout', run: logout }],
   });

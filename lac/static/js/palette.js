@@ -9,6 +9,7 @@ addStrings({
   'pal.pages': ['Pages', '페이지'], 'pal.commands': ['Commands', '명령'], 'pal.users': ['Users', '사용자'], 'pal.groups': ['Groups', '그룹'],
   'pal.services': ['Services', '서비스'], 'pal.guide': ['Command guide', '명령어 가이드'], 'pal.navigate': ['navigate', '이동'], 'pal.open': ['open', '열기'],
   'pal.close': ['close', '닫기'], 'pal.none': ['No matches', '일치하는 항목이 없습니다'], 'pal.theme': ['Toggle light / dark theme', '라이트 / 다크 테마 전환'],
+  'pal.preset': ['Switch design preset', '디자인 프리셋 전환'],
   'pal.lang': ['Switch language (한국어 / English)', '언어 전환 (한국어 / English)'], 'pal.sidebar': ['Collapse / expand sidebar', '사이드바 접기 / 펼치기'],
   'pal.searching': ['Searching…', '검색 중…'],
 });
