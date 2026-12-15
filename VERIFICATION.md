@@ -2,6 +2,26 @@
 
 이 문서는 **날짜별 검증 기록**이다. 각 절의 수치는 그 시점 코드의 결과다. 출시 코드의 결과는 맨 아래 "v1.1.0 release" 절, 흐름은 [개발 역사](docs/DEVELOPMENT_JOURNEY.md).
 
+## Default port 18710 (branch `feature/port-18710-ui-presets`, 2026-12-15) — NOT a release
+
+Disposable Ubuntu 22.04 VM. Update tests ran isolated (`LAC_UNIT=lac-uptest`, own data dir and config) with the real `lac.service` stopped, so
+no health check could be answered by it. The target was a **test build 1.1.99** made in a separate clone; the real next release has not been tested.
+
+| What | Method | Result |
+|---|---|---|
+| New install, empty data dir | `./install.sh`, `./run.sh`, `./run.sh start/restart/status/stop` without any option | all on `http://127.0.0.1:18710` |
+| Browser on that install | Playwright: create administrator, log out, log in, `/api/users`, Web Terminal | works; `ws://127.0.0.1:18710/ws/terminal` ran a shell command |
+| Precedence | live processes: `config.json` 18796; + `LAC_PORT=18795`; + `--port 18798` | 18796 → 18795 → 18798 |
+| Busy port | another server on 18797 | exits with the port number and `LAC_PORT=<다른 포트> ./run.sh` |
+| Host check on 18710 | `curl -H Host:` `127.0.0.1:18710`, `localhost:18710` / `127.0.0.1:8000`, `evil.example:18710` | 200, 200 / 421, 421 |
+| 1.1.0 → 1.1.99 without `LAC_PORT` | `./run.sh update 1.1.99 --from DIR --yes` | health check on 8000 fails → rolled back, 1.1.0 on 8000, admin/servers/audit 1/1/1 kept, login works |
+| 1.1.0 → 1.1.99 with `LAC_PORT=18710` | same command | updated; unit has `Environment=LAC_PORT=18710`; status 18710; admin/servers/audit 1/1/1 kept |
+| Automatic rollback with `LAC_PORT=18710` | release 1.1.98 broken on purpose | 1.1.0 back on 18710, data kept |
+| Manual rollback | `./run.sh rollback` with / without `LAC_PORT=18710` | with: 1.1.0 on 18710, exit 0. Without: 1.1.0 runs on **8000**, the command reports `NOT answering` and exits 1 |
+| Port pinned in the unit | `config.json` port 18790, `restart`; then `service install && restart` | still 18710; then 18790 |
+
+Not tested: the privileged helper path with the new core (needs `setup-privileged.sh`), Tailscale Serve on 18710, an SSH tunnel from another computer.
+
 ## v1.1.0 (branch `feature/lac-v1.1-experience`, 2026-12-12) — NOT a release yet
 
 > 출시 전 2026-12-12 시점의 기록이다(v1.1.0 은 2026-12-13 출시). 출시 코드의 결과가 아니다.

@@ -254,7 +254,7 @@ def client(tmp_data):
     from lac.web.app import create_app
     s = load_settings()
     s.helper_path = "/nonexistent/lac-helper"
-    c = TestClient(create_app(s), base_url="http://127.0.0.1:8000")
+    c = TestClient(create_app(s), base_url=f"http://127.0.0.1:{s.port}")
     r = c.post("/api/setup", json={"username": "admin", "password": "Test-Password-1"})
     c.headers["X-CSRF-Token"] = r.json()["csrf"]
     return c
@@ -262,7 +262,7 @@ def client(tmp_data):
 
 def test_fleet_api_needs_login_and_csrf(client):
     from fastapi.testclient import TestClient
-    anon = TestClient(client.app, base_url="http://127.0.0.1:8000")
+    anon = TestClient(client.app, base_url=client.base_url)
     assert anon.get("/api/fleet").status_code == 401
     assert client.post("/api/fleet/refresh", headers={"X-CSRF-Token": "wrong"}).status_code == 403
     d = client.post("/api/fleet/refresh").json()

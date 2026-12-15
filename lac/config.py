@@ -25,7 +25,7 @@ def _default_ansible() -> str:
 @dataclass
 class Settings:
     host: str = "127.0.0.1"
-    port: int = 8000
+    port: int = 18710
     data_dir: Path = field(default_factory=lambda: Path.home() / ".local/share/lac")
     helper_path: str = HELPER_PATH
     session_hours: int = 12

@@ -9,7 +9,7 @@ def client(tmp_data):
     from lac.web.app import create_app
     s = load_settings()
     s.helper_path = "/nonexistent/lac-helper"
-    return TestClient(create_app(s), base_url="http://127.0.0.1:8000")
+    return TestClient(create_app(s), base_url=f"http://127.0.0.1:{s.port}")
 
 
 def login(c):
@@ -32,7 +32,7 @@ def test_setup_login_and_csrf(client):
 
 
 def test_host_header_allow_list(client):
-    r = client.get("/api/session", headers={"Host": "evil.example:8000"})
+    r = client.get("/api/session", headers={"Host": "evil.example:18710"})
     assert r.status_code == 421
 
 
@@ -85,11 +85,11 @@ def test_tailscale_host_allowed_only_when_configured_and_secure_cookie(tmp_data)
     s = load_settings()
     s.helper_path = "/nonexistent/lac-helper"
     c = TestClient(create_app(s), base_url="https://node.tailnet-x.ts.net")
-    for host, code in (("node.tailnet-x.ts.net", 200), ("127.0.0.1:8000", 200), ("other.tailnet-x.ts.net", 421), ("evil.example", 421)):
+    for host, code in (("node.tailnet-x.ts.net", 200), (f"127.0.0.1:{s.port}", 200), ("other.tailnet-x.ts.net", 421), ("evil.example", 421)):
         assert c.get("/api/session", headers={"Host": host}).status_code == code, host
     r = c.post("/api/setup", json={"username": "admin", "password": "Test-Password-1"}, headers={"X-Forwarded-Proto": "https"})
     assert r.status_code == 200 and "secure" in r.headers["set-cookie"].lower()
-    c2 = TestClient(create_app(s), base_url="http://127.0.0.1:8000")
+    c2 = TestClient(create_app(s), base_url=f"http://127.0.0.1:{s.port}")
     r = c2.post("/api/login", json={"username": "admin", "password": "Test-Password-1"})
     assert r.status_code == 200 and "secure" not in r.headers["set-cookie"].lower()     # plain http://127.0.0.1 keeps working
 

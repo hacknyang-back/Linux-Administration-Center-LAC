@@ -52,6 +52,9 @@ DATA=${LAC_DATA_DIR:-$HOME/.local/share/lac}
 CONF=$(dirname -- "${LAC_CONFIG:-$HOME/.config/lac/config.json}")
 mkdir -p -- "$DATA" "$CONF" && chmod 700 -- "$DATA" "$CONF"
 echo "   데이터 $DATA  설정 $CONF"
+if [[ -f $DATA/lac.db ]]; then
+  echo "   기존 데이터 발견(설정은 바꾸지 않음): 기본 포트가 8000 에서 18710 으로 바뀌었습니다. v1.1.0 이하에서 올릴 때는 'LAC_PORT=18710 ./run.sh update <버전>' 으로 실행하고 SSH 터널·Tailscale Serve 도 18710 으로 바꾸세요."
+fi
 
 echo "== [5/6] 설치 확인"
 .venv/bin/python -c 'import lac.web.app, lac.tui.app' && echo "   LAC $(./run.sh version)"

@@ -47,7 +47,7 @@ that actually ran, its output and exit code, and verification commands with thei
 ```bash
 ./install.sh --with-tests          # venv + deps (no root)
 ./install.sh --with-ansible        # ansible-core 2.17 in .venv-ansible (remote servers, Phase 4)
-./run.sh                           # http://127.0.0.1:8000 (bind 127.0.0.1 only)
+./run.sh                           # http://127.0.0.1:18710 (bind 127.0.0.1 only)
 ./run.sh tui                       # Textual TUI
 .venv/bin/python -m pytest -q tests
 python3 scripts/check_i18n.py      # every t('key') must exist in ko+en

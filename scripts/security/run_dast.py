@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Security Assurance area 04: OWASP ZAP against a THROWAWAY LAC instance (never the real :8000 or DB-01).
+"""Security Assurance area 04: OWASP ZAP against a THROWAWAY LAC instance (never the real LAC or DB-01).
 
 Instance: port 8013, fresh data dir, synthetic admin, helper path /nonexistent (no root possible), no servers.
 ZAP: Automation Framework — authenticated requestor seeds every GET API route + spider + passive scan, then an

@@ -14,7 +14,7 @@ from .. import validators as V
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import root_argv, same_argv
 
-MGMT_PORTS = {"22", "8000"}
+MGMT_PORTS = {"22", "8000", "18710"}   # SSH, LAC up to v1.1.0, LAC default. Not read from lac.config: the root helper would read root's
 
 
 register(Action(
@@ -87,8 +87,8 @@ def _rule_guards(a, ctx):
         g.append(Guard("retype", T("Blocking OUTBOUND traffic can cut this machine's connections (updates, DNS, remote sessions).",
                                    "발신(OUT) 차단은 이 컴퓨터의 연결(업데이트, DNS, 원격 세션)을 끊을 수 있습니다."), retype=a["rule"]))
     if blocking and a["direction"] == "in" and (not a["port"] or a["port"] in mgmt):
-        g.append(Guard("retype", T("This may block management access (SSH 22 / LAC 8000).",
-                                   "관리 접속(SSH 22 / LAC 8000)이 차단될 수 있습니다."), retype=a["rule"]))
+        g.append(Guard("retype", T("This may block management access (SSH 22 / LAC 18710).",
+                                   "관리 접속(SSH 22 / LAC 18710)이 차단될 수 있습니다."), retype=a["rule"]))
     return g
 
 

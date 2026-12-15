@@ -109,9 +109,9 @@ sudo bash scripts/setup-privileged.sh     # system changes: root-owned helper an
 ./run.sh status
 ```
 
-Then open **http://127.0.0.1:8000** and create the administrator (there is no default password). From another computer, forward the port: `ssh -N -L 8000:127.0.0.1:8000 USER@HOST`.
+Then open **http://127.0.0.1:18710** and create the administrator (there is no default password). From another computer, forward the port: `ssh -N -L 18710:127.0.0.1:18710 USER@HOST` (same port on both sides). Up to v1.1.0 the default port is 8000.
 
-- Upgrading from 1.0.x: `./run.sh update`, then reinstall the helper as it tells you — [upgrade guide](docs/UPGRADE.md)
+- **Upgrading from v1.1.0 or older to the next version**: `LAC_PORT=18710 ./run.sh update <next version>`. The default port moved from 8000 to 18710; without `LAC_PORT` the health check fails and the update rolls itself back (the database is restored). Then reinstall the helper as it tells you, and point SSH tunnels and Tailscale Serve at 18710 — [upgrade guide](docs/UPGRADE.md)
 - Registering remote servers (compare the host-key fingerprint, then test): [installation, section 5](docs/INSTALLATION.md)
 
 ## Safety and security

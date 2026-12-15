@@ -23,7 +23,7 @@ def client(tmp_data):
     from lac.web.app import create_app
     s = load_settings()
     s.helper_path = "/nonexistent/lac-helper"
-    c = TestClient(create_app(s), base_url="http://127.0.0.1:8000")
+    c = TestClient(create_app(s), base_url=f"http://127.0.0.1:{s.port}")
     r = c.post("/api/setup", json={"username": "admin", "password": "Test-Password-1"})
     c.headers["X-CSRF-Token"] = r.json()["csrf"]
     return c
@@ -36,7 +36,7 @@ def test_infra_routes_live_in_their_own_module(client):
 
 
 def test_infra_routes_need_a_session(client):
-    anon = TestClient(client.app, base_url="http://127.0.0.1:8000")
+    anon = TestClient(client.app, base_url=client.base_url)
     assert [anon.get(u).status_code for u in ("/api/infra", "/api/infra/ssh", "/api/infra/dhcp")] == [401, 401, 401]
 
 

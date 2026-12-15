@@ -24,7 +24,7 @@ def app(tmp_data):
 
 
 def client(app):
-    return TestClient(app, base_url="http://127.0.0.1:8000")
+    return TestClient(app, base_url=f"http://127.0.0.1:{app.state.lac.settings.port}")
 
 
 def setup_admin(c):
@@ -161,7 +161,7 @@ def test_websocket_terminal_rejects_bad_origin_missing_ticket_and_reuse(app):
     from starlette.websockets import WebSocketDisconnect
     c = client(app)
     csrf = setup_admin(c)
-    cases = [{"origin": "http://evil.example"}, {"origin": "http://127.0.0.1:8000"}]
+    cases = [{"origin": "http://evil.example"}, {"origin": str(c.base_url).rstrip("/")}]
     with pytest.raises(WebSocketDisconnect) as e:
         with c.websocket_connect("/ws/terminal", headers=cases[0]) as ws:
             ws.receive_text()

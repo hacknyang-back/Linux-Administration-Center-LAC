@@ -11,7 +11,10 @@
 | Python | 3.10 (Ubuntu 22.04 기본). 가상환경 모듈 `python3-venv` 가 없으면 설치 스크립트가 sudo apt 로 설치 |
 | 네트워크 | 설치 중 Ubuntu 저장소와 PyPI 접속(HTTPS). 원격 관리 시 관리 대상 서버의 SSH 포트 |
 | 디스크 | 400 MB 이하 (가상환경 2개, 업데이트 시 이전 버전 폴더가 하나 더 남음) |
-| 브라우저 | 최신 Chrome/Edge/Firefox. 기본 주소 `http://127.0.0.1:8000` (외부 인터페이스에 열지 않음) |
+| 브라우저 | 최신 Chrome/Edge/Firefox. 기본 주소 `http://127.0.0.1:18710` (외부 인터페이스에 열지 않음) |
+
+> **기본 포트**: v1.1.0 이하는 8000, 그다음 버전부터 18710 입니다. 기존 설치를 올릴 때는 `LAC_PORT=18710 ./run.sh update <다음 버전>` 으로 실행하세요([UPGRADE.md](UPGRADE.md)).
+> 설치 스크립트는 기존 데이터를 발견하면 이 안내만 출력하고 설정은 바꾸지 않습니다.
 
 ## 2. 릴리스 받기와 무결성 확인
 
@@ -47,14 +50,14 @@ tar xzf lac-$V.tar.gz && cd lac-$V
 
 ## 4. 최초 관리자와 root 헬퍼
 
-1. **관리자 계정** — 브라우저에서 `http://127.0.0.1:8000` 을 열면 최초 설정 화면이 나옵니다(기본 비밀번호 없음). 같은 머신의 다른 사용자가 먼저 만들 수 없도록 설치 직후 만드세요. 셸에서는 `./run.sh set-admin admin`.
+1. **관리자 계정** — 브라우저에서 `http://127.0.0.1:18710` 을 열면 최초 설정 화면이 나옵니다(기본 비밀번호 없음). 같은 머신의 다른 사용자가 먼저 만들 수 없도록 설치 직후 만드세요. 셸에서는 `./run.sh set-admin admin`.
 2. **root 헬퍼(선택, 시스템 변경 기능)** — 사용자·서비스·디스크·네트워크 변경에 필요합니다. 이 단계만 root 로 실행합니다.
    ```bash
    sudo bash scripts/setup-privileged.sh
    ./run.sh status        # 마지막 줄: 'installed': True, 'current': True
    ```
    관리 도구 패키지(git, p7zip-full, cryptsetup, file), root 소유 헬퍼와 코어 사본(`/usr/local/libexec/lac`, `/usr/local/lib/lac`), 이 계정 전용 sudo 규칙(`/etc/sudoers.d/lac-helper`, 헬퍼 하나만 허용), 테스트용 유닛을 설치합니다. 이 계정은 시스템 변경 권한을 갖게 되므로 신뢰하는 관리자 계정에만 설치하세요.
-3. **다른 PC 에서 접속** — 관리 서버에 SSH 포트 전달: `ssh -N -L 127.0.0.1:8000:127.0.0.1:8000 USER@MANAGER`. 스마트폰은 선택형 Tailscale Serve: [PHASE5_TAILSCALE.md](PHASE5_TAILSCALE.md).
+3. **다른 PC 에서 접속** — 관리 서버에 SSH 포트 전달: `ssh -N -L 127.0.0.1:18710:127.0.0.1:18710 USER@MANAGER`. 양쪽 포트를 같게 하세요 — 내 PC 쪽을 다른 번호로 열면 Host 검사에 걸려 421 이 납니다. 스마트폰은 선택형 Tailscale Serve: [PHASE5_TAILSCALE.md](PHASE5_TAILSCALE.md).
 
 ## 5. 관리 대상 서버 연결 (LAC 설치 불필요)
 

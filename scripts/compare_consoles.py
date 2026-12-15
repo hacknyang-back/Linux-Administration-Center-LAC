@@ -280,7 +280,8 @@ def main() -> None:
 
     from lac.config import load_settings
     from lac.web.app import create_app
-    client = TestClient(create_app(load_settings()), base_url="http://127.0.0.1:8000")
+    s = load_settings()
+    client = TestClient(create_app(s), base_url=f"http://127.0.0.1:{s.port}")
     r = client.post("/api/setup", json={"username": "admin", "password": os.urandom(12).hex() + "aA1-"})
     client.headers["X-CSRF-Token"] = r.json()["csrf"]
     headers = {}

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Take screenshots of LAC pages with Playwright (light/dark, ko/en, narrow) and report JS errors.
 
-usage: LAC_URL=http://127.0.0.1:8000 LAC_USER=admin LAC_PASS=... .venv/bin/python scripts/screenshots.py OUTDIR [page ...]
+usage: LAC_URL=http://127.0.0.1:18710 LAC_USER=admin LAC_PASS=... .venv/bin/python scripts/screenshots.py OUTDIR [page ...]
 """
 import os
 import sys
@@ -9,7 +9,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-URL = os.environ.get("LAC_URL", "http://127.0.0.1:8000")
+URL = os.environ.get("LAC_URL", "http://127.0.0.1:18710")
 USER = os.environ.get("LAC_USER", "admin")
 PASS = os.environ["LAC_PASS"]
 PAGES = ["dashboard", "servers", "users", "groups", "permissions", "network", "firewall", "processes", "services", "logs", "packages",

@@ -1,18 +1,21 @@
 # Phase 5 — Tailscale access (smartphone / tablet)
 
-Path: phone (Tailscale app) → private tailnet → **Tailscale Serve** (HTTPS, on the manager) → `http://127.0.0.1:8000`
+Path: phone (Tailscale app) → private tailnet → **Tailscale Serve** (HTTPS, on the manager) → `http://127.0.0.1:18710`
 (LAC, unchanged bind) → Ansible/SSH → servers. Tailscale is only the user ↔ manager path; it does not replace LAC's
 login, CSRF, Host checks or the terminal re-authentication. **Funnel (public internet) is not used.**
+
+> Default port: 8000 up to v1.1.0, 18710 after it. After upgrading, run the `tailscale serve` command below again with
+> 18710, otherwise Serve keeps forwarding to a port nobody listens on.
 
 ## Setup on the manager (dev-linux-01)
 
 1. Install and log in to Tailscale, join the phone to the same tailnet (done by the user; tailnet name
    `TAILNET.ts.net`, manager `dev-linux-01`, phone `s24`).
 2. Serve LAC over HTTPS inside the tailnet only (configured by the user; an equivalent command and the state seen on
-   dev-linux-01):
+   dev-linux-01, where the port was still the old default 8000):
    ```bash
-   sudo tailscale serve --bg http://127.0.0.1:8000
-   tailscale serve status      # https://dev-linux-01.TAILNET.ts.net (tailnet only) |-- / proxy http://127.0.0.1:8000
+   sudo tailscale serve --bg http://127.0.0.1:18710
+   tailscale serve status      # https://dev-linux-01.TAILNET.ts.net (tailnet only) |-- / proxy http://127.0.0.1:18710
    tailscale funnel status     # must also say "tailnet only" — never enable Funnel for LAC
    ```
 3. Allow exactly that host name in LAC — `~/.config/lac/config.json` (mode 0600, not in git):
@@ -21,9 +24,9 @@ login, CSRF, Host checks or the terminal re-authentication. **Funnel (public int
      "allowed_hosts": ["dev-linux-01.TAILNET.ts.net"]
    }
    ```
-   `127.0.0.1[:8000]` and `localhost[:8000]` are always allowed in code; nothing else is. No wildcard: another name in
+   `127.0.0.1[:18710]` and `localhost[:18710]` are always allowed in code; nothing else is. No wildcard: another name in
    the same tailnet (`x.TAILNET.ts.net`) is still refused with 421.
-4. Restart LAC (`./run.sh`; stop the old process with `kill -INT PID`). The bind stays `127.0.0.1:8000`.
+4. Restart LAC (`./run.sh`; stop the old process with `kill -INT PID`). The bind stays `127.0.0.1:18710`.
 5. Open `https://dev-linux-01.TAILNET.ts.net` on the phone and log in with the normal LAC admin account.
 
 ### Symptom fixed in this step
@@ -34,7 +37,7 @@ check. The config file did not exist yet on dev-linux-01.
 ## What LAC does behind the HTTPS proxy
 - **Host allow-list** unchanged (421 for anything not listed).
 - **Session cookie**: `HttpOnly`, `SameSite=Strict`, and now `Secure` when the request arrived over HTTPS
-  (`X-Forwarded-Proto: https` from Serve). Plain `http://127.0.0.1:8000` still gets a non-Secure cookie so local use
+  (`X-Forwarded-Proto: https` from Serve). Plain `http://127.0.0.1:18710` still gets a non-Secure cookie so local use
   keeps working. The header is trusted only because LAC listens on 127.0.0.1 — only local processes can send it.
 - **CSRF** header on every mutating call (unchanged).
 - **Web terminal**: `wss://<host>/ws/terminal`; the Origin must be `https://<allowed host>`, a valid session is
@@ -55,5 +58,5 @@ check. The config file did not exist yet on dev-linux-01.
 
 ## Tailscale is optional
 LAC does not depend on Tailscale: without it (no Serve, no `allowed_hosts` entry) LAC works exactly as before at
-`http://127.0.0.1:8000`. Serve is one opt-in way to reach it from a phone; LAC's own login, Host, Origin and CSRF
+`http://127.0.0.1:18710`. Serve is one opt-in way to reach it from a phone; LAC's own login, Host, Origin and CSRF
 checks stay the same either way.

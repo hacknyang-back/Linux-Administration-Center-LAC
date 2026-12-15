@@ -6,8 +6,10 @@
 - **"Helper outdated"** — the core code changed after installing the helper; re-run the setup script.
 - **Forgot the LAC password** — `.venv/bin/python -m lac set-admin`.
 - **Locked out after failed logins** — wait 5 minutes (5 failures / 15 min).
-- **"host not allowed" (421)** — open LAC as `http://127.0.0.1:8000` or `http://localhost:8000`
-  (other Host headers are rejected against DNS rebinding). From another PC use an SSH tunnel.
+- **"host not allowed" (421)** — open LAC as `http://127.0.0.1:18710` or `http://localhost:18710`
+  (other Host headers are rejected against DNS rebinding). From another PC use an SSH tunnel with **the same port on both
+  sides**: `ssh -N -L 18710:127.0.0.1:18710 USER@HOST`. With another local port (`-L 9000:127.0.0.1:18710`) the browser sends
+  `Host: 127.0.0.1:9000`, which is refused with 421.
 - **A network/firewall change reverted itself** — that's the auto-rollback: click *Keep changes* within the countdown.
 
 - **Remote server: "Host key not trusted"** — open Servers → *Host key*, compare the fingerprint with
@@ -33,6 +35,9 @@
 | `SHA-256 mismatch … not installed` | download corrupted or tampered: delete `~/.cache/lac/releases/X.Y.Z` and retry; never install a mismatching file |
 | `… already exists — remove it first` on update | a previous attempt left `../lac-X.Y.Z`: inspect, delete it, retry |
 | update says `rolled back` | new version did not answer or data counts changed; previous version and pre-update DB are back. Check `../lac-X.Y.Z` with `./run.sh logs` |
+| update from v1.1.0 or older: `NOT answering on http://127.0.0.1:8000`, then `rolled back` | the default port moved to 18710 and the old updater still checks 8000. Delete `../lac-X.Y.Z` and run `LAC_PORT=18710 ./run.sh update X.Y.Z` ([UPGRADE.md](docs/UPGRADE.md)) |
+| after upgrading nothing answers on 8000 / through the tunnel / Tailscale | the new address is `http://127.0.0.1:18710`: change the SSH tunnel, bookmarks and `tailscale serve` |
+| `port` in `config.json` has no effect | the unit carries `Environment=LAC_PORT=…` (written by an update run with `LAC_PORT`), which wins. `./run.sh service install && ./run.sh restart` without `LAC_PORT` rewrites the unit |
 | after update: `권한 필요`, helper `current: False` | helper core changed: `sudo bash <new folder>/scripts/setup-privileged.sh` (root actions are refused until then) |
 | restore an older DB | `./run.sh restore ~/.local/share/lac/backups/<dir>` (current state is saved as `before-restore` first) |
 | remote server: `host key changed` / connection blocked | server reinstalled or MITM. Compare the fingerprint on the server console, then re-trust on the Servers page; never disable checking |
@@ -69,7 +74,7 @@
 ## Development
 - No system git/pip at first: git was unpacked user-locally (`~/.local/bin/git`), venv created with
   `--without-pip` + get-pip.py (`install.sh` handles this).
-- Port 8000 busy: `ss -ltnp 'sport = :8000'`; stop the old server.
+- Port 18710 busy: `ss -ltnp 'sport = :18710'`; stop the old server.
 - [AI-PITFALL] `ssh -o ControlPath=…` fails with "ControlPath too long" when the path is ≥ 108 bytes (unix socket
   limit) — deep data dirs (pytest tmp, Docker volumes) hit it. Keep sockets in `$XDG_RUNTIME_DIR/lac-ssh` or `/tmp/lac-ssh-UID`.
 - [AI-PITFALL] Ansible ad-hoc `-a '{}'` (empty JSON args) fails with "has extra params" — omit `-a` when there are no args.

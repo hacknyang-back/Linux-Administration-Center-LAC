@@ -30,7 +30,7 @@ def client(tmp_data):
     from lac.web.app import create_app
     s = load_settings()
     s.helper_path = "/nonexistent/lac-helper"
-    c = TestClient(create_app(s), base_url="http://127.0.0.1:8000")
+    c = TestClient(create_app(s), base_url=f"http://127.0.0.1:{s.port}")
     r = c.post("/api/setup", json={"username": "admin", "password": "Test-Password-1"})
     c.headers["X-CSRF-Token"] = r.json()["csrf"]
     c.lac_data = s.data_dir
@@ -354,7 +354,8 @@ def test_save_needs_csrf(client, tmp_path):
 def test_editor_needs_login(tmp_data):
     from lac.config import load_settings
     from lac.web.app import create_app
-    c = TestClient(create_app(load_settings()), base_url="http://127.0.0.1:8000")
+    s = load_settings()
+    c = TestClient(create_app(s), base_url=f"http://127.0.0.1:{s.port}")
     assert c.get("/api/editor/open", params={"path": "/etc/hostname"}).status_code == 401
     assert c.post("/api/editor/check", json={"path": "/tmp/a.json", "content": "{}"}).status_code == 403
 

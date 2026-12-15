@@ -5,7 +5,7 @@
 ```
 관리 서버 (Manager, Ubuntu 22.04)                          관리 대상 서버 (Ubuntu 22.04, 여러 대)
 ┌──────────────────────────────────────────────┐          ┌────────────────────────────────┐
-│ 브라우저 ─▶ 127.0.0.1:8000 (FastAPI, 일반 사용자) │── SSH ──▶│ sshd + LAC 접속 계정             │
+│ 브라우저 ─▶ 127.0.0.1:18710 (FastAPI, 일반 사용자)│── SSH ──▶│ sshd + LAC 접속 계정             │
 │   └ Runner ─▶ Executor (일반 권한)              │ (조회·검증)│   └ 비밀번호 없는 sudo (변경)    │
 │        └▶ sudo ─▶ root 헬퍼 (등록 작업만)        │─Ansible─▶│ LAC 설치 없음 (에이전트 없음)     │
 │ 데이터 ~/.local/share/lac  설정 ~/.config/lac   │ (변경)    └────────────────────────────────┘
@@ -34,7 +34,7 @@
 | `./run.sh service remove` | 유닛 비활성화·삭제 (데이터 유지) |
 | `loginctl enable-linger $USER` | 로그아웃 후에도 유지, 부팅 시 자동 시작 (사용자 서비스 관리자 상시 실행) |
 
-유닛은 비정상 종료 시 5초 후 재시작(`Restart=on-failure`)하고, 중지는 SIGINT 로 정상 종료합니다. `LAC_DATA_DIR`, `LAC_CONFIG`, `LAC_PORT` 를 설정한 상태로 `./run.sh start`(또는 `service install`)를 실행하면 그 값이 유닛에 기록됩니다. 한 계정에서 LAC 를 둘 이상 실행하려면 `LAC_UNIT=다른이름` 으로 유닛 이름을 나눕니다.
+유닛은 비정상 종료 시 5초 후 재시작(`Restart=on-failure`)하고, 중지는 SIGINT 로 정상 종료합니다. `LAC_DATA_DIR`, `LAC_CONFIG`, `LAC_PORT` 를 설정한 상태로 `./run.sh start`(또는 `service install`)를 실행하면 그 값이 유닛에 기록됩니다. 유닛에 기록된 `LAC_PORT` 는 `config.json` 의 `port` 보다 우선합니다 — 빼려면 `LAC_PORT` 없이 `./run.sh service install && ./run.sh restart`. 한 계정에서 LAC 를 둘 이상 실행하려면 `LAC_UNIT=다른이름` 으로 유닛 이름을 나눕니다.
 
 포그라운드 실행(`./run.sh`)과 서비스 실행을 동시에 하면 포트 충돌로 두 번째가 시작되지 않습니다. 하나만 사용하세요.
 
