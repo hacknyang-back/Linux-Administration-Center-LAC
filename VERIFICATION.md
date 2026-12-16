@@ -1208,3 +1208,31 @@ bundle for classic too); topology +175 ms, cause not investigated.
 `verify_privileged.py` (only the actions above ran through the helper); a screen reader; Safari and Firefox (Chromium only); the
 Trust Center shows "code changed since the assessment" until the affected security checks are rerun — no evidence file was changed.
 
+
+## v1.2.0 release (2026-12-17, helper `81904d4cf0c30f15` = current)
+
+Environment: Ubuntu 22.04.5 Desktop VM, 4 vCPU / 8 GB. Measurements and method: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+
+| What | How | Result |
+|---|---|---|
+| Automated tests | `pytest` on the final code | 513 passed, 6 skipped |
+| Translations, design package, contrast | `check_i18n.py`, `build_design_package.py --check`, `check_designs.py` | 0 missing, in sync, OK |
+| Same answers as before the optimisation | 38 read endpoints, old code (`6a2b3e8`) vs new on this machine, field by field (4 live endpoints: structure only) | identical except the intended differences listed in PERFORMANCE.md |
+| Six design modes, values shown vs the machine | browser script | 50/50, no JavaScript errors |
+| Root actions through the dialogs | installed helper, `lac-test-*` objects only, cleaned up | 25/25 |
+| chmod and ZIP-AES in the browser | `e2e_ui.py`: classic light, ember dark, orbit light | mode and AES method read back correctly |
+| Remote servers | `e2e_fleet.py` (throwaway sshd on 127.0.0.1) | 34/34. Same host, not a real remote node |
+| Unprivileged actions | `verify_unprivileged.py` | 22/22 |
+| Screens | `ui_audit.py`, 6 modes × 820 px | 216 views: 0 JS errors, 0 failed API calls, 0 page overflow; 14 wide tables scroll inside their card |
+| Clean install | Canonical's Ubuntu 22.04.5 server root filesystem in a bubblewrap sandbox (no file of the dev VM visible, no `python3-venv` at first): the commands of docs/INSTALLATION.md | installed in 23 s as a normal user; started on 127.0.0.1:18710; first admin; 23 read APIs 200; wrong password 401; foreign Host 421; admin kept after a restart; `setup-privileged.sh` installed packages, helper and a sudo rule accepted by `visudo -c`, and stopped at the test unit because the sandbox has no systemd |
+| Service, update, rollback | published `lac-1.1.0.tar.gz` on port 8000 → `LAC_PORT=18798 ./run.sh update 1.2.0` in an isolated unit and data folder | admin kept, login on the new version, restart, automatic restart after `kill -9`, rollback to 1.1.0 and login |
+| Dependencies | `pip-audit` on the installed environments | web environment: none known. `ansible-core` 2.17.14: CVE-2026-11332 (`ansible-galaxy role install`), no fixed 2.17 release; LAC never runs `ansible-galaxy` |
+| Secrets in the published commits | pattern scan of `origin/main..HEAD` | none found |
+
+Found and fixed during this verification: the Settings page stayed in memory after every visit; a JavaScript error when the address changed
+before the first screen was ready.
+
+**Not verified:** a physical or fresh virtual machine from start to finish, start at boot after a real reboot; a real second machine
+(the remote node suites were not rerun, no registered test node here); the security areas as a whole (the Trust Center shows "code changed
+since the assessment"); the tab-by-tab 1440 px and the 390 px audit after the optimisation; Firefox, Safari and a screen reader; time
+over a real WAN.

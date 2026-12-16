@@ -3,7 +3,11 @@
 이 문서는 **지금의 상태와, 그 상태에 이르기까지의 영역별 상태표**다. 전체 흐름은 [개발 역사](docs/DEVELOPMENT_JOURNEY.md), 작업 이유와 결정은 [DEV_LOG.md](DEV_LOG.md),
 버전별 변경은 [CHANGELOG.md](CHANGELOG.md), 검증 결과는 [VERIFICATION.md](VERIFICATION.md).
 
-**Current release: v1.1.0 (2026-12-13)** — service consoles, configuration editor, explorer workspace, live topology and relation
+**Current release: v1.2.0 (2026-12-17)** — Ember and Orbit designs next to Classic (six light/dark modes), default port 18710,
+measured efficiency work ([docs/PERFORMANCE.md](docs/PERFORMANCE.md)), Settings page leak fixed. Scope: [CHANGELOG.md](CHANGELOG.md) [1.2.0];
+evidence: [VERIFICATION.md](VERIFICATION.md) "v1.2.0 release". The security areas were assessed on v1.1.0 and not rerun as a whole.
+
+**Previous release: v1.1.0 (2026-12-13)** — service consoles, configuration editor, explorer workspace, live topology and relation
 diagrams, fleet overview, official Prompt brand. Scope: [CHANGELOG.md](CHANGELOG.md) [1.1.0]; evidence: [VERIFICATION.md](VERIFICATION.md)
 "v1.1.0 release" and [docs/REMOTE_NODE_VERIFICATION.md](docs/REMOTE_NODE_VERIFICATION.md). Open items are listed in the README
 ("지원 환경과 알려진 제한"). Previous releases: v1.0.1 (packaging), v1.0.0 (stable baseline). No new development starts automatically.

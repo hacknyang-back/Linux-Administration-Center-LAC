@@ -160,6 +160,7 @@ For v1.1.0: 6 of 10 areas pass, 1 needs a retest and 3 were not run (DAST, malwa
 
 - Manager and managed servers: **Ubuntu 22.04**. Other releases and distributions are not claimed.
 - Real remote verification used one node ([record](docs/REMOTE_NODE_VERIFICATION.md)). Set-ups that need several machines (DNS secondary, NFS/Samba clients, MariaDB replication) are unverified.
+- v1.2.0 was installed in a sandbox made from a fresh Ubuntu 22.04 root filesystem and on the development VM; a physical server and start at boot after a reboot were not checked. The 10 security areas were assessed on v1.1.0.
 - Not measured for v1.1.0: automatic recovery of a firewall rule that cuts SSH (it was measured during development on 2026-12-09), changes to the management NIC/DNS/default route, full package upgrade. Persistence across reboot and physical disks were never checked.
 - Service configuration is syntax-checked **after** saving (before saving: JSON, YAML and systemd units only). Tomcat has no per-application stop.
 - One administrator account model, no role-based access control, no built-in HTTPS. Use an SSH tunnel or [Tailscale Serve](docs/PHASE5_TAILSCALE.md).

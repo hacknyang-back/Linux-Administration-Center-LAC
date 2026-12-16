@@ -325,7 +325,7 @@ async function route() {
   }
 }
 async function refreshMeta() { state.meta = await api.get('/api/meta', { fresh: 1 }); renderHelperBadge(); return state.meta; }
-window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', () => { if (navEl) route(); });   // before the frame exists there is nothing to route: boot() reads the address itself
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') app?.classList.remove('nav-open');
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && state.meta) { e.preventDefault(); palette(); }

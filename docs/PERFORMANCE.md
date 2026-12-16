@@ -15,7 +15,6 @@
   **네트워크 전송 바이트**(CDP `encodedDataLength`)와 디스크 파일 크기, 서버 CPU, 시스템 busy/steal(배경 잡음).
   측정 중 시스템 busy 3.9–4.6 %, steal 0.
 - 측정 도구는 저장소에 넣지 않았다(개발 VM 전용 증거). 브라우저 벤치, 엔드포인트·프로세스 기동 측정, 이전 코드와의 응답 비교, 숨김 탭·누수·디자인 비용 검사로 나뉜다.
-  `equiv.py`(응답 동일성), `checks3.py`/`leak2.py`(숨김 탭·누수·디자인 비용), `runbench.sh`.
 - 헬퍼(root helper)가 있는 상태로 측정한 값이 기본이다. 헬퍼가 없는 상태의 공정 비교(v1.1.0 대 HEAD)는 따로 표시했다.
 
 ## 1. 최적화 전 기준(4 vCPU / 8 GB, 커밋 6a2b3e8, 헬퍼 있음)
@@ -141,8 +140,8 @@ DOMContentLoaded 는 오히려 10 ms 늘었다. 원인을 분리해 재지는 �
 
 - **이전 코드와 응답 비교(`equiv.py`)**: 38개 읽기 엔드포인트를 이전 코드(`6a2b3e8`)와 새 코드에 같은 기계에서 요청해 필드 단위로 비교했다. 같은 서버에 두 번 물어도 달라지는 값은 제외하고, 지정한 예외만 허용했다. 실시간 값 4개(`dashboard`, `fleet`, `processes`, `storage/volumes`)는 두 인스턴스를 몇 초 간격으로 읽으므로 값이 아니라 **필드 구조**만 비교했다. 결과: 서비스·타이머·사용자·방화벽·포트·패키지·로그·저장소·인프라·관계·감사·파일 등 **전부 동일**. 차이가 나는 것은 의도된 것뿐: `/api/meta` 의 `actions`(기본 응답에서 뺌)와 인스턴스별 `bind`, 실행 중 코드의 지문(`running_fingerprint`), 두 인스턴스 자신(`discovery.manager`, `other_listeners`), 현재 시각(`infra/relations` 의 `TimeUSec`).
 - **캐시 대 systemd**: 이 기계의 `systemctl list-unit-files`(서비스 230개)와 캐시된 `/api/services` 응답의 enable 상태가 같고(수동 비교), 같은 비교를 서비스·타이머 모두에 대해 테스트로도 둔다(테스트 `test_unit_cache_equals_systemd_on_this_machine`).
-- **자동 테스트**: `pytest` 511 통과, 6 건너뜀(이전 486 + 새 25). `check_i18n` 1636 키 누락 0, 디자인 패키지 동기화 확인.
-- **브라우저**: `designs_e2e` 50/50(6 모드), `root_e2e` 25/25(설치된 실제 헬퍼 경유, `lac-test-*` 만 쓰고 정리 확인), `e2e_ui` ZIP-AES 와 chmod(밝은 모드·Ember 어두운 모드), `e2e_fleet` 34/34(같은 기계의 임시 sshd, 실제 원격 노드 아님), UI 감사: 아래 "검증하지 않은 것" 참고.
+- **자동 테스트**: `pytest` 통과 수는 VERIFICATION.md 의 v1.2.0 항목. `check_i18n` 1636 키 누락 0, 디자인 패키지 동기화 확인.
+- **브라우저**: `designs_e2e` 50/50(6 모드), `root_e2e` 25/25(설치된 실제 헬퍼 경유, `lac-test-*` 만 쓰고 정리 확인), `e2e_ui` ZIP-AES 와 chmod(밝은 모드·Ember 어두운 모드), `e2e_fleet` 34/34(같은 기계의 임시 sshd, 실제 원격 노드 아님), `ui_audit` 6 모드 × 820 px, 216개 화면: JS 오류 0, 실패한 API 0, 화면 넘침 0(넓은 표 14곳은 카드 안에서 가로로 스크롤). 탭까지 여는 1440 px 감사와 390 px 는 이번 변경 뒤 다시 돌리지 않았다.
 
 ## 7. 개선하지 않았거나 남은 것
 

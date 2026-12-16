@@ -4,6 +4,7 @@ Guide for AI agents (Claude Code, Codex, …) working on this repository. `AGENT
 **The full original spec is `docs/REQUIREMENTS.md` — re-read it whenever something is unclear.**
 **Follow-up scope (multi-server/Ansible, Tailscale, Docker) is `docs/REQUIREMENTS_PHASE4_6.md`.**
 Phase 5 setup (Tailscale Serve, `allowed_hosts`): `docs/PHASE5_TAILSCALE.md`.
+Performance: `docs/PERFORMANCE.md` (measured bottlenecks, caches and what invalidates them). Optimise in `lac/web`/`lac/static`; any edit in `lac/core` or the helper makes installed helpers outdated. Polling uses `visible.js` `every()`.
 **Service consoles (next scope):** spec `docs/REQUIREMENTS_SERVICE_CONSOLES.md`, audit `docs/SERVICE_CONSOLES_AUDIT.md`,
 plan `docs/SERVICE_CONSOLES_PLAN.md`; what is implemented and verified: `docs/SERVICE_CONSOLES.md`.
 Console rules: a value that was not read is `None`/"unknown", never an empty list or 0; every data group names its source (config / loaded / runtime / probe / history); consoles add reads only — changes go through registry actions.
