@@ -53,7 +53,7 @@ CONF=$(dirname -- "${LAC_CONFIG:-$HOME/.config/lac/config.json}")
 mkdir -p -- "$DATA" "$CONF" && chmod 700 -- "$DATA" "$CONF"
 echo "   데이터 $DATA  설정 $CONF"
 if [[ -f $DATA/lac.db ]]; then
-  echo "   기존 데이터 발견(설정은 바꾸지 않음): 기본 포트가 8000 에서 18710 으로 바뀌었습니다. v1.1.0 이하에서 올릴 때는 'LAC_PORT=18710 ./run.sh update <버전>' 으로 실행하고 SSH 터널·Tailscale Serve 도 18710 으로 바꾸세요."
+  echo "   기존 데이터 발견(설정은 바꾸지 않음): 기본 포트가 8000 에서 18710 으로 바뀌었습니다. v1.1.0 이하에서 올릴 때는 이전 폴더에서 'LAC_PORT=18710 ./run.sh update 1.2.0' 으로 실행하고 SSH 터널·Tailscale Serve 도 18710 으로 바꾸세요."
 fi
 
 echo "== [5/6] 설치 확인"
@@ -63,6 +63,9 @@ echo "== [5/6] 설치 확인"
 echo "== [6/6] 실행"
 if [[ -n $SERVICE ]]; then
   ./run.sh start
+  if [[ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" != yes ]]; then
+    echo "   지금은 로그인해 있는 동안만 실행됩니다. 부팅 때 자동 시작·로그아웃 후에도 유지: sudo loginctl enable-linger $USER"
+  fi
 else
   echo "   포그라운드 실행: ./run.sh   ·  백그라운드(systemd 사용자 유닛): ./run.sh start"
 fi
@@ -70,6 +73,7 @@ cat <<MSG
 
 설치 완료.
  - 브라우저에서 http://127.0.0.1:$(.venv/bin/python -c "from lac.config import load_settings; print(load_settings().port)") 를 열고 최초 관리자 계정을 만드세요 (또는 ./run.sh set-admin admin).
+ - 다른 PC 에서는 LAC 를 외부에 열지 말고 그 PC 에서 SSH 터널을 만든 뒤 같은 주소를 여세요: ssh -N -L 18710:127.0.0.1:18710 $(id -un)@<이 서버 IP>
  - 시스템 변경(사용자·서비스·디스크 등)에 필요한 root 헬퍼는 root 단계라 직접 실행하세요:
        sudo bash scripts/setup-privileged.sh      # 확인: ./run.sh status
  - 원격 서버 관리는 --with-ansible 로 설치한 뒤 '서버' 화면에서 등록합니다 (docs/INSTALLATION.md).

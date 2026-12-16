@@ -5,7 +5,7 @@
   <p>Manage real Linux servers from the browser, and see the <b>real command, result and system structure</b> behind every action.</p>
   <p>English · <a href="README.md">한국어</a></p>
   <p>
-    <img src="https://img.shields.io/badge/version-1.1.0-3EC08A" alt="version 1.1.0">
+    <img src="https://img.shields.io/badge/version-1.2.0-3EC08A" alt="version 1.2.0">
     <img src="https://img.shields.io/badge/Ubuntu-22.04_LTS-E95420?logo=ubuntu&logoColor=white" alt="Ubuntu 22.04 LTS">
     <img src="https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white" alt="Python 3.10">
     <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache License 2.0">
@@ -13,7 +13,7 @@
   <p><a href="#screens">Screens</a> · <a href="#how-it-works">How it works</a> · <a href="#install">Install</a> · <a href="#safety-and-security">Security</a> · <a href="#supported-environment-and-known-limits">Support & limits</a> · <a href="#documentation">Docs</a></p>
 </div>
 
-![LAC server dashboard in the dark theme: CPU, memory and disk rings, live charts, health checks and key services](docs/screenshots/v1.1.0/dashboard-en.webp)
+![LAC server dashboard, Ember design, dark: CPU, memory and disk usage, overall verdict, live charts, health checks and key services](docs/screenshots/v1.2.0/ember-en.webp)
 
 ## What is different
 
@@ -29,7 +29,24 @@ Change something in a terminal with `useradd`, `mdadm` or `systemctl` and LAC sh
 
 ## Screens
 
-Real LAC pages (only the host name, account and address labels were replaced with `lab-01` / `student`). Screens below are in Korean; the UI switches to English with one click.
+Real LAC pages (only the host name, account and address labels were replaced with `lab-01` / `student`). The UI switches between Korean and English with one click; most screens below are in Korean. The feature screens show the Classic design (taken from v1.1.0).
+
+### Three designs × light/dark
+
+Not colour themes: **menu, header and dashboard layout differ.** Data, commands, permission checks and audit are the same code, so every design does the same. Switch with the palette button in the top bar; the open page and what you typed stay — [design guide (Korean)](docs/DESIGNS.md).
+
+| | Light | Dark |
+|---|---|---|
+| **Ember** (default) — large figures and one verdict | ![Ember light dashboard](docs/screenshots/v1.2.0/ember.webp) | ![Ember dark dashboard](docs/screenshots/v1.2.0/ember-dark.webp) |
+| **Orbit** — labelled menu, three columns, for moving between screens | ![Orbit light dashboard](docs/screenshots/v1.2.0/orbit.webp) | ![Orbit dark dashboard](docs/screenshots/v1.2.0/orbit-dark.webp) |
+| **Classic** — the v1.1.0 screen | ![Classic light dashboard](docs/screenshots/v1.2.0/classic.webp) | ![Classic dark dashboard](docs/screenshots/v1.2.0/classic-dark.webp) |
+
+### New in v1.2.0
+
+- **Ember and Orbit designs** (above); the previous look stays as Classic.
+- **Default port 8000 → 18710.** Read the [upgrade guide](docs/UPGRADE.md) before updating from v1.1.0 or older.
+- **Lighter**, measured before and after on the same VM (4 vCPU / 8 GB): touring 16 pages 3.95 s → 2.24 s, reopening transfers about 137 KB → 10 KB, browser CPU with the Classic dashboard left open 4.7 % → 1.3 %. Method and what did not improve: [performance report (Korean)](docs/PERFORMANCE.md).
+- Fixed a leak that kept the Settings page in memory after every visit. Full list: [changelog](CHANGELOG.md).
 
 ### Before saving: diff, the call that will run, the CLI equivalent, the verification
 
@@ -97,21 +114,33 @@ Goals, implementation, problems solved, verification and sources for each stage:
 
 Supported: **Ubuntu 22.04 LTS (x86_64)**, a normal account with sudo.
 
+The current release is **[v1.2.0](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.0)**. On a new Ubuntu, run this from top to bottom.
+
 ```bash
+# 1. base packages
+sudo apt update && sudo apt install -y wget python3-venv openssh-client
+
+# 2. download and check ("lac-1.2.0.tar.gz: OK")
 mkdir -p ~/lac && cd ~/lac
-V=1.1.0
+V=1.2.0
 wget https://github.com/hacknyang-back/linux-administration-center/releases/download/v$V/lac-$V.tar.gz
 wget https://github.com/hacknyang-back/linux-administration-center/releases/download/v$V/SHA256SUMS
 sha256sum -c SHA256SUMS && tar xzf lac-$V.tar.gz && cd lac-$V
 
-./install.sh --with-ansible --service     # as your user; drop --with-ansible if you manage this machine only
-sudo bash scripts/setup-privileged.sh     # system changes: root-owned helper and one sudo rule
+# 3. install and start in the background (as your user; drop --with-ansible if you manage this machine only)
+./install.sh --with-ansible --service
+
+# 4. system changes: root-owned helper and one sudo rule
+sudo bash scripts/setup-privileged.sh
+
+# 5. start at boot (optional), check
+sudo loginctl enable-linger $USER
 ./run.sh status
 ```
 
-Then open **http://127.0.0.1:18710** and create the administrator (there is no default password). From another computer, forward the port: `ssh -N -L 18710:127.0.0.1:18710 USER@HOST` (same port on both sides). Up to v1.1.0 the default port is 8000.
+Then open **http://127.0.0.1:18710** and create the administrator (there is no default password). LAC listens on `127.0.0.1` only, so the server's IP address does not answer (by design; no firewall port to open). From another computer, keep `ssh -N -L 18710:127.0.0.1:18710 USER@HOST` running (same port on both sides; the server needs `openssh-server`) and open the same address there. Up to v1.1.0 the default port is 8000.
 
-- **Upgrading from v1.1.0 or older to the next version**: `LAC_PORT=18710 ./run.sh update <next version>`. The default port moved from 8000 to 18710; without `LAC_PORT` the health check fails and the update rolls itself back (the database is restored). Then reinstall the helper as it tells you, and point SSH tunnels and Tailscale Serve at 18710 — [upgrade guide](docs/UPGRADE.md)
+- **Upgrading from v1.1.0 or older**: `LAC_PORT=18710 ./run.sh update 1.2.0`. The default port moved from 8000 to 18710; without `LAC_PORT` the health check fails and the update rolls itself back (the database is restored). Then reinstall the helper as it tells you, and point SSH tunnels and Tailscale Serve at 18710 — [upgrade guide](docs/UPGRADE.md)
 - Registering remote servers (compare the host-key fingerprint, then test): [installation, section 5](docs/INSTALLATION.md)
 
 ## Safety and security

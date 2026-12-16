@@ -13,22 +13,23 @@
 | 디스크 | 400 MB 이하 (가상환경 2개, 업데이트 시 이전 버전 폴더가 하나 더 남음) |
 | 브라우저 | 최신 Chrome/Edge/Firefox. 기본 주소 `http://127.0.0.1:18710` (외부 인터페이스에 열지 않음) |
 
-> **기본 포트**: v1.1.0 이하는 8000, 그다음 버전부터 18710 입니다. 기존 설치를 올릴 때는 `LAC_PORT=18710 ./run.sh update <다음 버전>` 으로 실행하세요([UPGRADE.md](UPGRADE.md)).
+> **기본 포트**: v1.1.0 이하는 8000, v1.2.0 부터 18710 입니다. 기존 설치를 올릴 때는 `LAC_PORT=18710 ./run.sh update 1.2.0` 으로 실행하세요([UPGRADE.md](UPGRADE.md)).
 > 설치 스크립트는 기존 데이터를 발견하면 이 안내만 출력하고 설정은 바꾸지 않습니다.
 
 ## 2. 릴리스 받기와 무결성 확인
 
 ```bash
+sudo apt update && sudo apt install -y wget python3-venv openssh-client     # 새 Ubuntu 에 없을 수 있는 것
 mkdir -p ~/lac && cd ~/lac
-V=1.1.0
+V=1.2.0
 wget https://github.com/hacknyang-back/linux-administration-center/releases/download/v$V/lac-$V.tar.gz
 wget https://github.com/hacknyang-back/linux-administration-center/releases/download/v$V/SHA256SUMS
-sha256sum -c SHA256SUMS          # "lac-1.1.0.tar.gz: OK" 가 아니면 설치하지 마세요
+sha256sum -c SHA256SUMS          # "lac-1.2.0.tar.gz: OK"(한국어 로캘은 "성공") 가 아니면 설치하지 마세요
 tar xzf lac-$V.tar.gz && cd lac-$V
 ```
 
 - `SHA256SUMS` 는 같은 릴리스 페이지에서 받으므로 **전송 중 손상·변조 여부**만 확인합니다. 배포자 신원을 증명하는 서명은 아직 제공하지 않습니다.
-- Git 사용 시: `git clone https://github.com/hacknyang-back/linux-administration-center.git && cd linux-administration-center && git checkout v1.1.0`.
+- Git 사용 시: `git clone https://github.com/hacknyang-back/linux-administration-center.git && cd linux-administration-center && git checkout v1.2.0` (이때 `git` 이 필요합니다). 설치 뒤의 단계는 같습니다.
 - 원격 스크립트를 내려받아 바로 실행하는 `curl | bash` 설치는 제공하지 않습니다.
 
 ## 3. 설치 스크립트 (일반 사용자)
@@ -82,7 +83,7 @@ tar xzf lac-$V.tar.gz && cd lac-$V
 
 ```bash
 ./run.sh service remove                 # 사용자 유닛 제거
-rm -rf ~/lac/lac-1.1.0                  # 프로그램 폴더 (데이터는 남음)
+rm -rf ~/lac/lac-1.2.0                  # 프로그램 폴더 (데이터는 남음)
 # 데이터까지 지우려면(되돌릴 수 없음): ~/.local/share/lac  ~/.config/lac
 # root 헬퍼 제거(root): /etc/sudoers.d/lac-helper  /usr/local/libexec/lac  /usr/local/lib/lac  /etc/lac
 ```

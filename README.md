@@ -5,7 +5,7 @@
   <p>실제 Linux 서버를 브라우저에서 관리하면서, 모든 작업의 <b>실제 명령 · 결과 · 시스템 구조</b>를 그대로 보여 줍니다.</p>
   <p>한국어 · <a href="README.en.md">English</a></p>
   <p>
-    <img src="https://img.shields.io/badge/version-1.1.0-3EC08A" alt="버전 1.1.0">
+    <img src="https://img.shields.io/badge/version-1.2.0-3EC08A" alt="버전 1.2.0">
     <img src="https://img.shields.io/badge/Ubuntu-22.04_LTS-E95420?logo=ubuntu&logoColor=white" alt="Ubuntu 22.04 LTS">
     <img src="https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white" alt="Python 3.10">
     <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache License 2.0">
@@ -13,7 +13,7 @@
   <p><a href="#화면">화면</a> · <a href="#어떻게-동작하나">구조</a> · <a href="#개발-여정">개발 여정</a> · <a href="#설치">설치</a> · <a href="#안전-원칙과-보안">보안</a> · <a href="#지원-환경과-알려진-제한">지원·제한</a> · <a href="#문서">문서</a></p>
 </div>
 
-![LAC 서버 대시보드: CPU·메모리·디스크 사용률 링, 실시간 그래프, 상태 점검과 주요 서비스](docs/screenshots/v1.1.0/dashboard.webp)
+![LAC 서버 대시보드(Ember 디자인): CPU·메모리·디스크 사용률, 종합 판정, 실시간 그래프, 상태 점검과 주요 서비스](docs/screenshots/v1.2.0/ember.webp)
 
 ## 무엇이 다른가
 
@@ -29,7 +29,24 @@ Cockpit이나 Windows Admin Center처럼 브라우저에서 서버를 관리합�
 
 ## 화면
 
-아래는 모두 실제 LAC 화면입니다(호스트 이름·계정·주소 표시만 `lab-01`·`student`로 바꿨습니다).
+### 디자인 3종 × 라이트/다크
+
+색만 바꾼 테마가 아니라 **메뉴·머리글·대시보드 배치가 서로 다릅니다.** 데이터, 명령, 권한 검사, 감사 기록은 같은 코드가 처리하므로 어떤 디자인에서도 기능은 같습니다. 열어 둔 화면과 입력 중인 내용을 유지한 채 상단 바의 팔레트 버튼으로 바꿉니다 — [디자인 안내](docs/DESIGNS.md).
+
+| | 라이트 | 다크 |
+|---|---|---|
+| **Ember** (기본) — 큰 숫자와 종합 판정으로 상태를 한눈에 | ![Ember 라이트 대시보드](docs/screenshots/v1.2.0/ember.webp) | ![Ember 다크 대시보드](docs/screenshots/v1.2.0/ember-dark.webp) |
+| **Orbit** — 이름이 보이는 메뉴와 3열 배치, 화면을 오가는 작업용 | ![Orbit 라이트 대시보드](docs/screenshots/v1.2.0/orbit.webp) | ![Orbit 다크 대시보드](docs/screenshots/v1.2.0/orbit-dark.webp) |
+| **Classic** — v1.1.0과 같은 화면 | ![Classic 라이트 대시보드](docs/screenshots/v1.2.0/classic.webp) | ![Classic 다크 대시보드](docs/screenshots/v1.2.0/classic-dark.webp) |
+
+### v1.2.0에서 달라진 것
+
+- **새 디자인 Ember·Orbit**(위). 기존 화면은 Classic으로 그대로 있습니다.
+- **기본 포트 8000 → 18710.** v1.1.0 이하에서 올릴 때는 [업그레이드 안내](docs/UPGRADE.md)를 먼저 읽으세요.
+- **더 가볍게** — 같은 VM(4 vCPU / 8 GB)에서 전후 측정. 16개 화면 순회 3.95초 → 2.24초, 다시 열 때 전송량 약 137 KB → 10 KB, Classic 대시보드를 켜 둔 동안의 브라우저 CPU 4.7 % → 1.3 %. 방법, 나아지지 않은 항목까지 [성능 보고서](docs/PERFORMANCE.md)에 있습니다.
+- 설정 화면을 열 때마다 메모리에 화면이 남던 누수를 고쳤습니다. 전체 목록은 [변경 이력](CHANGELOG.md).
+
+화면 그림은 모두 실제 LAC입니다(호스트 이름·계정·주소 표시만 `lab-01`·`student`로 바꿨습니다). 아래 기능 화면은 Classic 디자인(v1.1.0에서 촬영)입니다.
 
 ### 저장하기 전에: diff, 실행될 호출, CLI 대응 명령, 검증 방법
 
@@ -60,7 +77,7 @@ Apache, Nginx, sshd, systemd 유닛, INI, named·dhcpd, DNS zone, YAML, JSON, Sh
 - **시스템** — 프로세스·포트, systemd 서비스, journalctl, apt 패키지, cron·at·타이머, 커널 파라미터
 - **저장소와 데이터** — 파티션, RAID, LVM, fstab, 스왑, 쿼터, LUKS·GPG, AES-256 압축, 백업·복원, 해시·무결성
 - **여러 서버** — SSH(조회·검증)와 Ansible(변경)로 원격 서버 관리, 통합 대시보드. 대상 서버에는 LAC를 설치하지 않습니다
-- **기록과 학습** — 감사 이력, 명령어 가이드, 웹 터미널, 한국어/영어, 라이트/다크, Textual TUI
+- **기록과 학습** — 감사 이력, 명령어 가이드, 웹 터미널, 한국어/영어, 디자인 3종 × 라이트/다크, Textual TUI
 
 ## 어떻게 동작하나
 
@@ -90,6 +107,7 @@ LAC는 2026-12-04, "실제 Linux를 관리하면서 GUI 작업이 어떤 명령�
 | **12-09~10** 운영 영역 확장 | RAID·LVM·쿼터·ACL·NFS·Samba·DNS·DHCP·NTP·웹·DB·백업·파티션·스왑·타이머 등 | 영역마다 원격 노드에서 실제 변경 후 재확인 |
 | **12-11** 보안 평가 · **v1.0.1** | 10개 영역 검사, 7건 수정, 설치·업데이트·롤백 | [v1.0.1](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.0.1) |
 | **12-12~13** **v1.1.0** | 설정 편집기, 탐색기, 실시간 토폴로지, 통합 대시보드, 서비스 콘솔 10종, 제품 감사, 원격 노드 검증, 관계 시각화 | 원격 노드 930 검사(관계 시각화 추가 전 코드), [v1.1.0](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.1.0) |
+| **12-16~17** **v1.2.0** | Ember·Orbit 디자인, 기본 포트 18710, 실행 효율 개선(측정 전후 비교), 화면 누수 수정 | [성능 보고서](docs/PERFORMANCE.md), [v1.2.0](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.0) |
 
 단계별 목표·구현·해결한 문제·검증·근거는 **[개발 역사 문서](docs/DEVELOPMENT_JOURNEY.md)** 에 있습니다. 초기 개발 로드맵의 "Phase" 번호는 원본 기록에 4·5·6만 남아 있어, 1~3과 7~10은 만들지 않았습니다.
 
@@ -97,21 +115,39 @@ LAC는 2026-12-04, "실제 Linux를 관리하면서 GUI 작업이 어떤 명령�
 
 지원 환경은 **Ubuntu 22.04 LTS (x86_64)**, sudo 가능한 일반 계정입니다.
 
+최신 정식 버전은 **[v1.2.0](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.0)** 입니다. 새 Ubuntu에서는 아래를 위에서부터 그대로 실행합니다.
+
 ```bash
+# 1. 기본 패키지
+sudo apt update && sudo apt install -y wget python3-venv openssh-client
+
+# 2. 릴리스 받기 + 무결성 확인 ("lac-1.2.0.tar.gz: OK" / "성공" 이 나와야 합니다)
 mkdir -p ~/lac && cd ~/lac
-V=1.1.0
+V=1.2.0
 wget https://github.com/hacknyang-back/linux-administration-center/releases/download/v$V/lac-$V.tar.gz
 wget https://github.com/hacknyang-back/linux-administration-center/releases/download/v$V/SHA256SUMS
 sha256sum -c SHA256SUMS && tar xzf lac-$V.tar.gz && cd lac-$V
 
-./install.sh --with-ansible --service     # 일반 사용자. 원격 관리를 안 쓰면 --with-ansible 생략
-sudo bash scripts/setup-privileged.sh     # 시스템 변경 기능: root 소유 헬퍼와 sudo 규칙 1개
+# 3. 설치하고 백그라운드로 시작 (sudo 없이 일반 사용자로. 원격 서버 관리를 안 쓰면 --with-ansible 생략)
+./install.sh --with-ansible --service
+
+# 4. 시스템 변경 기능: root 소유 헬퍼와 sudo 규칙 1개
+sudo bash scripts/setup-privileged.sh
+
+# 5. 부팅할 때 자동 시작 (선택), 상태 확인
+sudo loginctl enable-linger $USER
 ./run.sh status
 ```
 
-그다음 **http://127.0.0.1:18710** 에서 관리자 계정을 만듭니다(기본 비밀번호 없음). 다른 PC에서는 SSH 포트 전달을 씁니다: `ssh -N -L 18710:127.0.0.1:18710 USER@HOST` (양쪽 포트를 같게). v1.1.0 이하의 기본 포트는 8000입니다.
+그다음 **http://127.0.0.1:18710** 에서 관리자 계정을 만듭니다(기본 비밀번호 없음). 처음 여는 브라우저는 Ember 디자인으로 시작하며, 상단 바의 팔레트 버튼에서 바꿉니다.
 
-- **v1.1.0 이하에서 다음 버전으로 올릴 때**: `LAC_PORT=18710 ./run.sh update <다음 버전>` — 기본 포트가 8000에서 18710으로 바뀌어, `LAC_PORT` 없이 실행하면 상태 확인이 실패해 이전 버전으로 자동 롤백됩니다(DB는 복원). 이어서 안내되는 헬퍼 재설치를 실행하고 SSH 터널·Tailscale Serve도 18710으로 바꾸세요 — [업그레이드](docs/UPGRADE.md)
+**다른 PC에서 접속**: LAC는 `127.0.0.1`에만 열리므로 서버 IP로는 접속되지 않습니다(의도한 동작, 방화벽에서 18710을 열 필요도 없습니다). 서버에 SSH 서버가 있어야 하며(`sudo apt install -y openssh-server`), 내 PC(Windows PowerShell·macOS·Linux)에서 아래를 켜 둔 채 내 브라우저로 `http://127.0.0.1:18710` 을 엽니다. 양쪽 포트를 같게 하세요.
+
+```bash
+ssh -N -L 18710:127.0.0.1:18710 사용자이름@서버IP
+```
+
+- **v1.1.0 이하에서 올릴 때**: `LAC_PORT=18710 ./run.sh update 1.2.0` — 기본 포트가 8000에서 18710으로 바뀌어, `LAC_PORT` 없이 실행하면 상태 확인이 실패해 이전 버전으로 자동 롤백됩니다(DB는 복원). 이어서 안내되는 헬퍼 재설치를 실행하고 SSH 터널·Tailscale Serve도 18710으로 바꾸세요 — [업그레이드](docs/UPGRADE.md)
 - 원격 서버 등록(호스트 키 지문 비교 → 연결 테스트): [설치 문서 5절](docs/INSTALLATION.md)
 
 ## 안전 원칙과 보안
@@ -135,7 +171,7 @@ sudo bash scripts/setup-privileged.sh     # 시스템 변경 기능: root 소유
 
 ## 문서
 
-[설치](docs/INSTALLATION.md) · [업그레이드·롤백](docs/UPGRADE.md) · [배포·운영](docs/DEPLOYMENT.md) · [문제 해결](TROUBLESHOOTING.md) · [서비스 콘솔](docs/SERVICE_CONSOLES.md) · [편집기](docs/EDITOR_GUIDE.md) · [토폴로지](docs/TOPOLOGY.md) · [통합 대시보드](docs/FLEET_OVERVIEW.md) · [강사 가이드](docs/INSTRUCTOR_GUIDE.md) · [개발 역사](docs/DEVELOPMENT_JOURNEY.md) · [검증 기록](VERIFICATION.md) · [변경 이력](CHANGELOG.md)
+[설치](docs/INSTALLATION.md) · [업그레이드·롤백](docs/UPGRADE.md) · [배포·운영](docs/DEPLOYMENT.md) · [화면 디자인](docs/DESIGNS.md) · [성능](docs/PERFORMANCE.md) · [문제 해결](TROUBLESHOOTING.md) · [서비스 콘솔](docs/SERVICE_CONSOLES.md) · [편집기](docs/EDITOR_GUIDE.md) · [토폴로지](docs/TOPOLOGY.md) · [통합 대시보드](docs/FLEET_OVERVIEW.md) · [강사 가이드](docs/INSTRUCTOR_GUIDE.md) · [개발 역사](docs/DEVELOPMENT_JOURNEY.md) · [검증 기록](VERIFICATION.md) · [변경 이력](CHANGELOG.md)
 
 개발: `./install.sh --with-tests` 뒤 `.venv/bin/python -m pytest -q tests`, `python3 scripts/check_i18n.py`.
 
