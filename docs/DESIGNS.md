@@ -54,6 +54,6 @@ LAC 에는 **배치가 서로 다른 디자인 3개**가 있다. 색 테마가 �
 ```bash
 python3 scripts/check_designs.py                          # 대비 계산표
 .venv/bin/python -m pytest -q tests/test_designs.py
-.venv/bin/python scripts/ui_audit.py OUT mode-ember-1440 mode-orbit-dark-390 …   # mode-<light|dark|ember|ember-dark|orbit|orbit-dark>-<1440|820|390>
+.venv/bin/python scripts/ui_audit.py OUT --variants=mode-ember-1440,mode-orbit-dark-390   # mode-<light|dark|ember|ember-dark|orbit|orbit-dark>-<1440|820|390>
 MODES=ember,orbit,light LANGS=ko,en WIDTHS=1440,390 LAC_PASS=… .venv/bin/python scripts/screenshots.py OUT dashboard users
 ```

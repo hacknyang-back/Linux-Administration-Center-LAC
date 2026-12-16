@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Browser end-to-end check of priority flows on lac-test files (no root needed):
+"""Browser end-to-end check of priority flows on lac-test files (no root needed), MODE=light|dark|ember|…:
 chmod via the permissions explorer, ZIP-AES creation via the compression page. usage: LAC_PASS=... e2e_ui.py OUTDIR"""
 import os, sys, stat, zipfile, tempfile, secrets
 from pathlib import Path
@@ -15,7 +15,7 @@ Path(BASE, "lac-test-file.txt").write_text("lac e2e test\n"); os.chmod(f"{BASE}/
 with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1440, "height": 900})
     errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
-    login(pg, "ko", "light")
+    login(pg, "ko", os.environ.get("MODE", "ember"))
     # --- chmod 0640 through the GUI
     pg.goto(f"{URL}/#/permissions?path={BASE}"); pg.wait_for_selector("text=lac-test-file.txt")
     pg.click("tr:has-text('lac-test-file.txt') td:nth-child(2)")
