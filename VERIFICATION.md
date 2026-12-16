@@ -1170,3 +1170,41 @@ unit and data untouched): v1.0.1 archive `install.sh --with-ansible --service` �
 
 **Not done: installation on a clean Ubuntu 22.04.** No clean machine, container runtime or root was available on the
 development VM, so the system-package steps of `install.sh` and `setup-privileged.sh` were not exercised from zero.
+
+## Ember / Orbit designs (2026-12-16, branch `feature/port-18710-ui-presets`, helper `81904d4cf0c30f15` = current)
+
+Everything below ran against a throwaway instance (own data folder, port 18799) on the development VM; `lac-test-*` objects only.
+Raw output and screenshots: `~/lac-evidence/redesign/` (outside the repository).
+
+| Check | Command | Result |
+|---|---|---|
+| pytest | `.venv/bin/python -m pytest -q tests` (node on PATH for the design tests) | 486 passed, 6 skipped (ansible-core and the CodeMirror npm packages are not installed) |
+| i18n / contrast / package | `check_i18n.py`, `check_designs.py`, `build_design_package.py --check` | 1636 keys, 0 missing / OK for ember and orbit × light and dark / in sync |
+| Design behaviour | `designs_e2e.py` (tool kept outside the repository) | 50/50: switching keeps the loaded data, half-filled forms and unsaved editor text; services = `systemctl is-active`, filesystems = `df`, memory = `/proc/meminfo`; "not updated" when polling stops; faults shown in every design |
+| Management actions through the dialogs (Ember and Orbit) | `root_e2e.py` (outside the repository), root helper | 25/25: create/delete user, create/delete group, start/stop `lac-test-sleep.service`, each checked with `getent` / `systemctl is-active`; deleting `root` refused; audit page, dashboard and status bar show the actions; nothing left behind |
+| File actions in the browser | `e2e_ui.py` with `MODE=ember` and `MODE=orbit` | chmod 0640 and ZIP-AES (method 99) verified on disk, 0 page errors, both designs |
+| Remote servers | `e2e_fleet.py` (throwaway sshd on 127.0.0.1) | 34/34. Same host, not a real remote node |
+| Screens | `ui_audit.py`, 16 variants (ember, ember-dark, orbit, orbit-dark and classic light × 1440/820/390, classic dark × 1440; 36–71 pages each) | 786 views counted (761 in the first run minus the 46 of the interrupted variant, plus 71 rerun), no page overflow, 0 JS errors. Not clean on its own: `mode-light-1440` lost its login halfway (the system clock jumped ~12 h, journal "Clock change detected", idle limit 2 h) and was rerun alone: 71 views, 0 issues |
+| Contrast | `dom_audit.py`, 29 pages, 4 modes × 3 widths | below 4.5:1 only on decorative separators, sort arrows and the topology arrow |
+| Special screens | `gallery.py`, 3 widths, ko + en | 210 screenshots, 0 problems |
+
+**Performance** (same machine and data, signed-in dashboard 1440×900, fresh process, v1.1.0 code and the working tree alternating, 3 rounds, medians of 6 runs):
+
+| | v1.1.0 | classic (new code) | Ember | Orbit |
+|---|---|---|---|---|
+| DOMContentLoaded (ms) | 212.9 | 235.8 | 233.3 | 233.3 |
+| first dashboard data (ms) | 914 | 920 | 873 | 917 |
+| browser task time while the dashboard stays open, per 60 s (ms) | 1629 | 1704 | 452 | 431 |
+| topology page (ms) | 549 | 723 | 733 | 738 |
+| CSS / JS (KB) · files | 122 / 153 · 15 | 170 / 185 · 19 | same | same |
+| JS heap (MB) · long tasks · console errors | 2.7 · 0 · 0 | 2.8 · 0 · 0 | 2.9 · 0 · 0 | 2.9 · 0 · 0 |
+
+Design switch ≈ 80 ms, brightness toggle 30–40 ms. Cause of the live-dashboard difference: the 2 s refresh re-ran CSS transitions on
+bars and gauges; they are off in the new designs (classic is unchanged). The API itself is not slower (`/api/topology` 5–7 ms,
+`/api/dashboard` ~55 ms on both). **Slower than v1.1.0:** load +23 ms and +47 KB CSS, +32 KB JS (new designs and the picker are part of the
+bundle for classic too); topology +175 ms, cause not investigated.
+
+**Not verified:** a real second machine; `e2e_consoles.py` and the remote node suites (no registered test node here; they were not rerun);
+`verify_privileged.py` (only the actions above ran through the helper); a screen reader; Safari and Firefox (Chromium only); the
+Trust Center shows "code changed since the assessment" until the affected security checks are rerun — no evidence file was changed.
+
