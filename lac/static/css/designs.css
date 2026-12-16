@@ -226,8 +226,9 @@
 [data-design="orbit"] .login-brand .lb-name b, [data-design="orbit"] .login-art .foot .i { color: #8df0cb; }
 
 /* ================================================================ 6 dashboard parts */
-/* values that change every 2 s are not animated: the animation alone cost four times the rest of the live dashboard */
-[data-design] .hn-gauge .val { transition: none; }
+/* values that change every 2 s are not animated, in Classic too: the ring's 0.35 s glide (stroke-dashoffset is not compositor-accelerated)
+   repainted every frame and cost four times the rest of the live dashboard (docs/PERFORMANCE.md). Only a colour change eases. */
+.hn-gauge .val { transition: stroke var(--hn-t-fast); }
 .mascot { border-radius: 50%; object-fit: cover; flex: none; display: block; }
 .trk { position: relative; height: 12px; border-radius: 99px; overflow: hidden; background: repeating-linear-gradient(-45deg, var(--hatch) 0 1.5px, transparent 1.5px 6px) var(--bg-sunken); --c: var(--ink); }
 .trk[data-state="warn"] { --c: var(--hn-warn-dot); } .trk[data-state="crit"] { --c: var(--err); } .trk[data-state="ro"], .trk[data-state="unknown"] { --c: var(--hn-text-3); }

@@ -5,6 +5,7 @@ import { lineChart } from '../chart.js';
 import { quick } from '../actions.js';
 import { THRESHOLDS, CPU_WINDOW, usageState, sustained, gauge } from '../../hn/hn-gauge.js';
 import { getDesign } from '../theme.js';
+import { every } from '../visible.js';
 import { emberView, orbitView } from './dashboard-views.js';
 
 addStrings({
@@ -206,9 +207,11 @@ export async function render(root, ctx) {
     } catch { setLive(false); /* keep polling */ }
   }
   await full();
-  const iv = setInterval(poll, 2000);
-  const iv2 = setInterval(() => full().catch(() => setLive(false)), 30000);
+  // only while the tab is shown; back in view it reads the whole history again, so the graphs have no hole for the hidden time
+  const refull = () => full().catch(() => setLive(false));
+  const stopPoll = every(2000, poll, { onShow: refull });
+  const stopFull = every(30000, refull, { onShow: false });
   const redraw = () => view.redraw();
   window.addEventListener('lac:theme', redraw);
-  return { refresh: full, redesign: build, destroy() { gone = true; clearInterval(iv); clearInterval(iv2); window.removeEventListener('lac:theme', redraw); view.destroy(); } };
+  return { refresh: full, redesign: build, destroy() { gone = true; stopPoll(); stopFull(); window.removeEventListener('lac:theme', redraw); view.destroy(); } };
 }

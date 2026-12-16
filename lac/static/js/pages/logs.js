@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import { t, addStrings } from '../i18n.js';
 import { h, clear, icon, pageHead, tabs, dataTable, card, loading, cmdLine, toast, fmt, kv, sourceLine } from '../ui.js';
 import { runAction } from '../actions.js';
+import { every } from '../visible.js';
 
 addStrings({
   'logs.logins': ['Logins', '로그인 기록'], 'logs.local': ['local', '로컬'], 'logs.active': ['logged in', '접속 중'], 'logs.when': ['When', '시각'], 'logs.from': ['From', '접속 주소'],
@@ -33,11 +34,11 @@ export async function render(root, ctx) {
   const tb = tabs([{ id: 'journal', label: t('logs.journal'), icon: 'list' }, { id: 'files', label: t('logs.files'), icon: 'file' }, { id: 'logins', label: t('logs.logins'), icon: 'user' }, { id: 'maint', label: t('logs.maint'), icon: 'settings' }], id => { tab = id; draw(); });
   root.append(pageHead('logs', t('nav.logs'), t('logs.desc')), tb, body);
   const f = { unit: ctx.params.unit || '', priority: '', since: '-1h', until: '', q: '', lines: 300, kernel: false, boot: false };
-  let follow = false, iv = null;
+  let follow = false, stopIv = () => {};
   const units = [];
   api.get('/api/services').then(d => { units.push(...d.items.map(u => u.unit)); });
 
-  function draw() { clearInterval(iv); tab === 'journal' ? journal() : tab === 'files' ? files() : tab === 'logins' ? logins() : maint(); }
+  function draw() { stopIv(); tab === 'journal' ? journal() : tab === 'files' ? files() : tab === 'logins' ? logins() : maint(); }
 
   async function logins() {
     clear(body, loading());
@@ -99,7 +100,7 @@ export async function render(root, ctx) {
       } catch (e) { toast(t('status.failed'), e.detail, 'error'); }
     }
     load();
-    iv = setInterval(() => follow && load(), 5000);
+    stopIv = every(5000, () => follow && load());
   }
 
   async function files() {
@@ -147,5 +148,5 @@ export async function render(root, ctx) {
       sourceLine(d._source));
   }
   draw();
-  return { destroy: () => clearInterval(iv) };
+  return { destroy: () => stopIv() };
 }

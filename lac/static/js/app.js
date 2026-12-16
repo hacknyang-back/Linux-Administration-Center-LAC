@@ -324,7 +324,7 @@ async function route() {
     clear(mainEl, h('div', h('div.card', h('div.card-body', h('div.empty', icon('alert'), h('div', t('page_error')), h('pre.code.plain', { style: { textAlign: 'left', marginTop: '10px' } }, String(e.stack || e)))))));
   }
 }
-async function refreshMeta() { state.meta = await api.get('/api/meta'); renderHelperBadge(); return state.meta; }
+async function refreshMeta() { state.meta = await api.get('/api/meta', { fresh: 1 }); renderHelperBadge(); return state.meta; }
 window.addEventListener('hashchange', route);
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') app?.classList.remove('nav-open');

@@ -33,7 +33,10 @@ from ..core.queries import system as QS
 from ..core.rollback import RollbackManager
 from ..core.runner import Runner, core_version
 from .auth import AuthStore, password_problem
+from .compress import SafeGZip
 from .fleet import FleetMonitor
+from .helperstate import WebRunner
+from .unitcache import UnitFileCache
 from . import infra_api
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
@@ -69,11 +72,12 @@ def create_app(s: Settings | None = None) -> FastAPI:
     ex = LocalExecutor(s.helper_path)
     audit = AuditLog(s.db_path)
     rollbacks = RollbackManager(s.state_dir)
-    runner = Runner(ex, audit, s.app_user, str(s.state_dir), rollbacks)
+    runner = WebRunner(ex, audit, s.app_user, str(s.state_dir), rollbacks)      # helper ping remembered per installed helper (lac/web/helperstate.py)
     rollbacks.attach(runner)
     inv = Inventory(s.data_dir, s.ansible_bin)
     st = State(s, ex, audit, AuthStore(s.db_path, s.session_hours), runner, QS.Sampler(ex), rollbacks, inv)
     remote_samplers: dict = {}
+    unit_files = UnitFileCache()      # `systemctl list-unit-files` (~900 ms), reused while no unit file changed; local executor only
     fleet = FleetMonitor(inv, ex, st.sampler, s.db_path)     # read-only overview of all servers; collects only when asked
     @asynccontextmanager
     async def lifespan(_app):
@@ -85,6 +89,9 @@ def create_app(s: Settings | None = None) -> FastAPI:
             fleet.close()
 
     app = FastAPI(title="Linux Administration Center", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    # Added BEFORE the `security` middleware below, i.e. inside it: that one hands its answers on as a stream, and gzip can only apply its
+    # minimum size to an answer it sees whole (lac/web/compress.py).
+    app.add_middleware(SafeGZip)
     app.state.lac = st
     allowed_hosts = {f"127.0.0.1:{s.port}", f"localhost:{s.port}", "127.0.0.1", "localhost", *s.allowed_hosts}
 
@@ -222,13 +229,17 @@ def create_app(s: Settings | None = None) -> FastAPI:
 
     # ------------------------------------------------------------------ meta & actions
     @app.get("/api/meta")
-    def meta(request: Request, sess=Depends(require)):
-        lang = lang_of(request)
+    def meta(request: Request, fresh: bool = False, actions: bool = False, sess=Depends(require)):
+        """Host, helper status and limits. `actions=1` adds the description of every registry action (about 100 KB, not used by the
+        web UI: it reads each action through /api/actions/<id>/preview). `fresh=1` asks the helper again instead of the remembered answer."""
         info = QS.static_info(st.executor)
-        return {"host": info["hostname"], "os": info["os"], "app_user": s.app_user, "target": st.executor.target,
-                "helper": st.runner.helper_status(), "core_version": core_version(),
-                "bind": f"{s.host}:{s.port}", "data_dir": str(s.data_dir), "rollback_seconds": s.rollback_seconds,
-                "actions": {a.id: a.describe(lang) for a in R.REGISTRY.values()}}
+        out = {"host": info["hostname"], "os": info["os"], "app_user": s.app_user, "target": st.executor.target,
+               "helper": st.runner.helper_status(cached=not fresh), "core_version": core_version(),
+               "bind": f"{s.host}:{s.port}", "data_dir": str(s.data_dir), "rollback_seconds": s.rollback_seconds}
+        if actions:
+            lang = lang_of(request)
+            out["actions"] = {a.id: a.describe(lang) for a in R.REGISTRY.values()}
+        return out
 
     @app.post("/api/actions/{action_id}/preview")
     def preview(action_id: str, body: dict, request: Request, sess=Depends(require)):
@@ -585,7 +596,7 @@ def create_app(s: Settings | None = None) -> FastAPI:
     # ------------------------------------------------------------------ services & logs
     @app.get("/api/services")
     def services(request: Request, sess=Depends(require)):
-        ex = ex_for(request)
+        ex = unit_files.wrap(ex_for(request))
         return traced(lambda: {"items": QO.services(ex), "default_target": QO.default_target(ex)})
 
     @app.get("/api/services/{unit}")
@@ -725,7 +736,7 @@ def create_app(s: Settings | None = None) -> FastAPI:
     @app.get("/api/cron/timers")
     def cron_timers(request: Request, sess=Depends(require)):
         from ..core.actions import timers as TM
-        return traced(lambda: {"items": TM.timers(ex_for(request))})
+        return traced(lambda: {"items": TM.timers(unit_files.wrap(ex_for(request)))})
 
     @app.get("/api/cron/calendar")
     def cron_calendar(expr: str, request: Request, sess=Depends(require)):

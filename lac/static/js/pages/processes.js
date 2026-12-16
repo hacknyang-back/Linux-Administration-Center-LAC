@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import { t, addStrings } from '../i18n.js';
 import { h, clear, icon, pageHead, sourceLine, dataTable, tabs, fmt, drawer, loading, kv } from '../ui.js';
 import { runAction } from '../actions.js';
+import { every } from '../visible.js';
 
 addStrings({
   'proc.tree': ['Parent chain and children', '부모 계보와 자식 프로세스'], 'proc.unit': ['Unit (from cgroup)', '유닛 (cgroup 기준)'], 'proc.gone': ['The process has ended.', '프로세스가 종료되었습니다.'],
@@ -89,6 +90,6 @@ export async function render(root, ctx) {
     }
   }
   await load();
-  const iv = setInterval(() => { if (auto && !document.querySelector('.overlay') && tab === 'processes') load(); }, 5000);
-  return { refresh: load, destroy: () => clearInterval(iv) };
+  const stop = every(5000, () => { if (auto && !document.querySelector('.overlay') && tab === 'processes') load(); });
+  return { refresh: load, destroy: stop };
 }

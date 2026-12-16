@@ -91,6 +91,7 @@ export async function render(root, ctx) {
   // ---------------------------------------------------------------- live
   async function live(refresh) {
     clear(body, loading());
+    const rel = relations();       // independent of discovery: asked at the same time, not after it
     let d;
     try { d = await api.get('/api/discovery', refresh ? { refresh: 1 } : null); }
     catch (e) { clear(body, h('div.guard.deny', icon('x'), h('div', t('lv.error', { e: e.detail || e.message || e })))); return; }
@@ -125,7 +126,7 @@ export async function render(root, ctx) {
           h('div.lv-sec', h('span', t('lv.active')), h('span.badge', String(act.length))),
           h('div.lv-grid', act.length ? act.map(svc) : h('div.lv-empty.small', icon('info', 'sm'), h('span', t('lv.empty_p')))),
           act.length ? links(d) : null,
-          relations(),
+          rel,
           d.other_listeners.length ? [h('div.lv-sec', h('span', t('lv.others')), h('span.badge', String(d.other_listeners.length))), h('p.tiny.muted', t('lv.others_p')),
             h('div.lv-others', d.other_listeners.map(other))] : null,
           h('details.lv-rest', h('summary.lv-sec', h('span', t('lv.inactive')), h('span.badge', String(rest.length))), h('div.lv-grid.compact', rest.map(svc))))),

@@ -52,14 +52,21 @@ def test_preloads_are_exactly_the_static_imports_of_the_app():
     assert set(re.findall(r'rel="modulepreload" href="/static/js/([^"]+)"', (STATIC / "index.html").read_text())) == want
 
 
+# values that change every 2 s are not animated in any design (docs/PERFORMANCE.md): the gauge ring no longer glides for 0.35 s
+MOTION_ONLY = {".hn-gauge .val"}
+
+
 def test_classic_is_left_alone():
     """Every rule either names a design or styles an element that the classic layout does not contain."""
     classic = (STATIC / "css/app.css").read_text()
     new = re.compile(r"\.(shell-(ember|orbit)|ds-|nsec|pills|mascot|trk|go\b|eb\b|eb-|sv\b|sv-|fsx|fsl|cks?\b|cores?-?|run\b|run-|net-n|bento|cap\b|attn|mon\b|srv\b|netx|log\b|lanes?\b|lane-|big\b|ob\b|ob-|fold|rg\b|rg-|crumb \.tgt|app \.search)|^\.legend b$")
     flat = re.sub(r"@media[^{]*\{", "", CSS)
-    for sel in re.findall(r"([^{}]+)\{[^{}]*\}", flat):
+    for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", flat):
         for one in re.split(r",(?![^(]*\))", sel):
             one = one.strip()
+            if one in MOTION_ONLY:      # the one rule that also reaches Classic: it changes how a value *moves*, never how it looks
+                assert body.strip().startswith("transition:") and body.count(":") == 1, one
+                continue
             assert "[data-design" in one or new.search(one), one
     for cls in ("eb", "ob", "bento", "attn", "lanes", "fold", "trk", "sv", "fsx", "ck", "run", "pills", "nsec", "netx", "mon", "cap"):
         assert not re.search(rf"\.{cls}(?![\w-])", classic), f".{cls} already means something in app.css"
