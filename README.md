@@ -114,6 +114,7 @@ LAC는 2026-12-04, "실제 Linux를 관리하면서 GUI 작업이 어떤 명령�
 | **12-11** 보안 평가 · **v1.0.1** | 10개 영역 검사, 7건 수정, 설치·업데이트·롤백 | [v1.0.1](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.0.1) |
 | **12-12~13** **v1.1.0** | 설정 편집기, 탐색기, 실시간 토폴로지, 통합 대시보드, 서비스 콘솔 10종, 제품 감사, 원격 노드 검증, 관계 시각화 | 원격 노드 930 검사(관계 시각화 추가 전 코드), [v1.1.0](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.1.0) |
 | **12-16~17** **v1.2.0** | Ember·Orbit 디자인, 기본 포트 18710, 실행 효율 개선(측정 전후 비교), 화면 누수 수정 | [성능 보고서](docs/PERFORMANCE.md), [v1.2.0](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.0) |
+| **12-17** **v1.2.1** | systemd 병목 해결(서비스·타이머 조회), 실행 상태와 부팅 설정 분리, 2차 성능 개선 | 격리된 실제 systemd 47/47, 브라우저 27/27, [v1.2.1](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.1) |
 
 단계별 목표·구현·해결한 문제·검증·근거는 **[개발 역사 문서](docs/DEVELOPMENT_JOURNEY.md)** 에 있습니다. 초기 개발 로드맵의 "Phase" 번호는 원본 기록에 4·5·6만 남아 있어, 1~3과 7~10은 만들지 않았습니다.
 

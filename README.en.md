@@ -113,6 +113,8 @@ LAC began on 2026-12-04 with one brief: manage a real Linux system from the brow
 | **12-09–10** operations areas | RAID, LVM, quota, ACL, NFS, Samba, DNS, DHCP, NTP, web, database, backup, partitions, swap, timers and more | each changed on the remote node and read back |
 | **12-11** security assessment · **v1.0.1** | 10 areas, 7 findings fixed, install/update/rollback | [v1.0.1](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.0.1) |
 | **12-12–13** **v1.1.0** | configuration editor, explorer, live topology, fleet overview, 10 service consoles, product audit, real-node verification, relation diagrams | 930 checks on the remote node (code before the relation diagrams); [v1.1.0](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.1.0) |
+| **12-16–17** **v1.2.0** | Ember and Orbit designs, default port 18710, efficiency work measured before and after, Settings page leak fixed | [performance report](docs/PERFORMANCE.md), [v1.2.0](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.0) |
+| **12-17** **v1.2.1** | systemd bottleneck fixed (service and timer reads), running state apart from boot setting, second round of efficiency work | isolated real systemd 47/47, browser 27/27, [v1.2.1](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.1) |
 
 Goals, implementation, problems solved, verification and sources for each stage: **[development history](docs/DEVELOPMENT_JOURNEY.md)** (Korean). In the original records the early roadmap has Phases 4, 5 and 6 only; no Phases 1–3 or 7–10 were made up.
 

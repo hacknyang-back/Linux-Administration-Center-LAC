@@ -1292,3 +1292,13 @@ server's refusal to run as uid 0 was stubbed (uid 0 there is the normal test acc
 **Not verified:** logging in to the running service itself (its admin password is not known to the tooling); service actions on a registered remote server (no registered node here; the remote read path is covered by
 the tests against a local sshd); Firefox; systemd versions other than 249; a fresh installation of v1.2.1 (installer and dependencies are those of v1.2.0). The security areas were not assessed again:
 the Trust Center shows "code changed since the assessment".
+
+### After publishing (2026-12-17)
+
+This section and the document fixes of the same commit were written after the tag: they are on `main`, not in the v1.2.1 release files.
+
+| What | Result |
+|---|---|
+| Tag and branch | `v1.2.1` is commit `bd74b87`; `main` was moved to it by a fast-forward push; tag and release v1.2.0 unchanged |
+| Release files downloaded without signing in | `sha256sum -c` OK (`737e68b9e2ec95a15c709e870e2ea44f8ae8d55bc85364203bf0b2faf8d3721f`), same bytes as built, content equal to the tag |
+| Updater of v1.2.0 (`scripts/lacctl.py`) in a temporary folder | finds v1.2.1 by number and as the latest release, downloads, checks and unpacks it. **Not run:** the rest of the update (installation, service switch, rollback) |
