@@ -1,8 +1,10 @@
 """Performance work of the web layer (docs/PERFORMANCE.md): the meta payload, the remembered helper ping, the unit-file cache,
 visibility-aware timers. Each test checks the thing that makes the shortcut *safe*: when the remembered answer must be dropped."""
-import dataclasses
+import fnmatch
 import os
 import shutil
+import string
+import threading
 import time
 import types
 from pathlib import Path
@@ -14,6 +16,7 @@ from lac.core.executor import LocalExecutor, _record, trace
 from lac.core.models import ExecResult
 from lac.web import helperstate as HS
 from lac.web import unitcache as UC
+from lac.web import aptcache as AC
 
 ROOT = Path(__file__).resolve().parent.parent
 JS = ROOT / "lac" / "static" / "js"
@@ -158,103 +161,372 @@ def test_meta_helper_badge_recheck_bypasses_the_memory(tmp_path):
     assert ex.pings == 2
 
 
-# ------------------------------------------------------------------ unit-file cache
+# ------------------------------------------------------------------ boot settings of the units (lac/web/unitcache.py)
 class CountingEx:
+    """Answers like systemctl / apt; for list-unit-files only the rows the name patterns ask for."""
     target = "local"
+    OUT = ("a.service enabled enabled\nb.service disabled enabled\nc@.service static -\n"
+           "t.timer enabled enabled\nu@.timer static -\nx.mount generated -\n")
 
-    def __init__(self, out="a.service enabled enabled\nb.service disabled enabled\n", rc=0):
-        self.out, self.rc, self.calls = out, rc, []
+    def __init__(self, out=OUT, rc=0, delay=0.0, own=None, own_rc=0):
+        self.out, self.rc, self.delay, self.calls = out, rc, delay, []
+        self.own, self.own_rc = own, own_rc                     # what the unprivileged `systemctl --root=/` sees, when that differs
 
     def run(self, argv, **kw):
         self.calls.append(list(argv))
-        _record(" ".join(argv))                     # like the real executor: the command is shown as a data source
-        return ExecResult(kind="exec", display=" ".join(argv), argv=list(argv), returncode=self.rc, stdout=self.out)
+        if kw.get("record", True):
+            _record(" ".join(argv))
+        out, rc = (self.own or self.out, self.own_rc) if "--root=/" in argv else (self.out, self.rc)
+        names = [a for a in argv[2:] if not a.startswith("-") and a != "list-unit-files"]
+        if "list-unit-files" in argv and names:
+            out = "".join(ln + "\n" for ln in out.splitlines() if any(fnmatch.fnmatchcase(ln.split()[0], n) for n in names))
+        if self.delay:
+            time.sleep(self.delay)
+        return ExecResult(kind="exec", display=" ".join(argv), argv=list(argv), returncode=rc, stdout="" if rc else out, stderr="boom" if rc else "")
 
     def other(self):
         return "attribute passes through"
+
+    @property
+    def reads(self):                                             # one read = its parts by name
+        return sum(1 for c in self.calls if "--root=/" in c and "[a-f]*.service" in c)
+
+    @property
+    def asked_pid1(self):
+        return [c for c in self.calls if "list-unit-files" in c and "--root=/" not in c]
 
 
 @pytest.fixture
 def units(tmp_path):
     d = tmp_path / "system"; d.mkdir()
     (d / "a.service").write_text("[Service]\nExecStart=/bin/true\n[Install]\nWantedBy=multi-user.target\n")
+    (d / "b.service").write_text("[Service]\nExecStart=/bin/true\n")
     (d / "multi-user.target.wants").mkdir()
     return d
 
 
 LUF = ["systemctl", "list-unit-files", "--type=service", "--no-legend", "--no-pager"]
+LUF_TIMER = ["systemctl", "list-unit-files", "--type=timer", "--no-legend", "--no-pager"]
+pairs = lambda r: [tuple(ln.split()[:2]) for ln in r.stdout.splitlines()]
 
 
-def test_unit_cache_serves_the_second_call_and_says_so(units):
+def test_the_name_patterns_cover_every_unit_exactly_once():
+    first = string.ascii_letters + string.digits + ":-_.\\"
+    for kind, pats in UC.PATTERNS.items():
+        for a in first:
+            for b in [""] + list(first):
+                name = f"{a}{b}x.{kind}" if b else f"{a}.{kind}"
+                assert sum(fnmatch.fnmatchcase(name, p) for part in pats for p in part) == 1, name
+
+
+def test_boot_settings_are_read_outside_pid1_and_kept_while_the_files_are_unchanged(units):
     ex, c = CountingEx(), UC.UnitFileCache(paths=[str(units)])
-    w = c.wrap(ex)
     with trace() as calls:
-        r1, r2 = w.run(LUF), w.run(LUF)
-    assert r1.stdout == r2.stdout and len(ex.calls) == 1 and c.hits == 1
-    assert any("cached: unit files unchanged since" in x for x in calls) and any(x == " ".join(LUF) for x in calls)
+        r1, r2 = c.wrap(ex).run(LUF), c.wrap(ex).run(LUF)
+    assert pairs(r1) == pairs(r2) == [("a.service", "enabled"), ("b.service", "disabled"), ("c@.service", "static")]
+    assert ex.reads == 1 and c.hits == 1 and not ex.asked_pid1
+    assert "--root=/" in calls[0] and any("unit files unchanged since" in x for x in calls[1:])      # a hit is shown as a hit
+    assert pairs(c.wrap(ex).run(LUF_TIMER)) == [("t.timer", "enabled"), ("u@.timer", "static")] and not ex.asked_pid1
+    w, n = c.wrap(ex), len(ex.calls)
     assert w.other() == "attribute passes through"
-    w.run(["systemctl", "get-default"]); w.run(["systemctl", "list-unit-files", "--type=timer"])
-    assert len(ex.calls) == 3                            # other commands and other types are never served from it
+    w.run(["systemctl", "get-default"]); w.run(["systemctl", "list-unit-files", "--type=mount", "--no-legend", "--no-pager"])
+    assert len(ex.calls) == n + 2                        # every other command runs as it is
 
 
-@pytest.mark.parametrize("change", ["add", "remove", "rewrite", "enable", "mask", "dropin", "disable"])
-def test_unit_cache_is_dropped_by_every_kind_of_change(units, change):
-    ex, c = CountingEx(), UC.UnitFileCache(paths=[str(units)])
-    w = c.wrap(ex)
-    w.run(LUF)
-    time.sleep(0.01)
-    wants = units / "multi-user.target.wants"
+@pytest.mark.parametrize("change", ["add", "remove", "rewrite", "same_size_and_mtime", "link_target", "enable", "mask", "dropin", "dropin_edit", "disable", "new_dir"])
+def test_every_kind_of_change_is_read_again(units, tmp_path, change):
+    later, real = tmp_path / "later", tmp_path / "elsewhere.service"
+    real.write_text("[Service]\n"); os.symlink(real, units / "linked.service")
+    d = units / "b.service.d"; d.mkdir(); (d / "o.conf").write_text("[Service]\n")
+    ex, c = CountingEx(), UC.UnitFileCache(paths=[str(units), str(later)])
+    f, wants = units / "a.service", units / "multi-user.target.wants"
+    if change == "disable":
+        os.symlink(f, wants / "a.service")
+    c.wrap(ex).run(LUF)
+    time.sleep(0.02)
     if change == "add":
         (units / "c.service").write_text("x")
     elif change == "remove":
-        (units / "a.service").unlink()
+        f.unlink()
     elif change == "rewrite":
-        (units / "a.service").write_text("[Service]\nExecStart=/bin/false\n")        # in place, other content
+        f.write_text("[Service]\nExecStart=/bin/false\n")
+    elif change == "same_size_and_mtime":                # cp -p / touch -d: only the ctime tells
+        st, text = f.stat(), f.read_text()
+        f.write_text(text.replace("multi-user", "multi-usex")); os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns))
+        assert f.stat().st_mtime_ns == st.st_mtime_ns and f.stat().st_size == st.st_size
+    elif change == "link_target":                        # systemctl link: the file lives outside the unit directories
+        real.write_text("[Install]\nWantedBy=x.target\n")
     elif change == "enable":
-        os.symlink(units / "a.service", wants / "a.service")                          # systemctl enable: a link in *.wants
+        os.symlink(f, wants / "a.service")
     elif change == "mask":
-        os.symlink("/dev/null", units / "a.service.mask")
+        f.unlink(); os.symlink("/dev/null", f)
     elif change == "dropin":
         (units / "a.service.d").mkdir(); (units / "a.service.d" / "o.conf").write_text("[Service]\n")
+    elif change == "dropin_edit":
+        (d / "o.conf").write_text("[Install]\nAlias=z.service\n")
     elif change == "disable":
-        os.symlink(units / "a.service", wants / "a.service"); w.run(LUF); os.unlink(wants / "a.service")
-    before = len(ex.calls)
-    w.run(LUF)
-    assert len(ex.calls) == before + 1, change
+        os.unlink(wants / "a.service")
+    elif change == "new_dir":                            # /run/systemd/transient and the like appear later
+        later.mkdir(); (later / "n.service").write_text("x")
+    w = c.wrap(ex, defer=True); w.run(LUF)
+    assert w.boot["state"] == "pending", change          # never the old answer in the meantime
+    c.wrap(ex).run(LUF)
+    assert ex.reads == 2, change
 
 
-def test_unit_cache_limits(units):
-    ex = CountingEx(rc=1)
-    c = UC.UnitFileCache(paths=[str(units)])
-    w = c.wrap(ex); w.run(LUF); w.run(LUF)
-    assert len(ex.calls) == 2                            # a failed read is never kept
-    ex2 = CountingEx()
-    c2 = UC.UnitFileCache(paths=[str(units)], max_age=0)
-    w2 = c2.wrap(ex2); w2.run(LUF); w2.run(LUF)
-    assert len(ex2.calls) == 2                           # MAX_AGE
-    remote = types.SimpleNamespace(target="3", run=lambda *a, **k: None)
-    assert c.wrap(remote) is remote                      # a remote server is always read live
-    r = dataclasses.replace(c2.wrap(CountingEx()).run(LUF))
-    r.stdout = "changed by a caller"                     # a caller cannot damage what is remembered
-    c3 = UC.UnitFileCache(paths=[str(units)]); w3 = c3.wrap(CountingEx()); w3.run(LUF).stdout = "changed"
-    assert w3.run(LUF).stdout.startswith("a.service")
+def test_what_this_account_cannot_read_is_asked_from_pid1_and_never_guessed(units):
+    os.chmod(units / "b.service", 0)                     # like the 0640 units of netplan
+    ex = CountingEx(own=CountingEx.OUT.replace("a.service enabled", "a.service bad").replace("b.service disabled", "b.service static"))
+    r = UC.UnitFileCache(paths=[str(units)]).wrap(ex).run(LUF)
+    assert ("a.service", "enabled") in pairs(r) and ("b.service", "disabled") in pairs(r)
+    assert [c[-2:] for c in ex.asked_pid1] == [["a.service", "b.service"]]      # these two only
+    assert "-- a.service b.service" in r.display
+    os.chmod(units / "b.service", 0o644)
+
+
+@pytest.mark.parametrize("what", ["closed_dir", "shared_dropin"])
+def test_a_closed_directory_means_pid1_answers_everything(units, what):
+    d = units / ("multi-user.target.wants" if what == "closed_dir" else "service.d"); d.mkdir(exist_ok=True)
+    if what == "shared_dropin":
+        (d / "x.conf").write_text("x"); os.chmod(d / "x.conf", 0)
+    else:
+        os.chmod(d, 0)
+    ex = CountingEx(own="a.service disabled enabled\n")  # a link it could not see: "disabled" would be wrong
+    r = UC.UnitFileCache(paths=[str(units)]).wrap(ex).run(LUF)
+    os.chmod(d, 0o755)
+    assert ("a.service", "enabled") in pairs(r) and not any("--root=/" in c for c in ex.calls)
+
+
+def test_failures_are_reported_not_remembered_and_not_shown_as_a_state(units):
+    ex = CountingEx(own_rc=1)
+    w = UC.UnitFileCache(paths=[str(units)]).wrap(ex)
+    assert ("a.service", "enabled") in pairs(w.run(LUF)) and w.boot["state"] == "current"      # the own process failed: PID 1 answers
+    ex, c = CountingEx(rc=1, own_rc=1), UC.UnitFileCache(paths=[str(units)])
+    for _ in range(2):
+        w = c.wrap(ex); r = w.run(LUF)
+        assert r.returncode and not r.stdout and w.boot["state"] == "unread" and "boom" in w.boot["error"]
+    assert ex.reads == 2
+    old = UC.UnitFileCache(paths=[str(units)], max_age=0); ex = CountingEx()
+    old.wrap(ex).run(LUF); old.wrap(ex).run(LUF)
+    assert ex.reads == 2                                 # MAX_AGE
+    c = UC.UnitFileCache(paths=[str(units)]); c.wrap(CountingEx()).run(LUF).stdout = "changed"
+    assert c.wrap(CountingEx()).run(LUF).stdout.startswith("a.service")          # a caller cannot damage what is remembered
+
+
+def test_the_same_question_while_a_read_is_in_progress_joins_it(units):
+    ex, c, out = CountingEx(delay=0.2), UC.UnitFileCache(paths=[str(units)]), []
+    ts = [threading.Thread(target=lambda: out.append(pairs(c.wrap(ex).run(LUF)))) for _ in range(4)]
+    [t.start() for t in ts]; [t.join() for t in ts]
+    assert ex.reads == 1 and c.joins == 3 and len(out) == 4 and all(o == out[0] for o in out)
+
+
+def test_files_that_change_during_a_read_are_read_again_before_anyone_gets_an_answer(units):
+    ex, c, out = CountingEx(delay=0.15), UC.UnitFileCache(paths=[str(units)], workers=5), []
+    t = threading.Thread(target=lambda: out.append(pairs(c.wrap(ex).run(LUF)))); t.start()
+    time.sleep(0.05)
+    (units / "new.service").write_text("x"); ex.out = ex.OUT + "new.service static -\n"
+    t.join()
+    assert ex.reads == 2 and ("new.service", "static") in out[0]
+
+
+def test_deferred_names_every_unit_and_claims_no_boot_setting(units):
+    ex, c = CountingEx(delay=0.2), UC.UnitFileCache(paths=[str(units)])
+    w, t = c.wrap(ex, defer=True), time.perf_counter()
+    r = w.run(LUF)
+    assert time.perf_counter() - t < 0.15 and w.boot["state"] == "pending"
+    assert pairs(r) == [("a.service", UC.PENDING), ("b.service", UC.PENDING)]
+    full = c.wrap(ex); full.run(LUF)
+    assert full.boot["state"] == "current" and ex.reads == 1                     # the waiting request joins the read `defer` started
+    w = c.wrap(ex, defer=True); w.run(LUF)
+    assert w.boot["state"] == "current"
+
+
+def test_one_request_looks_at_the_files_once(units, monkeypatch):
+    ex, c, scans = CountingEx(), UC.UnitFileCache(paths=[str(units)]), []
+    real = UC.Scan
+    monkeypatch.setattr(UC, "Scan", lambda paths: scans.append(1) or real(paths))
+    def request():
+        w = c.wrap(ex); w.prepare("service"); return w.run(LUF)
+    request(); assert len(scans) == 2                    # before and after the read
+    scans.clear(); r = request()
+    assert len(scans) == 1 and "unit files unchanged since" in r.display and c.hits == 1
+    scans.clear(); (units / "a.service").write_text("x"); request()
+    assert len(scans) == 2 and ex.reads == 2             # an answer handed over once is not used for the next request
+
+
+def test_remote_is_always_read_live_with_a_name_pattern(units):
+    ex, c = CountingEx(), UC.UnitFileCache(paths=[str(units)])
+    ex.target = "3"
+    for _ in range(2):
+        w = c.wrap(ex); w.prepare("service"); r = w.run(LUF)
+        assert pairs(r)[0] == ("a.service", "enabled") and w.boot["state"] == "current"
+    assert ex.calls == [LUF + ["*.service"]] * 2         # on that server, every time, once per request
+    w = c.wrap(ex, defer=True); w.prepare("service"); w.run(LUF)
+    assert w.boot["state"] == "pending" and len(ex.calls) == 2
+
+
+def test_services_route_keeps_running_state_and_boot_setting_apart(client, monkeypatch):
+    real, broken, seen = LocalExecutor.run, set(), []
+
+    def run(self, argv, **kw):
+        seen.append(" ".join(argv))
+        if "list-units" in argv:
+            if "run" in broken:
+                return ExecResult(kind="exec", display="x", returncode=1, stderr="Failed to connect to bus")
+            return ExecResult(kind="exec", display="x", returncode=0, stdout=f"zz.service loaded {state[0]} dead Z z\n")
+        if "list-unit-files" in argv:
+            if "boot" in broken:
+                return ExecResult(kind="exec", display="x", returncode=1, stderr="no unit files for you")
+            time.sleep(0.1)
+            return ExecResult(kind="exec", display="x", returncode=0, stdout="zz.service enabled enabled\n" if "[!a-s]*.service" in argv else "")
+        return real(self, argv, **kw)
+    state = ["active"]
+    monkeypatch.setattr(LocalExecutor, "run", run)
+    row = lambda d: next(u for u in d["items"] if u["unit"] == "zz.service")
+    d = client.get("/api/services?defer=1").json()
+    assert d["boot"]["state"] == "pending" and row(d)["enabled"] is None and row(d)["active"] == "active"
+    state[0] = "failed"                                  # dies while the boot settings are read: the second answer says so
+    d = client.get("/api/services").json()
+    assert d["boot"]["state"] == "current" and (row(d)["enabled"], row(d)["active"]) == ("enabled", "failed")
+    state[0] = "inactive"                                # boot settings remembered, running state never
+    d = client.get("/api/services?defer=1").json()
+    assert d["boot"]["state"] == "current" and (row(d)["enabled"], row(d)["active"]) == ("enabled", "inactive")
+    broken.add("run")
+    d = client.get("/api/services").json()
+    assert d["run"]["state"] == "unread" and "bus" in d["run"]["error"] and all(u["active"] is None for u in d["items"])
 
 
 @pytest.mark.skipif(shutil.which("systemctl") is None or shutil.which("systemd-analyze") is None, reason="systemd tools needed")
 @pytest.mark.parametrize("kind", ["service", "timer"])
-def test_unit_cache_equals_systemd_on_this_machine(kind):
-    """The remembered answer is the live answer: same units, same states, and it is really used the second time."""
+def test_boot_settings_equal_systemd_on_this_machine(kind):
     ex = LocalExecutor("/nonexistent/lac-helper")
-    c = UC.UnitFileCache()
-    w = c.wrap(ex)
     argv = ["systemctl", "list-unit-files", f"--type={kind}", "--no-legend", "--no-pager"]
-    live = ex.run(argv)
+    live = ex.run(argv + [f"*.{kind}"])
     if live.returncode != 0:
         pytest.skip("systemd not reachable")
-    first, second = w.run(argv), w.run(argv)
-    state = lambda r: sorted(tuple(ln.split()[:2]) for ln in r.stdout.splitlines() if ln.strip())
-    assert state(first) == state(live) == state(second)
-    assert c.hits == 1 and len(c.paths_for(ex)) >= 3
+    c = UC.UnitFileCache()
+    first, second = c.wrap(ex).run(argv), c.wrap(ex).run(argv)
+    assert sorted(pairs(first)) == sorted(pairs(live)) == sorted(pairs(second)) and c.hits == 1 and c.runs == 1
+    names = {n for n in UC.Scan(c.paths_for(ex)).names if n.endswith("." + kind)}
+    assert names == {u for u, _ in pairs(live)}          # what the page lists while the settings are being read
+
+
+# ------------------------------------------------------------------ apt list --upgradable
+APT = ["apt", "list", "--upgradable"]
+
+
+@pytest.fixture
+def aptdirs(tmp_path):
+    (tmp_path / "lists").mkdir(); (tmp_path / "etc" / "sources.list.d").mkdir(parents=True)
+    (tmp_path / "status").write_text("Package: a\n")
+    (tmp_path / "lists" / "x_Packages").write_text("1")
+    (tmp_path / "etc" / "sources.list").write_text("deb http://x y main\n")
+    return [str(tmp_path / "status"), str(tmp_path / "lists"), str(tmp_path / "etc")], tmp_path
+
+
+def test_apt_cache_serves_the_second_call_and_says_so(aptdirs):
+    paths, _ = aptdirs
+    ex, c = CountingEx(out="Listing...\n"), AC.AptCache(paths=paths)
+    w = c.wrap(ex)
+    with trace() as calls:
+        r1, r2 = w.run(APT), w.run(APT)
+    assert r1.stdout == r2.stdout and len(ex.calls) == 1 and c.hits == 1
+    assert any("cached: dpkg status, apt lists and /etc/apt unchanged since" in x for x in calls)
+    w.run(["apt", "list", "--installed"]); w.run(["apt-cache", "policy"])
+    assert len(ex.calls) == 3                            # nothing else is served from it
+    assert c.wrap(types.SimpleNamespace(target="2")).target == "2"
+
+
+@pytest.mark.parametrize("change", ["install", "update", "source", "pin", "newsource"])
+def test_apt_cache_is_dropped_by_everything_that_changes_the_answer(aptdirs, change):
+    paths, d = aptdirs
+    ex, c = CountingEx(out="Listing...\n"), AC.AptCache(paths=paths)
+    w = c.wrap(ex); w.run(APT); time.sleep(0.01)
+    if change == "install":                              # dpkg -i / apt install / remove / apt-mark hold all rewrite the status file
+        (d / "status").write_text("Package: a\nPackage: b\n")
+    elif change == "update":                             # apt update: lists change
+        (d / "lists" / "y_Packages").write_text("2")
+    elif change == "source":
+        (d / "etc" / "sources.list").write_text("deb http://x z main\n")
+    elif change == "pin":
+        (d / "etc" / "preferences").write_text("Package: *\n")
+    elif change == "newsource":
+        (d / "etc" / "sources.list.d" / "n.list").write_text("deb http://n y main\n")
+    w.run(APT)
+    assert len(ex.calls) == 2, change
+
+
+def test_apt_cache_limits(aptdirs):
+    paths, _ = aptdirs
+    ex = CountingEx(rc=100)
+    c = AC.AptCache(paths=paths); w = c.wrap(ex); w.run(APT); w.run(APT)
+    assert len(ex.calls) == 2                            # a failed read is never kept
+    ex2 = CountingEx(out="Listing...\n")
+    w2 = AC.AptCache(paths=paths, max_age=0).wrap(ex2); w2.run(APT); w2.run(APT)
+    assert len(ex2.calls) == 2
+
+
+@pytest.mark.skipif(shutil.which("apt") is None, reason="apt needed")
+def test_apt_cache_equals_apt_on_this_machine():
+    ex = LocalExecutor("/nonexistent/lac-helper")
+    live = ex.run(APT)
+    if live.returncode != 0:
+        pytest.skip("apt not readable")
+    c = AC.AptCache(); w = c.wrap(ex)
+    first, second = w.run(APT), w.run(APT)
+    norm = lambda r: sorted(ln for ln in r.stdout.splitlines() if "[upgradable" in ln)
+    assert norm(first) == norm(live) == norm(second) and c.hits == 1
+
+
+# ------------------------------------------------------------------ core_version (every /api/meta asked for it 2-3 times)
+def test_core_version_is_remembered_and_follows_the_files(monkeypatch, tmp_path):
+    from lac.core import runner as CR
+    HS._cv[:] = [None, None]
+    calls = []
+    real = CR.core_version
+    monkeypatch.setattr(HS._core_runner, "core_version", lambda *a, **k: (calls.append(1), real(*a, **k))[1])
+    assert HS.core_version() == real() == HS.core_version() and len(calls) == 1
+    # a file of lac/core or the helper changes -> the next call computes again (simulated by another signature)
+    monkeypatch.setattr(HS, "_core_signature", lambda: (("x", 1, 2, 3),))
+    HS.core_version(); HS.core_version()
+    assert len(calls) == 2
+
+
+def test_meta_names_the_same_host_and_os_as_before(client):
+    m = client.get("/api/meta").json()
+    assert m["host"] == os.uname().nodename and m["os"] == dict(
+        ln.split("=", 1) for ln in Path("/etc/os-release").read_text().splitlines() if "=" in ln)["PRETTY_NAME"].strip('"')
+    assert m["core_version"] == HS.core_version()
+
+
+# ------------------------------------------------------------------ /api/infra/relations: independent reads side by side
+def test_independent_reads_run_side_by_side_and_come_back_in_order():
+    from lac.web import infra_api as IA
+    local = types.SimpleNamespace(target="local")
+    def slow(n):
+        def f():
+            time.sleep(0.2); return n
+        return f
+    t = time.perf_counter()
+    assert IA._side_by_side(local, slow(1), slow(2), slow(3), slow(4)) == [1, 2, 3, 4]
+    assert time.perf_counter() - t < 0.5                 # not 0.8 s
+    seen = []
+    remote = types.SimpleNamespace(target="3")
+    assert IA._side_by_side(remote, lambda: seen.append("a") or 1, lambda: seen.append("b") or 2) == [1, 2] and seen == ["a", "b"]
+    with pytest.raises(ZeroDivisionError):
+        IA._side_by_side(local, lambda: 1, lambda: 1 / 0)
+
+
+def test_trace_context_is_not_shared_between_side_by_side_reads():
+    from lac.web import infra_api as IA
+    def reader(tag):
+        def f():
+            with trace() as calls:
+                _record(f"cmd {tag}"); time.sleep(0.05); _record(f"cmd {tag} again")
+            return calls
+        return f
+    a, b = IA._side_by_side(types.SimpleNamespace(target="local"), reader("a"), reader("b"))
+    assert a == ["cmd a", "cmd a again"] and b == ["cmd b", "cmd b again"]
 
 
 # ------------------------------------------------------------------ the browser side

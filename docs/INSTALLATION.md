@@ -21,10 +21,10 @@
 ```bash
 sudo apt update && sudo apt install -y wget python3-venv openssh-client     # 새 Ubuntu 에 없을 수 있는 것
 mkdir -p ~/lac && cd ~/lac
-V=1.2.0
+V=1.2.1
 wget https://github.com/hacknyang-back/linux-administration-center/releases/download/v$V/lac-$V.tar.gz
 wget https://github.com/hacknyang-back/linux-administration-center/releases/download/v$V/SHA256SUMS
-sha256sum -c SHA256SUMS          # "lac-1.2.0.tar.gz: OK"(한국어 로캘은 "성공") 가 아니면 설치하지 마세요
+sha256sum -c SHA256SUMS          # "lac-1.2.1.tar.gz: OK"(한국어 로캘은 "성공") 가 아니면 설치하지 마세요
 tar xzf lac-$V.tar.gz && cd lac-$V
 ```
 
@@ -83,12 +83,14 @@ tar xzf lac-$V.tar.gz && cd lac-$V
 
 ```bash
 ./run.sh service remove                 # 사용자 유닛 제거
-rm -rf ~/lac/lac-1.2.0                  # 프로그램 폴더 (데이터는 남음)
+rm -rf ~/lac/lac-1.2.1                  # 프로그램 폴더 (데이터는 남음)
 # 데이터까지 지우려면(되돌릴 수 없음): ~/.local/share/lac  ~/.config/lac
 # root 헬퍼 제거(root): /etc/sudoers.d/lac-helper  /usr/local/libexec/lac  /usr/local/lib/lac  /etc/lac
 ```
 
 ## 검증 상태 (v1.2.0)
+
+v1.2.1 은 설치 스크립트·의존성·`lac/core`·헬퍼가 v1.2.0 과 같아 아래 설치 검증을 다시 하지 않았습니다.
 
 - **깨끗한 Ubuntu 22.04.5**: Canonical 이 배포하는 서버 루트 파일시스템(SHA-256 확인)을 격리 샌드박스에 풀고, 개발 VM 의 파일이 보이지 않는 상태에서 이 문서의 명령을 실행했습니다. 처음에는 `python3-venv` 가 없는 시스템입니다.
   기본 패키지 설치 → 무결성 확인 → 일반 사용자로 `./install.sh --with-ansible`(약 23초, 163 MB) → `127.0.0.1:18710` 기동 → 최초 관리자 생성 → 조회 API 23개 응답 → 종료·재시작 후 관리자 유지 → `setup-privileged.sh` 의 패키지·헬퍼·sudo 규칙 설치까지 확인.

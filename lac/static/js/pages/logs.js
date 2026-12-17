@@ -36,7 +36,7 @@ export async function render(root, ctx) {
   const f = { unit: ctx.params.unit || '', priority: '', since: '-1h', until: '', q: '', lines: 300, kernel: false, boot: false };
   let follow = false, stopIv = () => {};
   const units = [];
-  api.get('/api/services').then(d => { units.push(...d.items.map(u => u.unit)); });
+  api.get('/api/services', { defer: 1 }).then(d => { units.push(...d.items.map(u => u.unit)); });
 
   function draw() { stopIv(); tab === 'journal' ? journal() : tab === 'files' ? files() : tab === 'logins' ? logins() : maint(); }
 

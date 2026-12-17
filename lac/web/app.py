@@ -6,6 +6,7 @@ import json
 import os
 import asyncio
 import re
+import threading
 from contextlib import asynccontextmanager
 import time
 from dataclasses import dataclass
@@ -31,12 +32,13 @@ from ..core.queries import ops as QO
 from ..core.queries import topology as QT
 from ..core.queries import system as QS
 from ..core.rollback import RollbackManager
-from ..core.runner import Runner, core_version
+from ..core.runner import Runner
 from .auth import AuthStore, password_problem
 from .compress import SafeGZip
 from .fleet import FleetMonitor
-from .helperstate import WebRunner
+from .helperstate import WebRunner, core_version
 from .unitcache import UnitFileCache
+from .aptcache import AptCache
 from . import infra_api
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
@@ -77,11 +79,14 @@ def create_app(s: Settings | None = None) -> FastAPI:
     inv = Inventory(s.data_dir, s.ansible_bin)
     st = State(s, ex, audit, AuthStore(s.db_path, s.session_hours), runner, QS.Sampler(ex), rollbacks, inv)
     remote_samplers: dict = {}
-    unit_files = UnitFileCache()      # `systemctl list-unit-files` (~900 ms), reused while no unit file changed; local executor only
+    apt_state = AptCache()            # `apt list --upgradable` (~0.8 s), reused while dpkg status, apt lists and /etc/apt are unchanged
+    unit_files = UnitFileCache()      # boot settings of all units, read outside PID 1 and kept while no unit file changes (lac/web/unitcache.py)
     fleet = FleetMonitor(inv, ex, st.sampler, s.db_path)     # read-only overview of all servers; collects only when asked
     @asynccontextmanager
     async def lifespan(_app):
         st.sampler.start()
+        # the first page load asks /api/meta for the helper status: remember it now, off the request path (a ping starts a root interpreter)
+        threading.Thread(target=lambda: (st.runner.helper_status(cached=True), core_version()), name="lac-warm", daemon=True).start()
         try:
             yield
         finally:
@@ -232,8 +237,8 @@ def create_app(s: Settings | None = None) -> FastAPI:
     def meta(request: Request, fresh: bool = False, actions: bool = False, sess=Depends(require)):
         """Host, helper status and limits. `actions=1` adds the description of every registry action (about 100 KB, not used by the
         web UI: it reads each action through /api/actions/<id>/preview). `fresh=1` asks the helper again instead of the remembered answer."""
-        info = QS.static_info(st.executor)
-        out = {"host": info["hostname"], "os": info["os"], "app_user": s.app_user, "target": st.executor.target,
+        # only the host name and the OS name are shown: not static_info() (it also parses /proc/cpuinfo and starts systemd-detect-virt)
+        out = {"host": st.executor.uname()["nodename"], "os": QS.os_release(st.executor).get("PRETTY_NAME", ""), "app_user": s.app_user, "target": st.executor.target,
                "helper": st.runner.helper_status(cached=not fresh), "core_version": core_version(),
                "bind": f"{s.host}:{s.port}", "data_dir": str(s.data_dir), "rollback_seconds": s.rollback_seconds}
         if actions:
@@ -595,9 +600,22 @@ def create_app(s: Settings | None = None) -> FastAPI:
 
     # ------------------------------------------------------------------ services & logs
     @app.get("/api/services")
-    def services(request: Request, sess=Depends(require)):
-        ex = unit_files.wrap(ex_for(request))
-        return traced(lambda: {"items": QO.services(ex), "default_target": QO.default_target(ex)})
+    def services(request: Request, defer: bool = False, sess=Depends(require)):
+        """Running state (`active`, read on every request) and boot setting (`enabled`) of every service: two different questions, each
+        with its own `run` / `boot` = {"state": current | pending | unread, "read_at", "error"}. `defer=1` does not wait when the boot
+        settings have to be read (seconds on a slow machine): they are then null and `pending`; ask again without `defer` to wait."""
+        ex = unit_files.wrap(ex_for(request), defer)
+
+        def q():
+            ex.prepare("service")            # first the slow part, so that the running state below is not older than the page
+            items = QO.services(ex)
+            for u in items:
+                if ex.boot["state"] != "current":
+                    u["enabled"] = None      # not read: never "" (= systemd knows no setting for it)
+                if ex.run_state["state"] != "current":
+                    u["active"] = u["sub"] = None
+            return {"items": items, "default_target": QO.default_target(ex), "run": ex.run_state, "boot": ex.boot}
+        return traced(q)
 
     @app.get("/api/services/{unit}")
     def service_detail(unit: str, request: Request, sess=Depends(require)):
@@ -605,7 +623,13 @@ def create_app(s: Settings | None = None) -> FastAPI:
             unit = V.unit(unit)
         except V.ValidationError as e:
             raise HTTPException(400, e.message)
-        return traced(QO.service_detail, ex_for(request), unit)
+        ex = ex_for(request)
+
+        def q():
+            # UnitFileState of `systemctl show` is what PID 1 remembers since its last reload; is-enabled looks at the files now
+            en = ex.run(["systemctl", "is-enabled", unit])
+            return {**QO.service_detail(ex, unit), "enabled": en.stdout.strip() or None}
+        return traced(q)
 
     @app.get("/api/logs")
     def logs(request: Request, unit: str = "", priority: str = "", since: str = "", until: str = "", q: str = "", lines: int = 200,
@@ -716,7 +740,7 @@ def create_app(s: Settings | None = None) -> FastAPI:
 
     @app.get("/api/packages/upgradable")
     def pkg_upgradable(request: Request, sess=Depends(require)):
-        return traced(QO.upgradable, ex_for(request))
+        return traced(QO.upgradable, apt_state.wrap(ex_for(request)))
 
     @app.get("/api/packages/owner")
     def pkg_owner(path: str, request: Request, sess=Depends(require)):

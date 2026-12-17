@@ -5,7 +5,7 @@
   <p>실제 Linux 서버를 브라우저에서 관리하면서, 모든 작업의 <b>실제 명령 · 결과 · 시스템 구조</b>를 그대로 보여 줍니다.</p>
   <p>한국어 · <a href="README.en.md">English</a></p>
   <p>
-    <img src="https://img.shields.io/badge/version-1.2.0-3EC08A" alt="버전 1.2.0">
+    <img src="https://img.shields.io/badge/version-1.2.1-3EC08A" alt="버전 1.2.1">
     <img src="https://img.shields.io/badge/Ubuntu-22.04_LTS-E95420?logo=ubuntu&logoColor=white" alt="Ubuntu 22.04 LTS">
     <img src="https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white" alt="Python 3.10">
     <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache License 2.0">
@@ -38,6 +38,12 @@ Cockpit이나 Windows Admin Center처럼 브라우저에서 서버를 관리합�
 | **Ember** (기본) — 큰 숫자와 종합 판정으로 상태를 한눈에 | ![Ember 라이트 대시보드](docs/screenshots/v1.2.0/ember.webp) | ![Ember 다크 대시보드](docs/screenshots/v1.2.0/ember-dark.webp) |
 | **Orbit** — 이름이 보이는 메뉴와 3열 배치, 화면을 오가는 작업용 | ![Orbit 라이트 대시보드](docs/screenshots/v1.2.0/orbit.webp) | ![Orbit 다크 대시보드](docs/screenshots/v1.2.0/orbit-dark.webp) |
 | **Classic** — v1.1.0과 같은 화면 | ![Classic 라이트 대시보드](docs/screenshots/v1.2.0/classic.webp) | ![Classic 다크 대시보드](docs/screenshots/v1.2.0/classic-dark.webp) |
+
+### v1.2.1에서 달라진 것
+
+- **서비스·타이머 화면이 시스템을 멈추지 않습니다.** 유닛이 많은 서버에서 화면을 처음 열면 약 8초 동안 다른 `systemctl` 명령까지 기다리던 문제를 고쳤습니다. 학원 노드에서 첫 목록 8.0초 → 0.19초, 다른 명령의 최대 대기 7.8초 → 0.04초([원인과 측정](docs/PERFORMANCE.md)).
+- 실행 상태와 부팅 설정을 나눠 읽은 시각과 함께 보여 주고, 터미널에서 바꾼 내용도 약 10초 안팎이면 저절로 나타납니다(로컬 서버).
+- v1.2.0에서 올릴 때 root 헬퍼를 다시 설치할 필요가 없습니다.
 
 ### v1.2.0에서 달라진 것
 
@@ -115,15 +121,15 @@ LAC는 2026-12-04, "실제 Linux를 관리하면서 GUI 작업이 어떤 명령�
 
 지원 환경은 **Ubuntu 22.04 LTS (x86_64)**, sudo 가능한 일반 계정입니다.
 
-최신 정식 버전은 **[v1.2.0](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.0)** 입니다. 새 Ubuntu에서는 아래를 위에서부터 그대로 실행합니다.
+최신 정식 버전은 **[v1.2.1](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.1)** 입니다. 새 Ubuntu에서는 아래를 위에서부터 그대로 실행합니다.
 
 ```bash
 # 1. 기본 패키지
 sudo apt update && sudo apt install -y wget python3-venv openssh-client
 
-# 2. 릴리스 받기 + 무결성 확인 ("lac-1.2.0.tar.gz: OK" / "성공" 이 나와야 합니다)
+# 2. 릴리스 받기 + 무결성 확인 ("lac-1.2.1.tar.gz: OK" / "성공" 이 나와야 합니다)
 mkdir -p ~/lac && cd ~/lac
-V=1.2.0
+V=1.2.1
 wget https://github.com/hacknyang-back/linux-administration-center/releases/download/v$V/lac-$V.tar.gz
 wget https://github.com/hacknyang-back/linux-administration-center/releases/download/v$V/SHA256SUMS
 sha256sum -c SHA256SUMS && tar xzf lac-$V.tar.gz && cd lac-$V
@@ -147,7 +153,7 @@ sudo loginctl enable-linger $USER
 ssh -N -L 18710:127.0.0.1:18710 사용자이름@서버IP
 ```
 
-- **v1.1.0 이하에서 올릴 때**: `LAC_PORT=18710 ./run.sh update 1.2.0` — 기본 포트가 8000에서 18710으로 바뀌어, `LAC_PORT` 없이 실행하면 상태 확인이 실패해 이전 버전으로 자동 롤백됩니다(DB는 복원). 이어서 안내되는 헬퍼 재설치를 실행하고 SSH 터널·Tailscale Serve도 18710으로 바꾸세요 — [업그레이드](docs/UPGRADE.md)
+- **v1.1.0 이하에서 올릴 때**: `LAC_PORT=18710 ./run.sh update 1.2.1` — 기본 포트가 8000에서 18710으로 바뀌어, `LAC_PORT` 없이 실행하면 상태 확인이 실패해 이전 버전으로 자동 롤백됩니다(DB는 복원). 이어서 안내되는 헬퍼 재설치를 실행하고 SSH 터널·Tailscale Serve도 18710으로 바꾸세요 — [업그레이드](docs/UPGRADE.md)
 - 원격 서버 등록(호스트 키 지문 비교 → 연결 테스트): [설치 문서 5절](docs/INSTALLATION.md)
 
 ## 안전 원칙과 보안

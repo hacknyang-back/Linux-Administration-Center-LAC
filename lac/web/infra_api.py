@@ -4,6 +4,8 @@ Changes never happen here: they are registry actions (/api/actions/...). Every r
 remote target is read on that server."""
 from __future__ import annotations
 
+import concurrent.futures
+import contextvars
 import ipaddress
 import json
 import re
@@ -15,6 +17,16 @@ from ..core.executor import trace
 from ..core.queries import accounts as QA
 from ..core.queries import ops as QO
 from . import relations as RL
+
+
+def _side_by_side(ex, *fns):
+    """Results of independent reads, in the order given. On this machine they run in threads (each with its own copy of the trace
+    context); a remote server is read one after the other over its single SSH connection, as before. The first failure is raised."""
+    if getattr(ex, "target", "local") != "local":
+        return [f() for f in fns]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(fns), thread_name_prefix="lac-read") as pool:
+        futures = [pool.submit(contextvars.copy_context().run, f) for f in fns]
+        return [f.result() for f in futures]
 
 
 def _listdir(ex, path):
@@ -223,26 +235,36 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         `unread` names what could not be read — it is missing from the picture, not absent from the server."""
         ex, lang = ex_for(request), lang_of(request)
         unread, proxies, calls, partial = [], [], [], False
-        if ex.which("nginx"):
+
+        def nginx_part():
+            if not ex.which("nginx"):
+                return None
             got, missed, _, more = _nginx_proxies(request, ex, lang)
+            return got, missed, more, (_observe(ex, got) if got is not None else [])
+
+        def apache_part():
+            return infra_apache(request, sess) if ex.which("apache2ctl") else None
+
+        # four independent reads (two of them start a root helper, ~0.3 s each): they run side by side and are put together in the
+        # original order, so the answer and its "data source" list are the same as when they ran one after the other
+        ng, ap, t_, s_ = _side_by_side(ex, nginx_part, apache_part, lambda: infra_time(request, sess), lambda: infra_ssh_sessions(request, sess))
+        if ng:
+            got, missed, more, observed = ng
             calls += more
             if got is None:
                 unread.append("nginx -T")
             else:
-                calls += _observe(ex, got)
+                calls += observed
                 proxies += got
                 partial |= missed
-        if ex.which("apache2ctl"):
-            data = infra_apache(request, sess)
-            calls += data["_source"]
-            if data["proxies"] is None:
+        if ap:
+            calls += ap["_source"]
+            if ap["proxies"] is None:
                 unread.append("apache2ctl -S")
             else:
-                proxies += data["proxies"]
-                partial |= data["proxies_partial"]
+                proxies += ap["proxies"]
+                partial |= ap["proxies_partial"]
         proxy_unread = bool(unread)
-        t_ = infra_time(request, sess)
-        s_ = infra_ssh_sessions(request, sess)
         calls += t_["_source"] + s_["_source"]
         if s_["tcp"] is None:
             unread.append("ss (sshd)")

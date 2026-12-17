@@ -1236,3 +1236,59 @@ before the first screen was ready.
 (the remote node suites were not rerun, no registered test node here); the security areas as a whole (the Trust Center shows "code changed
 since the assessment"); the tab-by-tab 1440 px and the 390 px audit after the optimisation; Firefox, Safari and a screen reader; time
 over a real WAN.
+
+
+## Academy node performance changes, first round (2026-12-17, on top of tag v1.2.0; included in v1.2.1)
+
+The unit-file part of this round (one shared full list, old answer shown while refreshing) was replaced before the release; see "v1.2.1 release" below.
+
+Environment: Ubuntu 22.04.5 Desktop VM, AMD Ryzen 5 3600 4 vCPU / 8 GB, systemd 249, root helper `81904d4cf0c30f15` (**unchanged**: only `lac/web` and tests were edited, `core_version()` is the same).
+What changed and the before/after numbers: [docs/PERFORMANCE.md](docs/PERFORMANCE.md) section 8. Measured on throwaway instances (other port, temporary data folder); the running service's data was not touched.
+
+| What | How | Result |
+|---|---|---|
+| Automated tests | `pytest` over all of `tests/` (separate venv, the service's `.venv` untouched) | 537 collected: 532 passed, 5 skipped, 0 failed (new: unit-file cache merge/join/stale-while-revalidate/failed-refresh, apt cache invalidation, `core_version` memo, side-by-side reads) |
+| Translations, design package | `check_i18n.py`, `build_design_package.py --check` | 0 missing, in sync |
+| Same answers as before | 14 read endpoints, frozen v1.2.0 copy vs new code on this machine, field by field | identical, except the clock (`time.show.TimeUSec`) and instance-specific fields of `/api/discovery`; `/api/infra/relations` data-source list is identical in content and order |
+| GUI equals CLI | `systemctl list-unit-files`/`list-units`, timers, `apt list --upgradable`, `getent passwd/group`, hostname/os-release, `/proc/meminfo` against the API (cold and cached) | all equal (230 services, 16 timers, 49 users, 76 groups); root reads (firewall, ports, logins, infra, relations) work through the installed helper |
+| Cache invalidation | unit tests with temporary directories (add, remove, rewrite, enable, disable, mask, drop-in; install, `apt update`, source, pin) | each change makes the next request read again. **Not exercised on the live system:** changing real units/packages needs root and the work order forbids creating or removing real services for tests |
+| Six design modes | `ui_audit.py --interact`, light, dark, ember, ember-dark, orbit, orbit-dark at 820 px, 46 views each | 276 views: 0 JS errors, 0 failed API calls, 0 page overflow (42 views have a wide table that scrolls inside its card) |
+| Long run | 640 requests (16 endpoints × 40 rounds) on old and new code | 0 errors; server RSS 72.8→73.5 MB (old), 75.3→75.5 MB (new); threads and file descriptors constant |
+| Service after the change | `systemctl --user restart lac.service` | active, no restart loop, no errors in the journal, `./run.sh status`: DB integrity ok, admin kept, helper usable and current; DB tables, audit rows, SSH and ansible files equal to the backup taken before the change |
+
+**Not verified:** logging in to the running service itself (the admin password is not known to the tooling; the same code ran on the throwaway instance with the same helper); the cache behaviour after a real unit or package change; Firefox (the node's browser) — measurements used headless Chromium with software rendering; the other 36 pages at 1440 px/390 px and the remote-server suites (no registered server on this node); the security areas (the Trust Center shows "code changed since the assessment", as for every change under `lac/`).
+
+
+## v1.2.1 release (2026-12-17)
+
+Cause, design and before/after numbers: [docs/PERFORMANCE.md](docs/PERFORMANCE.md) section 8.6. Root helper `81904d4cf0c30f15`, **unchanged** from v1.2.0.
+
+**Isolated systemd.** Nothing that starts, stops or changes a unit ran on the academy services. The tests ran in user, PID, mount, network and cgroup namespaces
+(bubblewrap) with a real systemd 249 as PID 1, copies of this node's unit files, only `lac-test-*` and the test's own units changed, and the installed root helper.
+Two things differ from a real installation: `sudo` does not work in a user namespace, so the helper was started directly with `SUDO_USER` set, and the web
+server's refusal to run as uid 0 was stubbed (uid 0 there is the normal test account).
+
+| What | How | Result |
+|---|---|---|
+| Service actions through API, helper and systemd | start, restart (new PID), stop, enable, enable again (`no_change`), disable while running, mask, mask while running, start of a masked unit (refused), unmask, start again; after each one the API is compared with `systemctl is-active` / `is-enabled` | all correct |
+| Failures | failing start, a service killed with SIGSEGV outside LAC, `reset-failed` | shown as `failed` / reset, as systemd does |
+| Changes made outside LAC | 14 kinds: enable, start, `disable --now`, mask, unmask, `--runtime`, `--no-reload`, link removed / made by hand, `[Install]` removed with the same mtime, unit added, drop-in added, unit removed | the first answer afterwards is right or `pending`, never the old value; the complete answer equals `systemctl` |
+| 25 quick external enable/disable flips, read right after each | API against the command just run | 0 wrong |
+| Timers | list, enable and start, disable and stop, unit added outside LAC | equal to `systemctl` |
+| Total, 4 cores | | 47 of 47 |
+| Total, slow machine (one core shared with two busy loops) | same run, on the code before the last change (one look at the files per request instead of two) | 47 of 47 |
+| Services page in a real browser (Chromium 1440 px; Ember, Orbit, Classic) | list visible while boot settings are read, "reading…", no enable/disable offered meanwhile, value filled in, external start and enable appear by themselves (7.6 to 11.7 s), detail drawer, stop from the page, no polling after leaving, no JS error, no failed API call | 27 of 27 |
+
+**Real academy node, read-only**
+
+| What | Result |
+|---|---|
+| API against `systemctl list-unit-files` / `list-units` | 230 boot settings, 137 running states, 16 timers: all equal |
+| Changes of the unit files while idle | 0 in 150 s, so the remembered answer stays valid |
+| `ui_audit.py --interact` on Services, Scheduler, Logs, Packages, Topology, Dashboard and the interaction views, six design modes at 1440, 820 and 390 px (code before the last change) | 126 views: 0 JS errors, 0 failed API calls, 0 page overflow; 5 views have a wide table that scrolls inside its card |
+| `pytest` over all of `tests/` | 540 passed, 5 skipped, 0 failed |
+| `check_i18n.py`, `build_design_package.py --check` | 0 missing, in sync |
+
+**Not verified:** logging in to the running service itself (its admin password is not known to the tooling); service actions on a registered remote server (no registered node here; the remote read path is covered by
+the tests against a local sshd); Firefox; systemd versions other than 249; a fresh installation of v1.2.1 (installer and dependencies are those of v1.2.0). The security areas were not assessed again:
+the Trust Center shows "code changed since the assessment".

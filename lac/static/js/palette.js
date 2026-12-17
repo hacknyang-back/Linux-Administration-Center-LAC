@@ -20,7 +20,7 @@ async function entities() {
   if (cache && cacheFor === target) return cache;
   const safe = p => p.catch(() => null);
   const [u, g, s, gd] = await Promise.all([safe(api.get('/api/users', undefined, target)), safe(api.get('/api/groups', undefined, target)),
-    safe(api.get('/api/services', undefined, target)), safe(api.get('/api/guide', undefined, target))]);
+    safe(api.get('/api/services', { defer: 1 }, target)), safe(api.get('/api/guide', undefined, target))]);
   cacheFor = target;
   cache = {
     users: (u?.users || []).map(x => ({ label: x.name, sub: x.comment || `UID ${x.uid}`, icon: 'user', href: `#/users?q=${encodeURIComponent(x.name)}` })),

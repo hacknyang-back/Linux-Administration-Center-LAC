@@ -22,6 +22,7 @@ from ..core.queries import accounts as QA
 from ..core.queries import ops as QO
 from ..core.queries import system as QS
 from ..core.runner import Runner
+from ..web.unitcache import UnitFileCache
 
 LANG = "ko" if os.environ.get("LANG", "").startswith("ko") else "en"
 
@@ -169,6 +170,7 @@ class LacTUI(App):
         super().__init__()
         s = get_settings()
         self.ex = LocalExecutor(s.helper_path)
+        self.unit_files = UnitFileCache()
         self.runner = Runner(self.ex, AuditLog(s.db_path), s.app_user, str(s.state_dir), None)
         self.sampler = QS.Sampler(self.ex)
         R.load_all()
@@ -245,7 +247,7 @@ class LacTUI(App):
         gs = QA.list_groups(self.ex)["groups"]
         self._fill("groups", ["group", "GID", L("primary members", "기본 멤버"), L("supplementary", "보조 멤버")],
                    [[g["name"], g["gid"], ",".join(g["primary_members"]), ",".join(g["members"])] for g in gs], [g["name"] for g in gs])
-        sv = QO.services(self.ex)
+        sv = QO.services(self.unit_files.wrap(self.ex))      # does not keep PID 1 busy (lac/web/unitcache.py)
         self._fill("services", ["unit", "active", "sub", "boot", "description"],
                    [[s["unit"], s["active"], s["sub"], s["enabled"], s["description"]] for s in sv], [s["unit"] for s in sv])
         ps = sorted(QO.processes(self.ex), key=lambda p: -p["cpu"])[:300]

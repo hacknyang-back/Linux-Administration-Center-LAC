@@ -27,12 +27,57 @@ import contextvars
 import os
 import threading
 import time
+from pathlib import Path
 
-from ..core.runner import Runner, core_version
+from ..core import runner as _core_runner
+from ..core.runner import Runner
 
 DEFAULT_HELPER = "/usr/local/libexec/lac/lac-helper"
 HELPER_LIB = "/usr/local/lib/lac"           # root-owned copy of lac/core that the helper imports (see lac_helper.py)
 TTL = 60.0
+
+_CORE_DIR = Path(_core_runner.__file__).resolve().parent
+_HELPER_SRC = _CORE_DIR.parent / "helper" / "lac_helper.py"
+_cv_lock = threading.Lock()
+_cv: list = [None, None]                     # [signature of the files, core_version() computed for it]
+
+
+def _core_signature() -> tuple:
+    sig = []
+    stack = [str(_CORE_DIR)]
+    while stack:
+        d = stack.pop()
+        try:
+            with os.scandir(d) as it:
+                for e in it:
+                    if e.is_dir(follow_symlinks=False):
+                        if e.name != "__pycache__":
+                            stack.append(e.path)
+                    elif e.name.endswith(".py"):
+                        st = e.stat(follow_symlinks=False)
+                        sig.append((e.path, st.st_ino, st.st_mtime_ns, st.st_size))
+        except OSError:
+            continue
+    try:
+        st = os.stat(_HELPER_SRC)
+        sig.append((str(_HELPER_SRC), st.st_ino, st.st_mtime_ns, st.st_size))
+    except OSError:
+        pass
+    return tuple(sorted(sig))
+
+
+def core_version() -> str:
+    """`lac.core.runner.core_version()` (a SHA-256 over every file of lac/core and of the helper, 14 ms on the academy node, and it ran
+    two to three times per /api/meta), computed again only when one of those files changed (inode, mtime, size)."""
+    sig = _core_signature()
+    with _cv_lock:
+        if _cv[0] == sig:
+            return _cv[1]
+    val = _core_runner.core_version()
+    with _cv_lock:
+        _cv[0], _cv[1] = sig, val
+    return val
+
 
 _cached_ok: contextvars.ContextVar[bool] = contextvars.ContextVar("lac_helper_cached_ok", default=False)
 
