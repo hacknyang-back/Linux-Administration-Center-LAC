@@ -1,8 +1,8 @@
-# 직접 확인할 항목 — v1.2.2
+# 직접 확인할 항목 — v1.2.3
 
 작성 2026-12-23. 확인 예정: 2027년 2~3월, 한 번에.
 
-v1.2.2 의 시험은 systemd 와 브라우저가 없는 Ubuntu 24.04 컨테이너에서 했습니다. 아래는 **실행하지 않았습니다(NOT RUN)**. 결과를 적기 전에는 통과로 보지 않습니다. 실행한 것의 결과는 [VERIFICATION.md](../VERIFICATION.md) "v1.2.2 release" 에 있습니다.
+v1.2.3 은 v1.2.2 에서 설치 안내만 고친 버전이라 v1.2.2 의 항목이 모두 그대로 남아 있습니다. v1.2.2 의 시험은 systemd 와 브라우저가 없는 Ubuntu 24.04 컨테이너에서 했습니다. 아래는 **실행하지 않았습니다(NOT RUN)**. 결과를 적기 전에는 통과로 보지 않습니다. 실행한 것의 결과는 [VERIFICATION.md](../VERIFICATION.md) "v1.2.2 release" 에 있습니다.
 
 ## 준비
 
@@ -31,11 +31,23 @@ v1.2.1 과 v1.2.2 에서 똑같이 실패했습니다. 환경 때문으로 보�
 | 3 | `.venv/bin/python scripts/verify_remote.py 서버이름` | 실패 없이 끝남 | NOT RUN |
 | 4 | `scripts/e2e_ui.py`, `e2e_fleet.py`, `e2e_consoles.py`, `ui_audit.py` (사용법은 각 파일 첫머리) | 실패 없이 끝남 | NOT RUN |
 
+## v1.2.3 설치 안내와 설치·업데이트
+
+v1.2.3 을 만든 컴퓨터에서는 `run.sh update`, `--service`, root 헬퍼 설치를 일부러 실행하지 않았습니다. 버전마다 스냅샷으로 되돌린 VM 에서 합니다.
+
+| # | 할 일 | 나와야 하는 것 | 결과 |
+|---|---|---|---|
+| A | v1.1.0 설치본(포트 8000, 관리자 있음)에서 `LAC_PORT=18710 ./run.sh update` | 최신 릴리스가 설치되고, 설치 중 안내의 두 명령이 모두 그 버전을 말함. 18710 에서 응답하고 관리자가 남음 | NOT RUN |
+| B | v1.2.0 설치본에서 `./run.sh update` | 같음. 헬퍼 재설치 명령이 나옴 | NOT RUN |
+| C | v1.2.2 설치본(헬퍼 설치됨)에서 `./run.sh update` | 새 버전으로 바뀌고 헬퍼 재설치 안내가 **나오지 않음**. root 작업이 바로 됨 | NOT RUN |
+| D | 새 VM 에서 README 의 설치 명령 전체(`./install.sh --with-ansible --service` 포함) | 서비스가 시작되고 `./run.sh status` 가 정상. 새 설치에서는 업데이트 안내가 나오지 않음 | NOT RUN |
+| E | `sudo bash scripts/setup-privileged.sh` 뒤 `./run.sh status` | `'installed': True, 'current': True` | NOT RUN |
+
 ## v1.2.2 에서 바뀐 것
 
 | # | 할 일 | 나와야 하는 것 | 결과 |
 |---|---|---|---|
-| 5 | v1.2.1 설치본에서 `./run.sh update 1.2.2` | 새 버전으로 바뀌고 헬퍼 재설치 명령이 나옴. 재설치 전에는 root 작업이 거부되고, 재설치 뒤에는 됨 | NOT RUN |
+| 5 | v1.2.1 설치본에서 `./run.sh update` | 새 버전으로 바뀌고 헬퍼 재설치 명령이 나옴. 재설치 전에는 root 작업이 거부되고, 재설치 뒤에는 됨 | NOT RUN |
 | 6 | 서버 화면에서 호스트 키 다시 스캔 | 지문이 하나만 나오고 대상 서버의 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` 와 같음 | NOT RUN |
 | 7 | `.venv/bin/python scripts/verify_dns.py 서버이름` | 실패 없이 끝남 | NOT RUN |
 | 8 | `.venv/bin/python scripts/verify_swap.py 서버이름` | 실패 없이 끝나고 스왑 파일 권한이 600 | NOT RUN |

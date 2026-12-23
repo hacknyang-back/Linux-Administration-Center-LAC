@@ -35,7 +35,7 @@
 | `SHA-256 mismatch … not installed` | download corrupted or tampered: delete `~/.cache/lac/releases/X.Y.Z` and retry; never install a mismatching file |
 | `… already exists — remove it first` on update | a previous attempt left `../lac-X.Y.Z`: inspect, delete it, retry |
 | update says `rolled back` | new version did not answer or data counts changed; previous version and pre-update DB are back. Check `../lac-X.Y.Z` with `./run.sh logs` |
-| update from v1.1.0 or older: `NOT answering on http://127.0.0.1:8000`, then `rolled back` | the default port moved to 18710 and the old updater still checks 8000. Delete `../lac-X.Y.Z` and run `LAC_PORT=18710 ./run.sh update X.Y.Z` ([UPGRADE.md](docs/UPGRADE.md)) |
+| update from v1.1.0 or older: `NOT answering on http://127.0.0.1:8000`, then `rolled back` | the default port moved to 18710 and the old updater still checks 8000. Delete `../lac-X.Y.Z` and run `LAC_PORT=18710 ./run.sh update` ([UPGRADE.md](docs/UPGRADE.md)) |
 | after upgrading nothing answers on 8000 / through the tunnel / Tailscale | the new address is `http://127.0.0.1:18710`: change the SSH tunnel, bookmarks and `tailscale serve` |
 | `port` in `config.json` has no effect | the unit carries `Environment=LAC_PORT=…` (written by an update run with `LAC_PORT`), which wins. `./run.sh service install && ./run.sh restart` without `LAC_PORT` rewrites the unit |
 | after update: `권한 필요`, helper `current: False` | helper core changed: `sudo bash <new folder>/scripts/setup-privileged.sh` (root actions are refused until then) |

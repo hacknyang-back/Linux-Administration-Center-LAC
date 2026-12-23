@@ -1,6 +1,7 @@
 """Default port 18710: defaults < config.json < LAC_PORT < --port, Host allow-list, management-port guard, installer leaves config alone."""
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -114,8 +115,10 @@ def test_installer_never_touches_an_existing_config(tmp_path, config):
     inst, home, fake = tmp_path / "lac-new", tmp_path / "home", tmp_path / "bin"
     for d in (inst, home / ".config/lac", home / ".local/share/lac", fake):
         d.mkdir(parents=True)
-    for n in ("install.sh", "run.sh", "VERSION", "requirements.txt", "lac", "scripts"):
+    for n in ("install.sh", "run.sh", "requirements.txt", "lac", "scripts"):
         (inst / n).symlink_to(ROOT / n)
+    ver = "9.8.7"                                     # not the real version: a number written into install.sh cannot pass
+    (inst / "VERSION").write_text(ver + "\n")
     (fake / "python3").write_text(FAKE_PYTHON.replace("{py}", sys.executable))
     (fake / "python3").chmod(0o755)
     cfg, db = home / ".config/lac/config.json", home / ".local/share/lac/lac.db"
@@ -132,6 +135,31 @@ def test_installer_never_touches_an_existing_config(tmp_path, config):
     assert "기존 데이터 발견" not in out and f"http://127.0.0.1:{(config or {}).get('port', 18710)}" in out
     db.write_bytes(b"existing data")
     out = install()
-    assert out.count("기존 데이터 발견") == 1 and "LAC_PORT=18710 ./run.sh update" in out
+    assert out.count("기존 데이터 발견") == 1
+    # both upgrade paths name the version being installed (v1.2.2 still sent v1.1.0 users to 1.2.0)
+    lines = [ln for ln in out.splitlines() if "./run.sh update" in ln]
+    assert [ln for ln in lines if "v1.1.0 이하" in ln and f"LAC_PORT=18710 ./run.sh update {ver}" in ln]
+    assert [ln for ln in lines if "v1.2.0 이상" in ln and f"./run.sh update {ver}" in ln and "LAC_PORT" not in ln]
+    assert set(re.findall(r"update (\d+\.\d+\.\d+)", out)) == {ver}
     assert db.read_bytes() == b"existing data"
     assert (json.loads(cfg.read_text()) if cfg.exists() else None) == config
+
+
+GUIDES = ["README.md", "README.en.md", "SECURITY.md", "TROUBLESHOOTING.md", "CHANGELOG.md", "install.sh", "run.sh",
+          *(str(p.relative_to(ROOT)) for d, g in (("docs", "*.md"), ("scripts", "*"), ("lac", "**/*.py"), ("lac/static/js", "**/*.js"))
+            for p in sorted((ROOT / d).glob(g)) if p.is_file())]
+
+
+def test_no_guide_names_a_version_to_update_to():
+    """`./run.sh update` without a number installs the latest release from every published version, so a guide never needs one."""
+    found = [f"{f}: {m[0]}" for f in GUIDES for m in re.finditer(r"run\.sh update v?\d[\d.]*", (ROOT / f).read_text())]
+    assert not found, found
+
+
+def test_download_commands_name_this_version():
+    ver = (ROOT / "VERSION").read_text().strip()
+    for f in ("README.md", "README.en.md", "docs/INSTALLATION.md"):
+        text = (ROOT / f).read_text()
+        assert re.findall(r"^V=(.*)$", text, re.M) == [ver], f
+        assert set(re.findall(r"lac-(\d+\.\d+\.\d+)\.tar\.gz: OK|git checkout v(\d+\.\d+\.\d+)|badge/version-(\d+\.\d+\.\d+)", text)) <= {
+            (ver, "", ""), ("", ver, ""), ("", "", ver)}, f

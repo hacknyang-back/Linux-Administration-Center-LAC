@@ -53,7 +53,10 @@ CONF=$(dirname -- "${LAC_CONFIG:-$HOME/.config/lac/config.json}")
 mkdir -p -- "$DATA" "$CONF" && chmod 700 -- "$DATA" "$CONF"
 echo "   데이터 $DATA  설정 $CONF"
 if [[ -f $DATA/lac.db ]]; then
-  echo "   기존 데이터 발견(설정은 바꾸지 않음): 기본 포트가 8000 에서 18710 으로 바뀌었습니다. v1.1.0 이하에서 올릴 때는 이전 폴더에서 'LAC_PORT=18710 ./run.sh update 1.2.0' 으로 실행하고 SSH 터널·Tailscale Serve 도 18710 으로 바꾸세요."
+  V=$(<VERSION)   # the version being installed, so this note never names an older one
+  echo "   기존 데이터 발견(설정은 바꾸지 않음). 이전 버전에서 올릴 때는 이전 폴더에서 실행하세요."
+  echo "     v1.2.0 이상: ./run.sh update $V"
+  echo "     v1.1.0 이하: LAC_PORT=18710 ./run.sh update $V   (기본 포트가 8000 에서 18710 으로 바뀌었습니다. SSH 터널·Tailscale Serve 도 18710 으로 바꾸세요)"
 fi
 
 echo "== [5/6] 설치 확인"

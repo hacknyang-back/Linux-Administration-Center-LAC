@@ -5,7 +5,7 @@
   <p>Manage real Linux servers from the browser, and see the <b>real command, result and system structure</b> behind every action.</p>
   <p>English · <a href="README.md">한국어</a></p>
   <p>
-    <img src="https://img.shields.io/badge/version-1.2.2-3EC08A" alt="version 1.2.2">
+    <img src="https://img.shields.io/badge/version-1.2.3-3EC08A" alt="version 1.2.3">
     <img src="https://img.shields.io/badge/Ubuntu-22.04_LTS-E95420?logo=ubuntu&logoColor=white" alt="Ubuntu 22.04 LTS">
     <img src="https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white" alt="Python 3.10">
     <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache License 2.0">
@@ -41,9 +41,13 @@ Not colour themes: **menu, header and dashboard layout differ.** Data, commands,
 | **Orbit** — labelled menu, three columns, for moving between screens | ![Orbit light dashboard](docs/screenshots/v1.2.0/orbit.webp) | ![Orbit dark dashboard](docs/screenshots/v1.2.0/orbit-dark.webp) |
 | **Classic** — the v1.1.0 screen | ![Classic light dashboard](docs/screenshots/v1.2.0/classic.webp) | ![Classic dark dashboard](docs/screenshots/v1.2.0/classic-dark.webp) |
 
+### v1.2.3 upgrade instructions fixed
+
+- The installer and the guides told users of v1.1.0 or older to update to v1.2.0. The program and the root helper are those of v1.2.2.
+
 ### v1.2.2 security update
 
-> **Update if you run v1.2.1 or older.** After `./run.sh update 1.2.2`, **reinstall the root helper** with the `setup-privileged.sh` command it prints; root actions are refused until then.
+> **Update if you run v1.2.1 or older.** After `./run.sh update` (it installs the latest release), **reinstall the root helper** with the `setup-privileged.sh` command it prints; root actions are refused until then.
 
 - 17 defects fixed (5 medium, 12 low). The medium ones: trusting SSH host keys nobody compared, root replacing files through a planted link, swap file permissions, the temporary tar of folder encryption, and the UFW auto-rollback. Full list: [changelog (Korean)](CHANGELOG.md).
 - There are [steps to do after updating (Korean)](docs/UPGRADE.md), such as comparing host keys again and granting MariaDB privileges again.
@@ -124,6 +128,7 @@ LAC began on 2026-12-04 with one brief: manage a real Linux system from the brow
 | **12-16–17** **v1.2.0** | Ember and Orbit designs, default port 18710, efficiency work measured before and after, Settings page leak fixed | [performance report](docs/PERFORMANCE.md), [v1.2.0](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.0) |
 | **12-17** **v1.2.1** | systemd bottleneck fixed (service and timer reads), running state apart from boot setting, second round of efficiency work | isolated real systemd 47/47, browser 27/27, [v1.2.1](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.1) |
 | **12-23** **v1.2.2** | security update: 17 defects fixed, root helper must be reinstalled | 629 automated tests ([results and limits](VERIFICATION.md)), real 22.04 VM not checked yet, [v1.2.2](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.2) |
+| **12-23** **v1.2.3** | upgrade instructions of the installer and the guides fixed | [v1.2.3](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.3) |
 
 Goals, implementation, problems solved, verification and sources for each stage: **[development history](docs/DEVELOPMENT_JOURNEY.md)** (Korean). In the original records the early roadmap has Phases 4, 5 and 6 only; no Phases 1–3 or 7–10 were made up.
 
@@ -131,15 +136,15 @@ Goals, implementation, problems solved, verification and sources for each stage:
 
 Supported: **Ubuntu 22.04 LTS (x86_64)**, a normal account with sudo.
 
-The current release is **[v1.2.2](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.2)**. On a new Ubuntu, run this from top to bottom.
+The current release is **[v1.2.3](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.3)**. On a new Ubuntu, run this from top to bottom.
 
 ```bash
 # 1. base packages
 sudo apt update && sudo apt install -y wget python3-venv openssh-client
 
-# 2. download and check ("lac-1.2.2.tar.gz: OK")
+# 2. download and check ("lac-1.2.3.tar.gz: OK")
 mkdir -p ~/lac && cd ~/lac
-V=1.2.2
+V=1.2.3
 wget https://github.com/hacknyang-back/linux-administration-center/releases/download/v$V/lac-$V.tar.gz
 wget https://github.com/hacknyang-back/linux-administration-center/releases/download/v$V/SHA256SUMS
 sha256sum -c SHA256SUMS && tar xzf lac-$V.tar.gz && cd lac-$V
@@ -157,8 +162,8 @@ sudo loginctl enable-linger $USER
 
 Then open **http://127.0.0.1:18710** and create the administrator (there is no default password). LAC listens on `127.0.0.1` only, so the server's IP address does not answer (by design; no firewall port to open). From another computer, keep `ssh -N -L 18710:127.0.0.1:18710 USER@HOST` running (same port on both sides; the server needs `openssh-server`) and open the same address there. Up to v1.1.0 the default port is 8000.
 
-- **Upgrading from v1.2.0 or v1.2.1**: `./run.sh update 1.2.2`, then the `sudo bash ../lac-1.2.2/scripts/setup-privileged.sh` it prints.
-- **Upgrading from v1.1.0 or older**: `LAC_PORT=18710 ./run.sh update 1.2.2`. The default port moved from 8000 to 18710; without `LAC_PORT` the health check fails and the update rolls itself back (the database is restored). Then reinstall the helper as it tells you, and point SSH tunnels and Tailscale Serve at 18710 — [upgrade guide](docs/UPGRADE.md)
+- **Upgrading from v1.2.0 or newer**: run `./run.sh update` in the folder you use now (it installs the latest release). Coming from v1.2.1 or older, also run the `setup-privileged.sh` command it prints at the end.
+- **Upgrading from v1.1.0 or older**: `LAC_PORT=18710 ./run.sh update`. The default port moved from 8000 to 18710; without `LAC_PORT` the health check fails and the update rolls itself back (the database is restored). Then reinstall the helper as it tells you, and point SSH tunnels and Tailscale Serve at 18710 — [upgrade guide](docs/UPGRADE.md)
 - Registering remote servers (compare the host-key fingerprint, then test): [installation, section 5](docs/INSTALLATION.md)
 
 ## Safety and security

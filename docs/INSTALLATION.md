@@ -13,7 +13,7 @@
 | 디스크 | 400 MB 이하 (가상환경 2개, 업데이트 시 이전 버전 폴더가 하나 더 남음) |
 | 브라우저 | 최신 Chrome/Edge/Firefox. 기본 주소 `http://127.0.0.1:18710` (외부 인터페이스에 열지 않음) |
 
-> **기본 포트**: v1.1.0 이하는 8000, v1.2.0 부터 18710 입니다. v1.1.0 이하를 올릴 때는 `LAC_PORT=18710 ./run.sh update 1.2.2` 으로, v1.2.0·v1.2.1 을 올릴 때는 `./run.sh update 1.2.2` 로 실행하세요([UPGRADE.md](UPGRADE.md)).
+> **기본 포트**: v1.1.0 이하는 8000, v1.2.0 부터 18710 입니다. v1.1.0 이하를 올릴 때는 `LAC_PORT=18710 ./run.sh update` 로, v1.2.0 이상을 올릴 때는 `./run.sh update` 로 실행하세요. 둘 다 최신 릴리스를 받습니다([UPGRADE.md](UPGRADE.md)).
 > 설치 스크립트는 기존 데이터를 발견하면 이 안내만 출력하고 설정은 바꾸지 않습니다.
 
 ## 2. 릴리스 받기와 무결성 확인
@@ -21,15 +21,15 @@
 ```bash
 sudo apt update && sudo apt install -y wget python3-venv openssh-client     # 새 Ubuntu 에 없을 수 있는 것
 mkdir -p ~/lac && cd ~/lac
-V=1.2.2
+V=1.2.3
 wget https://github.com/hacknyang-back/linux-administration-center/releases/download/v$V/lac-$V.tar.gz
 wget https://github.com/hacknyang-back/linux-administration-center/releases/download/v$V/SHA256SUMS
-sha256sum -c SHA256SUMS          # "lac-1.2.2.tar.gz: OK"(한국어 로캘은 "성공") 가 아니면 설치하지 마세요
+sha256sum -c SHA256SUMS          # "lac-1.2.3.tar.gz: OK"(한국어 로캘은 "성공") 가 아니면 설치하지 마세요
 tar xzf lac-$V.tar.gz && cd lac-$V
 ```
 
 - `SHA256SUMS` 는 같은 릴리스 페이지에서 받으므로 **전송 중 손상·변조 여부**만 확인합니다. 배포자 신원을 증명하는 서명은 아직 제공하지 않습니다.
-- Git 사용 시: `git clone https://github.com/hacknyang-back/linux-administration-center.git && cd linux-administration-center && git checkout v1.2.2` (이때 `git` 이 필요합니다). 설치 뒤의 단계는 같습니다.
+- Git 사용 시: `git clone https://github.com/hacknyang-back/linux-administration-center.git && cd linux-administration-center && git checkout v1.2.3` (이때 `git` 이 필요합니다). 설치 뒤의 단계는 같습니다.
 - 원격 스크립트를 내려받아 바로 실행하는 `curl | bash` 설치는 제공하지 않습니다.
 
 ## 3. 설치 스크립트 (일반 사용자)
@@ -83,14 +83,14 @@ tar xzf lac-$V.tar.gz && cd lac-$V
 
 ```bash
 ./run.sh service remove                 # 사용자 유닛 제거
-rm -rf ~/lac/lac-1.2.2                  # 프로그램 폴더 (데이터는 남음)
+rm -rf ~/lac/lac-X.Y.Z                  # 프로그램 폴더, X.Y.Z 는 설치한 버전 (데이터는 남음)
 # 데이터까지 지우려면(되돌릴 수 없음): ~/.local/share/lac  ~/.config/lac
 # root 헬퍼 제거(root): /etc/sudoers.d/lac-helper  /usr/local/libexec/lac  /usr/local/lib/lac  /etc/lac
 ```
 
 ## 검증 상태 (v1.2.0)
 
-v1.2.1 은 설치 스크립트·의존성·`lac/core`·헬퍼가 v1.2.0 과 같아 아래 설치 검증을 다시 하지 않았습니다. v1.2.2 는 설치 스크립트와 의존성이 같지만 `lac/core` 와 헬퍼가 바뀌었고, Ubuntu 22.04 에서의 설치와 업데이트는 **아직 확인하지 않았습니다**([확인할 항목](TO_VERIFY.md)).
+v1.2.1 은 설치 스크립트·의존성·`lac/core`·헬퍼가 v1.2.0 과 같아 아래 설치 검증을 다시 하지 않았습니다. v1.2.2 는 설치 스크립트와 의존성이 같지만 `lac/core` 와 헬퍼가 바뀌었고, Ubuntu 22.04 에서의 설치와 업데이트는 **아직 확인하지 않았습니다**. v1.2.3 은 `install.sh` 의 안내 문구만 바뀌었고 같은 항목이 남아 있습니다([확인할 항목](TO_VERIFY.md)).
 
 - **깨끗한 Ubuntu 22.04.5**: Canonical 이 배포하는 서버 루트 파일시스템(SHA-256 확인)을 격리 샌드박스에 풀고, 개발 VM 의 파일이 보이지 않는 상태에서 이 문서의 명령을 실행했습니다. 처음에는 `python3-venv` 가 없는 시스템입니다.
   기본 패키지 설치 → 무결성 확인 → 일반 사용자로 `./install.sh --with-ansible`(약 23초, 163 MB) → `127.0.0.1:18710` 기동 → 최초 관리자 생성 → 조회 API 23개 응답 → 종료·재시작 후 관리자 유지 → `setup-privileged.sh` 의 패키지·헬퍼·sudo 규칙 설치까지 확인.

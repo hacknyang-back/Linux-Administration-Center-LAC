@@ -1327,3 +1327,28 @@ MariaDB grants on a real server; GPG folder encryption, backup, ZIP, checksum li
 
 **NOT RUN:** Ubuntu 22.04, a browser (`e2e_*.py`, `ui_audit.py`), service actions on a real systemd, a firewall that is switched on, RAID, LVM, LUKS and quotas, a zone change on a real bind server,
 a new installation and the update 1.2.1 → 1.2.2. The security areas were not assessed again: the Trust Center shows "code changed since the assessment". The list to work through: [docs/TO_VERIFY.md](docs/TO_VERIFY.md).
+
+## v1.2.3 release (2026-12-23)
+
+Upgrade instructions only: `install.sh`, the guides, two new tests and one extended test. `lac/`, the helper, `run.sh`, `scripts/` and the dependencies are those of v1.2.2.
+Environment: Ubuntu 24.04 with systemd, Python 3.12, ansible-core 2.17.14, an ordinary account **without** the root helper and without passwordless sudo, a separate home folder. This is not the supported Ubuntu 22.04.
+
+| What | v1.2.2 | v1.2.3 |
+|---|---|---|
+| `pytest` over all of `tests/` | 629: 620 passed, **6 failed**, 3 skipped | 631: 622 passed, **the same 6 failed**, 3 skipped |
+| The two of the 6 that need the real home folder, run with it | 2 passed | 2 passed |
+| `tests/test_port.py` as changed in v1.2.3 | 4 failed, 9 passed | 13 passed |
+| `check_i18n.py`, `build_design_package.py --check` | not run again | 0 missing, in sync |
+
+**The failures are not counted as passed.** They are the same before and after, with the same messages:
+
+- `test_input_guards.py::test_symlink_into_protected_path_is_denied`, the 4 cases for `/usr/local/libexec/lac/lac-helper`: the root helper is not installed on this computer, so the link points to nothing.
+- `test_editor.py::test_remote_read_and_ansible_save_over_real_ssh`, `test_remote_save_prunes_old_backups_of_that_file_only`: the SSH login writes to the account's real home, the test looked in the separate one.
+
+These are not the 5 failures of the v1.2.2 record (a container without systemd); that record is unchanged.
+
+Skipped: a throwaway MariaDB (1), Node with `tools/codemirror` installed (2).
+
+What the installer test does: `install.sh` runs with a made-up `VERSION` (9.8.7) and existing data; the note must name 9.8.7 for v1.1.0 or older (with `LAC_PORT=18710`) and for v1.2.0 or newer, and no other version.
+
+**NOT RUN, on purpose:** `./run.sh update`, `./install.sh --service`, `setup-privileged.sh`. **NOT RUN:** Ubuntu 22.04, a browser. The list: [docs/TO_VERIFY.md](docs/TO_VERIFY.md).
