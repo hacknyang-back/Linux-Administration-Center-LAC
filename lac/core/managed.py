@@ -7,6 +7,7 @@ ansible.builtin.blockinfile (same markers, `validate`, `backup`), so both paths 
 """
 from __future__ import annotations
 
+import bisect
 import os
 import re
 
@@ -32,8 +33,19 @@ def replace_block(text: str, mid: str, block: str | None, c: str = "#") -> str:
 
 def blocks(text: str, c: str = "#") -> dict[str, str]:
     """All LAC blocks in a file: {id: content}."""
-    c = re.escape(c)
-    return {m.group(1): m.group(2) for m in re.finditer(rf"^{c} BEGIN LAC (.+)\n(.*?)^{c} END LAC \1$", text, re.S | re.M)}
+    marks = list(re.finditer(rf"^{re.escape(c)} (BEGIN|END) LAC (.+)$", text, re.M))
+    ends, out, after = {}, {}, 0
+    for m in marks:
+        if m[1] == "END":
+            ends.setdefault(m[2], []).append(m)
+    for m in marks:          # each block ends at the next END line with its own id
+        if m[1] == "BEGIN" and m.start() >= after:
+            same = ends.get(m[2], [])
+            i = bisect.bisect(same, m.end(), key=re.Match.start)
+            if i < len(same):
+                out[m[2]] = text[m.end() + 1:same[i].start()]
+                after = same[i].end()
+    return out
 
 
 def write_beside(path: str, suffix: str, data: bytes, like: os.stat_result | None, mode: int = 0o644, keep_times: bool = False) -> str:

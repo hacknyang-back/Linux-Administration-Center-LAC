@@ -4,6 +4,7 @@ Changes never happen here: they are registry actions (/api/actions/...). Every r
 remote target is read on that server."""
 from __future__ import annotations
 
+import bisect
 import concurrent.futures
 import contextvars
 import ipaddress
@@ -13,7 +14,9 @@ from datetime import datetime, timezone
 
 from fastapi import Depends, HTTPException, Request
 
-from ..core.executor import trace
+from ..core import confblocks
+from ..core.executor import few, small, trace
+from ..core.models import TooMuch
 from ..core.queries import accounts as QA
 from ..core.queries import ops as QO
 from . import relations as RL
@@ -43,9 +46,46 @@ def _read(ex, path):
 
 
 READ_MAX = 32_000_000     # one configuration or lease file, read whole or not at all
+MAX_RECORDS = 500_000     # DNS records of all zones of a managed server on one page
 
 
 EVENT_LINES = 1000        # journal lines read for the DHCP message list
+
+
+def _ip_number(ip):
+    try:
+        return int(ipaddress.IPv4Address(ip))
+    except ValueError:
+        return None
+
+
+def _pool_addresses(hosts, leases) -> dict:
+    """The addresses that are reserved, leased and abandoned (not handed out either), and all of them: each once, sorted."""
+    nums = lambda items: {n for x in items if (n := _ip_number(x["ip"])) is not None}
+    sets = {"reserved_in_range": nums(hosts), "valid_leases": nums(x for x in leases if x["status"] == "valid"),
+            "abandoned": nums(x for x in leases if x["status"] == "abandoned")}
+    return {k: sorted(v) for k, v in (sets | {"taken": set().union(*sets.values())}).items()}
+
+
+def _pool_stats(sn, addresses, unparsed):
+    """Addresses of one subnet's ranges, only when the whole picture is known. (stats, None) | (None, why not)."""
+    if unparsed:
+        return None, "unparsed"
+    if addresses is None:
+        return None, "leases"
+    if not sn["ranges"]:
+        return None, "no_range"
+    ranges = [(_ip_number(a), _ip_number(b)) for a, b in sn["ranges"]]
+    if any(a is None or b is None for a, b in ranges):
+        return None, "unparsed"
+    apart, end = [], -1          # without what a range has in common with the ones before it: an address counts once
+    for a, b in sorted(ranges):
+        if b > end and b >= a:
+            apart.append((max(a, end + 1), b))
+            end = b
+    n = {k: sum(bisect.bisect_right(v, b) - bisect.bisect_left(v, a) for a, b in apart) for k, v in addresses.items()}
+    size = sum(b - a + 1 for a, b in ranges)
+    return {"size": size, "free": size - n.pop("taken"), **n}, None
 
 
 _SSHD_OLD_NAMES = {"challengeresponseauthentication": "kbdinteractiveauthentication"}
@@ -289,7 +329,7 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         with trace() as calls:
             files = ["/etc/exports"] + sorted(f"/etc/exports.d/{n}" for n in _listdir(ex, "/etc/exports.d") if n.endswith(".exports"))
             configured, unparsed, conf_why = [], [], None
-            for f in files:
+            for f in few(ex, files):
                 text, why = _file(ex, f)
                 if why and why != "missing":
                     conf_why = conf_why or why
@@ -301,7 +341,7 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                 configured += [{**e, "file": f, "lac": e["path"] in lac and f == NF.LAC_FILE} for e in NF.parse_exports_file(text)]
             s2049 = ex.run(["ss", "-Htn", "state", "established", "( sport = :2049 )"])
             peers = None if s2049.returncode else sorted({ln.split()[-1].rsplit(":", 1)[0].strip("[]") for ln in s2049.stdout.splitlines() if ln.strip()})
-            fm = ex.run(["findmnt", "-J", "-t", "nfs,nfs4", "-o", "TARGET,SOURCE,FSTYPE,OPTIONS"])
+            fm = ex.run(["findmnt", "-J", "-t", "nfs,nfs4", "-o", "TARGET,SOURCE,FSTYPE,OPTIONS"], **small(ex))
             mounts_known = not fm.returncode or (fm.returncode == 1 and not fm.stderr.strip())
         out = {"installed": ex.which("exportfs") is not None, "configured": configured, "peers": peers,
                "mounts": (json.loads(fm.stdout).get("filesystems", []) if fm.stdout.strip() else []) if mounts_known else None, "active": [],
@@ -365,7 +405,7 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         r = ex.run(["named-checkconf", "-p"])
         if r.returncode != 0:
             return r, [], None
-        d = re.search(r'^\s*directory\s+"([^"]+)";', r.stdout, re.M)
+        d = re.search(r'^[ \t]*directory\s+"([^"]+)";', r.stdout, re.M)
         return r, DN.parse_zones(r.stdout), d.group(1) if d else None
 
     def _dig(ex, name: str, type_: str, server: str):
@@ -392,7 +432,8 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         with trace() as calls:
             installed = ex.which("named") is not None or ex.which("named-checkconf") is not None
             r, zones, directory = _bind_conf(ex) if installed else (None, [], None)
-            for z in zones:
+            total = 0
+            for z in few(ex, zones):
                 z["system"] = z["type"] == "hint" or z["file"] in DN.BUILTIN
                 z["builtin"] = z["file"] in DN.BUILTIN or not DN.primary(z["type"])
                 z["lac"] = z["file"] == DN.zone_file(z["zone"])
@@ -408,6 +449,9 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                 z["check"] = {"ok": d.returncode == 0, "output": said}
                 if d.returncode == 0:
                     z["records"] = DN.parse_dump(d.stdout)
+                    total += len(z["records"])
+                    if total > MAX_RECORDS and getattr(ex, "remote", False):
+                        raise TooMuch(f"more than {MAX_RECORDS:,} DNS records")
                     z["soa"] = next((DN.parse_soa(x["value"]) for x in z["records"] if x["type"] == "SOA"), None)
                 try:
                     z["lac_records"] = [k[3:] for k in MG.blocks(ex.read_text(z["path"]), ";") if k.startswith("rr ")]
@@ -507,31 +551,6 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         except OSError as e:
             return None, str(e)[-300:] or type(e).__name__
 
-    def _pool_stats(sn, hosts, leases, unparsed):
-        """Addresses of one subnet's ranges, only when the whole picture is known. (stats, None) | (None, why not)."""
-        if unparsed:
-            return None, "unparsed"
-        if leases is None:
-            return None, "leases"
-        if not sn["ranges"]:
-            return None, "no_range"
-
-        def num(ip):
-            try:
-                return int(ipaddress.IPv4Address(ip))
-            except ValueError:
-                return None
-        ranges = [(num(a), num(b)) for a, b in sn["ranges"]]
-        if any(a is None or b is None for a, b in ranges):
-            return None, "unparsed"
-        inside = lambda ip: ip is not None and any(a <= ip <= b for a, b in ranges)
-        reserved = {n for h in hosts if inside(n := num(h["ip"]))}
-        valid = {n for x in leases if x["status"] == "valid" and inside(n := num(x["ip"]))}
-        abandoned = {n for x in leases if x["status"] == "abandoned" and inside(n := num(x["ip"]))}       # not handed out either
-        size = sum(b - a + 1 for a, b in ranges)
-        return {"size": size, "reserved_in_range": len(reserved), "valid_leases": len(valid), "abandoned": len(abandoned),
-                "free": size - len(reserved | valid | abandoned)}, None
-
     @app.get("/api/infra/dhcp")
     def infra_dhcp(request: Request, sess=Depends(require)):
         """ISC DHCP: dhcpd.conf (subnets, pools, reservations; LAC blocks marked; what is not understood is listed),
@@ -545,7 +564,7 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
             lease_text, lease_why = _file(ex, DH.LEASES)
             ifaces = []
             try:
-                for i in json.loads(ex.run(["ip", "-j", "-4", "addr"]).stdout or "[]"):
+                for i in json.loads(ex.run(["ip", "-j", "-4", "addr"], **small(ex)).stdout or "[]"):
                     for a_ in i.get("addr_info", []):
                         ifaces.append({"name": i["ifname"], "cidr": f"{a_['local']}/{a_['prefixlen']}"})
             except ValueError:
@@ -567,14 +586,16 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                 out["check"] = {"ok": t_.returncode == 0, "output": (t_.stdout + t_.stderr).strip()[-600:]}
         for x in out["leases"] or []:
             x["validity"], x["status"] = DH.lease_validity(x, now), DH.lease_status(x, now)
+        lac, on = set(out["lac"]), {}
+        for i in ifaces if out["subnets"] else []:
+            on.setdefault(ipaddress.IPv4Interface(i["cidr"]).network, i["name"])
+        addresses = None if out["leases"] is None else _pool_addresses(out["hosts"], out["leases"])
         for sn in out["subnets"]:
-            net = ipaddress.IPv4Network(sn["subnet"])
-            sn["iface"] = next((i["name"] for i in ifaces if ipaddress.IPv4Interface(i["cidr"]).network == net), None)
-            sn["lac"] = f"dhcp subnet {sn['iface']}" in out["lac"]
-            sn["stats"], sn["stats_reason"] = _pool_stats(sn, out["hosts"], out["leases"],
-                                                          out["unparsed"] or (["conf"] if out["conf_error"] else []))
+            sn["iface"] = on.get(ipaddress.IPv4Network(sn["subnet"]))
+            sn["lac"] = f"dhcp subnet {sn['iface']}" in lac
+            sn["stats"], sn["stats_reason"] = _pool_stats(sn, addresses, out["unparsed"] or (["conf"] if out["conf_error"] else []))
         for hst in out["hosts"]:
-            hst["lac"] = f"dhcp host {hst['name']}" in out["lac"]
+            hst["lac"] = f"dhcp host {hst['name']}" in lac
         out["_source"] = calls
         return out
 
@@ -637,10 +658,11 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
         with trace() as calls:
             if any(p["targets"] for p in proxies):
                 listen, est, addr = (ex.run(a) for a in (["ss", "-Htln"], ["ss", "-Htn", "state", "established"], ["ip", "-o", "addr", "show"]))
-                own = re.findall(r"\binet6? ([0-9a-fA-F.:]+)/", addr.stdout) if addr.returncode == 0 else []
+                own = RL.addresses(re.findall(r"\binet6? ([0-9a-fA-F.:]+)/", addr.stdout) if addr.returncode == 0 else [])
+                waiting = RL.waiting(listen.stdout) if listen.returncode == 0 else None
+                peers = RL.peers(est.stdout) if est.returncode == 0 else None
                 for p in proxies:
-                    p["targets"] = [{**tg, **RL.observe(tg, listen.stdout if listen.returncode == 0 else None,
-                                                        est.stdout if est.returncode == 0 else None, own)} for tg in p["targets"]]
+                    p["targets"] = [{**tg, **RL.observe(tg, waiting, peers, own)} for tg in p["targets"]]
         return calls
 
     def _nginx_proxies(request, ex, lang):
@@ -675,8 +697,8 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                     bodies = [b_ for text in WB.split_files(dump.stdout).values() for b_ in WB._blocks(text, "server")]
                     with trace() as more:
                         now = _now(ex)
-                        for sv, body in zip(servers, bodies):
-                            find = lambda k: [m.strip() for m in re.findall(rf"(?:^|;|\{{|\}}|\s){k}\s+([^;{{}}]+);", body)]
+                        for sv, body in few(ex, list(zip(servers, bodies))):
+                            find = lambda k: confblocks.values(body, k, ends=";{}")
                             sv["includes"] = find("include")
                             sv["tls"] = _tls(ex, (find("ssl_certificate") or [None])[0], "/etc/nginx", now)
                             sv["logs"] = _site_logs(*[(find(k) or [""])[0].split(" ")[0] or None for k in ("access_log", "error_log")], "/var/log/nginx")
@@ -706,30 +728,39 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                 out["check"] = {"ok": st_.returncode == 0, "output": st_.stderr.strip()[-600:]}
                 vhosts = AP.parse_vhosts(st_.stdout)
                 if st_.returncode == 0 or vhosts:
-                    out["vhosts"], out["proxies"], out["proxies_partial"] = [], [], False
+                    out["vhosts"], out["proxies"], out["proxies_partial"], size = [], [], False, 0
                     with trace() as more:
-                        now = _now(ex)
-                        for v in vhosts:
-                            text, why = _file(ex, v["file"])
+                        now, last, found = _now(ex), None, []
+                        # file by file, so that the lines of one file at a time are kept; the page gets them in Apache's order
+                        for n, v in sorted(enumerate(few(ex, vhosts)), key=lambda x: x[1]["file"]):
+                            if v["file"] != last:
+                                last = v["file"]
+                                text, why = _file(ex, last)
+                                lines, pools = (text or "").splitlines(), RL.balancers(text or "")
+                                marks = [i for i, ln in enumerate(lines) if re.match(r"(?i)\s*</?VirtualHost\b", ln)]
                             if text is None:            # nothing about this host is known, which is not "no TLS, no proxy"
                                 out["proxies_partial"] = True
-                                out["vhosts"].append({**v, "unread": why, "root": None, "proxy": [], "lac": False, "includes": [], "tls": None,
-                                                      "logs": {"access": None, "error": None, "default": []}})
+                                found.append((n, {**v, "unread": why, "root": None, "proxy": [], "lac": False, "includes": [], "tls": None,
+                                                  "logs": {"access": None, "error": None, "default": []}}, []))
                                 continue
-                            rest = "\n".join(text.splitlines()[v["line"] - 1:])
-                            block = re.split(r"(?im)^\s*</VirtualHost>", rest)[0]     # this host only, not its neighbours
-                            bare = re.sub(r"(?m)^\s*#.*$", "", block)
-                            find = lambda k: (re.findall(rf"(?im)^\s*{k}\s+(\S+)", bare) or [None])[0]
+                            end = bisect.bisect(marks, v["line"] - 1)
+                            block = "\n".join(lines[v["line"] - 1:marks[end] if end < len(marks) else None])     # this host only, not its neighbours
+                            bare = RL.without_comments(block)
+                            find = lambda k: (re.findall(rf"(?im)^[ \t]*{k}\s+(\S+)", bare) or [None])[0]
                             on = (find("SSLEngine") or "").lower() == "on"
-                            hosted = RL.apache_proxies(block, text)
+                            hosted = RL.apache_proxies(block, pools)
                             out["proxies_partial"] |= RL.apache_missed(block, hosted)
-                            out["proxies"] += [{**p, "server": "apache", "file": v["file"], "listen": [v["addr"]],
-                                                "names": [v["name"], *v["aliases"]]} for p in hosted]
-                            out["vhosts"].append({
+                            proxies = [{**p, "server": "apache", "file": v["file"], "listen": [v["addr"]],
+                                        "names": [v["name"], *v["aliases"]]} for p in hosted]
+                            size = RL.grown(size, proxies)
+                            found.append((n, {
                                 **v, **AP.site_info(block), "lac": AP.is_lac(text), "proxy": [p["url"] for p in hosted],
-                                "includes": re.findall(r"(?im)^\s*Include(?:Optional)?\s+(\S+)", bare),
+                                "includes": re.findall(r"(?im)^[ \t]*Include(?:Optional)?\s+(\S+)", bare),
                                 "tls": _tls(ex, find("SSLCertificateFile"), "/etc/apache2", now) if on else None,
-                                "logs": _site_logs(find("CustomLog"), find("ErrorLog"), "/var/log/apache2")})
+                                "logs": _site_logs(find("CustomLog"), find("ErrorLog"), "/var/log/apache2")}, proxies))
+                        for _, host, proxies in sorted(found, key=lambda x: x[0]):
+                            out["vhosts"].append(host)
+                            out["proxies"] += proxies
                     calls += more
                     calls += _observe(ex, out["proxies"])
             elif r.status != "success":

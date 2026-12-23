@@ -7,6 +7,8 @@ Fixture: ~/lac-test-gpg/{a.txt, sub/…} of the SSH user. Encrypt a.txt and the 
 quotes) → checks decrypt ON the node and compare (sha256sum / diff -r), a wrong passphrase is rejected; outputs are OpenPGP
 symmetric packets owned by the user; the passphrase is in no step, check or audit entry and no lac-secret file is left on
 the node or the manager. Decrypt both into another folder → identical; wrong passphrase → failed and no output.
+No step uses sudo. In a folder that other accounts can change (0777) the private folder is in /var/tmp, and an output that is a
+symbolic link is refused and its target unchanged.
 """
 import json
 import os
@@ -43,7 +45,8 @@ def main():
     check("outputs owned by the user, symmetric packets", sh("stat", "-c", "%U", f"{D}/a.txt.gpg") == srv["user"]
           and "symkey enc packet" in FX.run(["gpg", "--batch", "--list-packets", "--pinentry-mode", "cancel", f"{D}/sub.tar.gpg"]).stdout
           + FX.run(["gpg", "--batch", "--list-packets", "--pinentry-mode", "cancel", f"{D}/sub.tar.gpg"]).stderr)
-    check("no temporary tar left", not sh("sh", "-c", f"ls -A {D} | grep lac-tmp; true"))
+    check("no temporary folder left", not sh("sh", "-c", f"ls -A {D} /var/tmp | grep lac-tmp; true"))
+    check("no step used sudo", not r["privileged"] and "--become" not in json.dumps(r["steps"]))
     r = do(T, "gpg.decrypt", {"source": f"{D}/a.txt.gpg", "dest_dir": OUT, "passphrase": PW}, "success")
     seen.append(json.dumps(r))
     check("decrypted file identical", FX.run(["cmp", f"{D}/a.txt", f"{OUT}/a.txt"]).returncode == 0)
@@ -55,6 +58,14 @@ def main():
     r = do(T, "gpg.decrypt", {"source": f"{D}/a.txt.gpg", "dest_dir": OUT, "passphrase": PW + "x"}, "failed", label="(wrong passphrase)")
     seen.append(json.dumps(r))
     check("no output after a wrong passphrase", not os.path.basename(sh("sh", "-c", f"ls -A {OUT}")))
+    FX.run(["sh", "-c", f"mkdir {OUT}/open && chmod 777 {OUT}/open && echo stay > {OUT}/other && ln -s {OUT}/other {OUT}/open/a.txt.gpg"])
+    r = do(T, "gpg.encrypt", {"sources": [f"{D}/a.txt"], "dest_dir": f"{OUT}/open", "passphrase": PW}, "failed", confirm=True, label="(output is a link)")
+    check("the target of the link is unchanged", f"{OUT}/other" in r["message"] and sh("cat", f"{OUT}/other") == "stay")
+    FX.run(["rm", f"{OUT}/open/a.txt.gpg"])
+    r = do(T, "gpg.encrypt", {"sources": [f"{D}/a.txt"], "dest_dir": f"{OUT}/open", "passphrase": PW}, "success", label="(folder others can change)")
+    seen.append(json.dumps(r))
+    check("private folder in /var/tmp, nothing left", "/var/tmp/.lac-tmp-" in seen[-1] and sh("ls", "-A", f"{OUT}/open") == "a.txt.gpg"
+          and not sh("sh", "-c", "ls -A /var/tmp | grep lac-tmp; true"))
     audit = json.dumps(c.get("/api/audit", params={"limit": 50}).json())
     check("passphrase in no result or audit entry", all(PW not in s and "gpg\\\" pass" not in s for s in seen + [audit]))
     check("no lac-secret file left (node /root, manager state dir)",

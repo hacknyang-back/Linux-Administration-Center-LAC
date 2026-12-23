@@ -13,7 +13,7 @@ from __future__ import annotations
 import os
 import re
 
-from .. import managed
+from .. import confblocks, managed
 from .. import validators as V
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import ansible_step, command_step, root_argv, same_argv
@@ -32,23 +32,16 @@ def split_files(dump: str) -> dict[str, str]:
         m = re.match(r"^# configuration file (.+):$", ln)
         if m:
             cur = m.group(1)
-            out[cur] = ""
+            out[cur] = []
         elif cur:
-            out[cur] += ln + "\n"
-    return out
+            out[cur].append(ln + "\n")
+    return {f: "".join(lines) for f, lines in out.items()}
 
 
 def _blocks(text: str, keyword: str) -> list[str]:
     """Bodies of `keyword { … }` blocks (brace matching, comments removed)."""
     text = re.sub(r"#[^\n]*", "", text)
-    out = []
-    for m in re.finditer(rf"\b{keyword}\s*\{{", text):
-        depth, i = 1, m.end()
-        while i < len(text) and depth:
-            depth += {"{": 1, "}": -1}.get(text[i], 0)
-            i += 1
-        out.append(text[m.end():i - 1])
-    return out
+    return confblocks.bodies(text, confblocks.spans(text, re.compile(rf"\b{keyword}\s*(?=\{{)")))
 
 
 def parse_servers(dump: str) -> list[dict]:
@@ -56,7 +49,7 @@ def parse_servers(dump: str) -> list[dict]:
     for f, text in split_files(dump).items():
         for body in _blocks(text, "server"):
             top = re.sub(r"\{[^{}]*\}", "", body)        # directives of the server itself, not of its locations
-            g = lambda k, src=top: [x.strip() for x in re.findall(rf"(?:^|;|\s){k}\s+([^;]+);", src)]
+            g = lambda k, src=top: confblocks.values(src, k)
             out.append({"file": f, "listen": g("listen"), "server_name": " ".join(g("server_name")).split(),
                         "root": (g("root") or [None])[0], "proxy_pass": sorted(set(g("proxy_pass", body)))})
     return out

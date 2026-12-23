@@ -5,6 +5,7 @@ import hashlib
 
 from .. import cronexpr
 from .. import validators as V
+from ..executor import few
 from ..queries import accounts as Q
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import command_step
@@ -207,14 +208,14 @@ def _at_command(v, ctx):
 def at_jobs(ex) -> list[dict]:
     """atq (own jobs; root sees all) + the last line of `at -c N` (the command)."""
     out = []
-    for ln in ex.run(["atq"]).stdout.splitlines():
+    for ln in few(ex, ex.run(["atq"]).stdout.splitlines()):
         f = ln.split("\t")
         if len(f) < 2:
             continue
         rest = f[1].split()
         job = {"id": f[0].strip(), "when": " ".join(rest[:5]), "queue": rest[5] if len(rest) > 5 else "", "user": rest[6] if len(rest) > 6 else ""}
-        body = [x for x in ex.run(["at", "-c", job["id"]]).stdout.splitlines() if x.strip()]
-        job["command"] = body[-1] if body else ""
+        body = ex.run(["at", "-c", job["id"]]).stdout.rstrip().rpartition("\n")
+        job["command"] = body[-1]
         out.append(job)
     return out
 

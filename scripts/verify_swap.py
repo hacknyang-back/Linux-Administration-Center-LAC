@@ -3,11 +3,11 @@
 
 usage: .venv/bin/python scripts/verify_swap.py SERVER_NAME
 
-swap.file_create /var/tmp/lac-test-swap 64 MiB (+ fstab) → swapon --show lists it, mode 600 root, fstab line, API shows it on +
+swap.file_create /lac-test-swap 64 MiB (+ fstab) → swapon --show lists it, mode 600 root, fstab line, API shows it on +
 at boot; again on the same path → invalid; swap.off → gone from swapon, API shows off + at boot; swap.on → back; file_remove
 while on → invalid; swapoff, file_remove → file and fstab line gone. Swap partition: 64 MiB loop image formatted fstype=swap
 (mkswap) → blkid TYPE=swap → swap.on / swap.off. Turning off the system /swapfile asks for retyping (not run). Size and path
-refusals. Cleanup: swapoff + remove everything lac-test.
+refusals, and no swap file in /var/tmp or in a group folder, where other accounts can create files. Cleanup: swapoff + remove everything lac-test.
 """
 import os
 import sys
@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from remote_harness import FX, NAME, RESULTS, add_server, c, do, fixture, srv, summary  # noqa: E402
 
-SW = "/var/tmp/lac-test-swap"
+SW = "/lac-test-swap"
 T = None
 
 
@@ -61,15 +61,19 @@ def main():
     if sysw:
         r = c.post("/api/actions/swap.off/preview", json={"args": {"path": sysw}}, headers={"X-LAC-Target": str(T)}).json()
         check(f"system swap {sysw}: swapoff asks for retyping", any(g.get("level") == "retype" for g in r.get("guards", [])), [g.get("level") for g in r.get("guards", [])])
-    do(T, "swap.file_create", {"path": "/var/tmp/lac-test-big", "size_mb": 999999}, "invalid", label="(size)")
+    do(T, "swap.file_create", {"path": "/lac-test-big", "size_mb": 999999}, "invalid", label="(size)")
     do(T, "swap.file_create", {"path": "/tmp/lac-test-swap2", "size_mb": 32}, "invalid", label="(/tmp)")
+    fixture(["install", "-d", "-m", "2775", "-g", "users", "/srv/lac-test-team"])
+    for shared in ("/var/tmp/lac-test-swap2", "/srv/lac-test-team/lac-test-swap2"):
+        do(T, "swap.file_create", {"path": shared, "size_mb": 32}, "failed", confirm=True, label="(shared folder)")
+        check(f"{shared} was not created", FX.run(["test", "-e", shared]).returncode != 0)
 
 
 def cleanup():
-    fixture(["sh", "-c", f"swapoff {SW} 2>/dev/null; rm -f {SW}; sed -i '/LAC swap-var-tmp-lac-test-swap/,+0d' /etc/fstab; "
+    fixture(["sh", "-c", f"swapoff {SW} 2>/dev/null; rm -f {SW}; sed -i '/LAC swap-lac-test-swap/,+0d' /etc/fstab; rm -rf /srv/lac-test-team; "
                          "for l in $(losetup -j $HOME/lac-test-swap.img | cut -d: -f1); do swapoff $l 2>/dev/null; losetup -d $l; done; true"])
     FX.run(["sh", "-c", "for l in $(losetup -j ~/lac-test-swap.img | cut -d: -f1); do sudo -n swapoff $l 2>/dev/null; sudo -n losetup -d $l; done; rm -f ~/lac-test-swap.img"])
-    print("   leftovers:", FX.run(["sh", "-c", "swapon --show=NAME --noheadings | grep -c lac-test; grep -c lac-test /etc/fstab; ls /var/tmp/lac-test-* ~/lac-test-swap.img 2>/dev/null | wc -l"]).stdout.split())
+    print("   leftovers:", FX.run(["sh", "-c", "swapon --show=NAME --noheadings | grep -c lac-test; grep -c lac-test /etc/fstab; ls -d /var/tmp/lac-test-* /lac-test-* /srv/lac-test-* ~/lac-test-swap.img 2>/dev/null | wc -l"]).stdout.split())
 
 
 try:

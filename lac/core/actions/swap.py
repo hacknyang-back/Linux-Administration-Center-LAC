@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 
-from .. import managed
+from .. import managed, policy
 from .. import validators as V
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import command_step
@@ -60,6 +60,7 @@ def _new_file(v, ctx):
     parent = os.path.dirname(v)
     if not ctx.executor.is_dir(parent):
         raise V.ValidationError("path", f"folder {parent} does not exist")
+    v = os.path.join(ctx.executor.realpath(parent), os.path.basename(v))      # a link on the way could be exchanged after the check
     if any(v.startswith(p) for p in ("/proc/", "/sys/", "/dev/", "/run/", "/tmp/")):
         raise V.ValidationError("path", "not on a pseudo or temporary filesystem (/proc, /sys, /dev, /run, /tmp)")
     return v
@@ -76,6 +77,14 @@ def _create_guards(a, ctx):
     free = ctx.executor.disk_usage(os.path.dirname(a["path"])).get("free", 0)
     if a["size_mb"] * 1048576 > free * 0.9:
         return [Guard("deny", T(f"Only {free // 1048576} MiB free on that filesystem.", f"그 파일시스템의 여유 공간이 {free // 1048576} MiB 뿐입니다."))]
+    parent = os.path.dirname(a["path"])
+    shared = policy.changed_by_others(ctx.executor, parent, ctx.app_user) or \
+        (parent if policy.open_to_others(ctx.executor, parent, ctx.app_user) else None)       # /var/tmp too: root opens the file by its name
+    if shared:
+        return [Guard("deny", T(f"Other accounts can change {shared}, so they could put a file of their own in the place of the swap file, now or "
+                                "before the next boot. Choose a folder that only root can change, such as /.",
+                                f"{shared} 는 다른 계정이 바꿀 수 있는 폴더입니다. 지금이나 다음 부팅 전에 스왑 파일을 다른 파일로 바꿔 놓을 수 있으니, / 처럼 "
+                                "root 만 바꿀 수 있는 폴더를 고르세요."))]
     return [Guard("confirm", T(f"Writes {a['size_mb']} MiB of zeros to {a['path']} and turns it on as swap"
                                + (", plus a line in /etc/fstab." if a["persist"] else "."),
                                f"{a['path']} 에 0 을 {a['size_mb']} MiB 쓰고 스왑으로 켭니다" + (", /etc/fstab 에도 줄을 추가합니다." if a["persist"] else ".")))]
@@ -93,7 +102,7 @@ def _create_plan(a, ctx):
     p = a["path"]
     # 0600 before the first byte: with dd first the file is 0644 until chmod, and whoever opened it in between keeps a
     # descriptor that reads every page swapped out later.
-    argvs = [["install", "-m", "600", "--", "/dev/null", p],
+    argvs = [["install", "-m", "600", "-T", "--", "/dev/null", p],
              ["dd", "if=/dev/zero", f"of={p}", "bs=1M", f"count={a['size_mb']}", "conv=notrunc", "status=none"],
              ["mkswap", "--", p], ["swapon", "--", p]]
     if getattr(ctx.executor, "remote", False):

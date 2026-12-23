@@ -182,7 +182,7 @@ def _earlier(ex, key) -> list[str]:
         return out
     for n in names:
         try:
-            if re.search(rf"^\s*{key}\s", ex.read_text(f"{DROPIN_DIR}/{n}"), re.M | re.I):
+            if re.search(rf"^[ \t]*{key}\s", ex.read_text(f"{DROPIN_DIR}/{n}"), re.M | re.I):
                 out.append(f"{DROPIN_DIR}/{n}")
         except OSError:
             pass
@@ -196,7 +196,7 @@ def _set_guards(a, ctx):
         conf = ex.read_text(CONF)
     except OSError:
         conf = ""
-    if not re.search(r"^\s*Include\s+/etc/ssh/sshd_config\.d/\*\.conf", conf, re.M):
+    if not re.search(r"^[ \t]*Include\s+/etc/ssh/sshd_config\.d/\*\.conf", conf, re.M):
         return [Guard("deny", T(f"{CONF} does not include {DROPIN_DIR}/*.conf, so a drop-in would not apply.",
                                 f"{CONF} 가 {DROPIN_DIR}/*.conf 를 포함하지 않아 드롭인 설정이 적용되지 않습니다."))]
     me = ex.user if remote else ctx.app_user

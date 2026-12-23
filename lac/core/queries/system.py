@@ -17,6 +17,9 @@ def _cpu_times(ex):
     return idle, sum(vals)
 
 
+MAX_CORES = 4096          # Linux itself allows 8192 on x86; the history keeps 150 values of each
+
+
 def _per_cpu(ex):
     res = []
     for line in ex.read_text("/proc/stat").splitlines()[1:]:
@@ -24,7 +27,7 @@ def _per_cpu(ex):
             break
         v = list(map(int, line.split()[1:]))
         res.append((v[3] + v[4], sum(v)))
-    return res
+    return res[:MAX_CORES]
 
 
 def meminfo(ex) -> dict:

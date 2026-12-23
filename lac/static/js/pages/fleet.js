@@ -19,6 +19,7 @@ addStrings({
   'fl.r.missing': ['Could not read: {m}', '읽지 못함: {m}'], 'fl.m.mem': ['memory', '메모리'], 'fl.m.disks': ['filesystems', '파일시스템'], 'fl.m.failed': ['services', '서비스'],
   'fl.c.auth_failed': ['Key rejected', '키 인증 실패'], 'fl.c.unreachable': ['No SSH connection', 'SSH 연결 불가'], 'fl.c.timeout': ['Timed out', '응답 시간 초과'],
   'fl.c.host_key_unknown': ['Host key not trusted', '호스트 키 미신뢰'], 'fl.c.host_key_changed': ['Host key CHANGED', '호스트 키 변경됨'], 'fl.c.ssh_error': ['SSH error', 'SSH 오류'],
+  'fl.c.too_much_output': ['Answer too large', '응답이 너무 큼'],
   'fl.win_avg': ['{n} s average', '{n}초 평균'], 'fl.win_now': ['{n} s sample, not judged', '{n}초 순간값 · 판정 제외'],
   'fl.was': ['Last value {v}', '이전 값 {v}'], 'fl.last_at': ['as of {t}', '{t} 기준'], 'fl.never': ['never collected', '수집한 적 없음'], 'fl.now': ['collected {t}', '{t} 수집'],
   'fl.updated': ['Updated {t} · every {s} s while this page is open', '{t} 갱신 · 이 화면이 열려 있는 동안 {s}초 간격'],

@@ -11,6 +11,7 @@ import re
 
 from .. import managed
 from .. import validators as V
+from ..executor import few
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import command_step
 
@@ -74,14 +75,15 @@ def settings(ex) -> list[dict]:
 
 def state(ex, q: str = "") -> dict:
     conf = settings(ex)
+    boot: dict[str, list] = {}
+    for c in conf:
+        boot.setdefault(c["key"], []).append(c)
     keys = list(COMMON)
     if q:
         r = ex.run(["sysctl", "-a", "-N"])
         keys = [k for k in r.stdout.split() if q in k][:200]
-    for c in conf:
-        if c["key"] not in keys and (not q or q in c["key"]):
-            keys.append(c["key"])
-    rows = [{"key": k, "value": live(ex, k), "boot": [c for c in conf if c["key"] == k]} for k in keys]
+    keys = list(dict.fromkeys(keys + [k for k in boot if not q or q in k]))
+    rows = [{"key": k, "value": live(ex, k), "boot": boot.get(k, [])} for k in few(ex, keys)]
     return {"rows": [r for r in rows if r["value"] is not None or r["boot"]], "lac_file": LAC_FILE}
 
 

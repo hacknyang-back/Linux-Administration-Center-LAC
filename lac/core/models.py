@@ -8,6 +8,10 @@ from typing import Any
 STATUSES = ("success", "failed", "no_change", "permission_required", "unsupported",
             "confirmation_required", "invalid", "conflict")   # conflict: the file changed since it was opened (editor)
 
+class TooMuch(ValueError):
+    """An answer with more in it than any healthy machine has: working through it would take LAC minutes or gigabytes."""
+
+
 MASK = "********"
 
 
@@ -28,6 +32,7 @@ class ExecResult:
     privileged: bool = False
     stdin_display: str | None = None   # masked description of stdin, if any
     api: str | None = None             # e.g. "pyzipper.AESZipFile" for kind == "api"
+    truncated: bool = False            # the command printed more than LAC keeps (LocalExecutor.run): stdout is only its beginning
 
     @property
     def ok(self) -> bool:

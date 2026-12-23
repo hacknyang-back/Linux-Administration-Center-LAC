@@ -76,6 +76,7 @@ class Step:
     timeout: float = 120
     env: dict | None = None
     cwd: str | None = None
+    limits: dict = field(default_factory=dict)   # max_output / max_memory / keep_running for executor.run
 
     @property
     def display(self) -> str:
@@ -121,7 +122,7 @@ class Guard:
     retype: str | None = None
 
     def to_dict(self, lang: str) -> dict:
-        return {"level": self.level, "message": tr(self.message, lang), "retype": self.retype}
+        return {"level": self.level, "message": tr(self.message, lang)[:3000], "retype": self.retype}
 
 
 @dataclass

@@ -3,11 +3,15 @@
 이 문서는 **지금의 상태와, 그 상태에 이르기까지의 영역별 상태표**다. 전체 흐름은 [개발 역사](docs/DEVELOPMENT_JOURNEY.md), 작업 이유와 결정은 [DEV_LOG.md](DEV_LOG.md),
 버전별 변경은 [CHANGELOG.md](CHANGELOG.md), 검증 결과는 [VERIFICATION.md](VERIFICATION.md).
 
-**Current release: v1.2.3 (2026-12-23)** — upgrade instructions only: `install.sh` and the guides sent users of v1.1.0 or older to v1.2.0.
+**Current release: v1.2.4 (2026-12-23)** — security update: GPG on managed servers no longer uses root, the output of managed servers is bounded, swap files
+only where nobody else can replace them. `lac/core` changed, so the root helper must be reinstalled. Scope: [CHANGELOG.md](CHANGELOG.md) [1.2.4]; evidence:
+[VERIFICATION.md](VERIFICATION.md) "v1.2.4 release"; still to be done: [docs/TO_VERIFY.md](docs/TO_VERIFY.md); what comes next: the roadmap in [docs/DEVELOPMENT_JOURNEY.md](docs/DEVELOPMENT_JOURNEY.md) §11. The 10 security areas were not assessed again.
+
+**Previous release: v1.2.3 (2026-12-23)** — upgrade instructions only: `install.sh` and the guides sent users of v1.1.0 or older to v1.2.0.
 `lac/`, `lac/core` and the root helper are those of v1.2.2. Scope: [CHANGELOG.md](CHANGELOG.md) [1.2.3]; evidence:
 [VERIFICATION.md](VERIFICATION.md) "v1.2.3 release"; still to be done on real machines: [docs/TO_VERIFY.md](docs/TO_VERIFY.md).
 
-**Previous release: v1.2.2 (2026-12-23)** — security update: 17 defects fixed (5 medium, 12 low). `lac/core` changed, so the root helper must be
+**Earlier: v1.2.2 (2026-12-23)** — security update: 17 defects fixed (5 medium, 12 low). `lac/core` changed, so the root helper must be
 reinstalled. Scope: [CHANGELOG.md](CHANGELOG.md) [1.2.2]; evidence: [VERIFICATION.md](VERIFICATION.md) "v1.2.2 release"; checks still to be done on
 real machines: [docs/TO_VERIFY.md](docs/TO_VERIFY.md). The 10 security areas were not assessed again.
 

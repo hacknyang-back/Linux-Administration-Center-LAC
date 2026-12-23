@@ -22,9 +22,9 @@ from ..core import cronexpr, guide
 from ..core import registry as R
 from ..core import validators as V
 from ..core.audit import AuditLog
-from ..core.executor import LocalExecutor, trace
+from ..core.executor import MAX_ITEMS, LocalExecutor, trace
 from ..core.inventory import ROLES, Inventory, key_to_compare, parse_keyscan
-from ..core.models import ActionResult
+from ..core.models import ActionResult, TooMuch
 from ..core import remote as RM
 from ..core.queries import accounts as QA
 from ..core.queries import files as QF
@@ -109,13 +109,14 @@ def create_app(s: Settings | None = None) -> FastAPI:
         if host not in allowed_hosts:   # DNS-rebinding protection for a localhost-bound admin tool
             return JSONResponse({"detail": "host not allowed"}, status_code=421)
         target = request.headers.get(TARGET_HEADER, "local") or "local"
-        request.state.server = None
+        request.state.server, request.state.budget = None, None
         if target != "local" and request.url.path.startswith("/api/") and not request.url.path.startswith(TARGET_FREE):
             if not request.url.path.startswith(REMOTE_OK):
                 return JSONResponse({"detail": "target_unsupported"}, status_code=409)
             request.state.server = st.inventory.get(target)
             if not request.state.server:
                 return JSONResponse({"detail": "unknown target"}, status_code=404)
+            request.state.budget = RM.Budget() if request.method == "GET" else None          # a page, not an action
         if request.url.path.startswith("/api/") and request.method in ("POST", "PUT", "PATCH", "DELETE") \
                 and request.url.path not in ("/api/login", "/api/setup"):
             sess = st.auth.get_session(request.cookies.get(COOKIE))
@@ -142,16 +143,22 @@ def create_app(s: Settings | None = None) -> FastAPI:
             raise HTTPException(401, "login required")
         return sess
 
-    def ex_for(request: Request):
+    def ssh_for(request: Request):
+        """The selected server, or None for this machine. All reads of one page share the page's budget."""
         srv = getattr(request.state, "server", None)
-        return RM.SSHExecutor(srv, st.inventory, st.executor) if srv else st.executor
+        ex = RM.SSHExecutor(srv, st.inventory, st.executor) if srv else None
+        if ex:
+            ex.budget = request.state.budget
+        return ex
+
+    def ex_for(request: Request):
+        return ssh_for(request) or st.executor
 
     def runner_for(request: Request) -> Runner:
-        srv = getattr(request.state, "server", None)
-        if not srv:
+        ex = ssh_for(request)
+        if not ex:
             return st.runner
-        return Runner(RM.SSHExecutor(srv, st.inventory, st.executor), audit, s.app_user, str(s.state_dir), st.rollbacks,
-                      manager=st.executor)
+        return Runner(ex, audit, s.app_user, str(s.state_dir), st.rollbacks, manager=st.executor)
 
     def sampler_for(request: Request):
         srv = getattr(request.state, "server", None)
@@ -159,12 +166,16 @@ def create_app(s: Settings | None = None) -> FastAPI:
             return st.sampler
         key = (srv["id"], srv["updated"])
         if key not in remote_samplers:
-            remote_samplers[key] = QS.Sampler(ex_for(request))
+            remote_samplers[key] = QS.Sampler(RM.SSHExecutor(srv, st.inventory, st.executor))      # lives longer than this page
         return remote_samplers[key]
 
     @app.exception_handler(RM.RemoteError)
     async def remote_error(request: Request, exc: RM.RemoteError):
         return JSONResponse({"detail": f"remote:{exc.kind}", "message": str(exc)}, status_code=502)
+
+    @app.exception_handler(TooMuch)
+    async def too_much(request: Request, exc: TooMuch):
+        return JSONResponse({"detail": "remote:too_much_output", "message": str(exc)}, status_code=502)
 
     def traced(fn, *a, **kw) -> dict:
         with trace() as calls:
@@ -901,20 +912,24 @@ def create_app(s: Settings | None = None) -> FastAPI:
         u = QA.user(ex, ex.user if getattr(ex, "remote", False) else s.app_user)
         d = V.abs_path(dir) if dir else f"{u['home'] if u else '/tmp'}/LAC-Backups"
         def q():
-            items = []
-            if ex.is_dir(d):
-                for e in ex.list_dir(d):
-                    if e["name"].endswith(".lac.json"):
-                        try:
-                            m = _plain_manifest(_json.loads(ex.read_text(e["path"])))
-                            m["manifest_path"] = e["path"]
-                            m["archive_path"] = e["path"][: -len(".lac.json")]
-                            m["archive_exists"] = ex.exists(m["archive_path"])
-                            items.append(m)
-                        except (ValueError, OSError):
-                            pass
+            items, there, not_read = [], ex.is_dir(d), 0
+            if there:
+                files = ex.list_dir(d)
+                names = {e["path"] for e in files}
+                found = sorted((e for e in files if e["name"].endswith(".lac.json")), key=lambda e: e["mtime"], reverse=True)
+                if getattr(ex, "remote", False):                   # one ssh command each: the newest, and the page says how many more there are
+                    not_read, found = max(0, len(found) - MAX_ITEMS), found[:MAX_ITEMS]
+                for e in found:
+                    try:
+                        m = _plain_manifest(_json.loads(ex.read_text(e["path"])))
+                        m["manifest_path"] = e["path"]
+                        m["archive_path"] = e["path"][: -len(".lac.json")]
+                        m["archive_exists"] = m["archive_path"] in names
+                        items.append(m)
+                    except (ValueError, OSError):
+                        pass
             items.sort(key=lambda m: m.get("created", ""), reverse=True)
-            return {"dir": d, "exists": ex.is_dir(d), "backups": items}
+            return {"dir": d, "exists": there, "backups": items, "not_read": not_read}
         return traced(q)
 
     # ------------------------------------------------------------------ audit & guide

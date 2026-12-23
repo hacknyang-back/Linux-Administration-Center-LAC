@@ -401,8 +401,8 @@ try:
             do("storage.fstab_remove", {"mountpoint": "/mnt/lac-test-loop"}, confirm=True)
             check("/etc/fstab back to its original content", open("/etc/fstab").read() == fstab0)
             do("storage.umount", {"mountpoint": "/mnt/lac-test-loop"}, confirm=True)   # cleanup entry stays: a re-run is no_change
-            print("\n== swap file (64 MiB in /var/tmp, not persisted)")
-            sw = "/var/tmp/lac-test-swap"
+            print("\n== swap file (64 MiB in /, not persisted)")
+            sw = "/lac-test-swap"
             do("swap.file_create", {"path": sw, "size_mb": 64, "persist": False}, confirm=True)
             cleanup.insert(0, ("swap.file_remove", {"path": sw}))
             cleanup.insert(0, ("swap.off", {"path": sw}))

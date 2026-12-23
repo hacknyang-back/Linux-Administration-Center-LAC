@@ -6,6 +6,8 @@ membership = explicit members (getent group) + users whose passwd GID equals the
 """
 from __future__ import annotations
 
+from ..models import TooMuch
+
 
 def _getent(ex, db: str, key: str | None = None) -> list[list[str]]:
     argv = ["getent", db] + ([key] if key else [])
@@ -32,18 +34,15 @@ def login_defs(ex) -> dict:
 
 
 def shells(ex) -> list[str]:
-    out = []
+    out = {}          # in the order of the file, each once
     try:
         for line in ex.read_text("/etc/shells").splitlines():
             line = line.strip()
-            if line and not line.startswith("#") and line not in out:
-                out.append(line)
+            if line and not line.startswith("#"):
+                out[line] = None
     except OSError:
-        out = ["/bin/bash", "/bin/sh"]
-    for extra in ("/usr/sbin/nologin", "/bin/false"):
-        if extra not in out:
-            out.append(extra)
-    return out
+        out = {"/bin/bash": None, "/bin/sh": None}
+    return list(out | {"/usr/sbin/nologin": None, "/bin/false": None})
 
 
 def passwd_entries(ex, name: str | None = None) -> list[dict]:
@@ -76,6 +75,12 @@ def group(ex, name: str) -> dict | None:
     return e[0] if e else None
 
 
+def _memberships(n: int):
+    """Thousands of accounts and groups with the same number or name: every one of them would list all the others."""
+    if n > 1_000_000:
+        raise TooMuch(f"{n:,} group memberships")
+
+
 def list_users(ex, lock_status: dict | None = None) -> dict:
     defs = login_defs(ex)
     users = passwd_entries(ex)
@@ -85,6 +90,7 @@ def list_users(ex, lock_status: dict | None = None) -> dict:
     for g in groups:
         for m in g["members"]:
             supp.setdefault(m, []).append(g["name"])
+    _memberships(sum(len(supp.get(u["name"], ())) for u in users))
     for u in users:
         u["primary_group"] = gid_name.get(u["gid"], str(u["gid"]))
         u["groups"] = sorted(set(supp.get(u["name"], [])) - {u["primary_group"]})
@@ -99,8 +105,12 @@ def list_groups(ex) -> dict:
     defs = login_defs(ex)
     users = passwd_entries(ex)
     groups = group_entries(ex)
+    by_gid: dict[int, list[str]] = {}
+    for u in users:
+        by_gid.setdefault(u["gid"], []).append(u["name"])
+    _memberships(sum(len(by_gid.get(g["gid"], ())) for g in groups))
     for g in groups:
-        primary = [u["name"] for u in users if u["gid"] == g["gid"]]
+        primary = list(by_gid.get(g["gid"], ()))
         g["primary_members"] = primary                    # from /etc/passwd GID
         g["all_members"] = sorted(set(primary) | set(g["members"]))
         g["system"] = not (defs["GID_MIN"] <= g["gid"] <= defs["GID_MAX"]) or g["gid"] == 0

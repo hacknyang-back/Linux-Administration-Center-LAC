@@ -25,7 +25,7 @@ STATE = {"*": "selected", "+": "combined", "-": "not combined", "?": "unreachabl
 def parse_kv(text: str) -> dict:
     out = {}
     for ln in text.splitlines():
-        m = re.match(r"^\s*([A-Za-z][\w ]*?)\s*[=:]\s*(.*)$", ln)
+        m = re.match(r"^\s*([A-Za-z][\w \t]*)[=:]\s*(.*)$", ln)
         if m:
             out[m.group(1).strip()] = m.group(2).strip()
     return out

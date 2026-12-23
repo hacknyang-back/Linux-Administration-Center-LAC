@@ -25,11 +25,12 @@ def parse(text: str) -> dict:
         if len(left) < 2:
             continue
         user, host, tty, start, rest = left[0], left[-1], " ".join(left[1:-1]), m.group(1), ln[m.end():].strip()
-        end = re.match(r"-\s+(.+?)\s+\((.+)\)$", rest)
-        fin = end.group(1).strip() if end else None
+        fin, _, dur = rest[1:-1].strip().partition(" (") if rest[:2] in ("- ", "-\t") and rest[-1] == ")" else ("", "", "")
+        end = bool(fin and dur)          # "- END (DURATION)"
+        fin = fin.strip() if end else None
         iso = bool(fin and ISO.search(" " + fin))
         rows.append({"user": user, "tty": tty, "host": host, "start": start, "end": fin if iso else None,
-                     "duration": end.group(2) if end else None,
+                     "duration": dur if end else None,
                      "state": "active" if rest.startswith("still logged in") else (fin if end and not iso else "" if end else rest.strip("- ")),
                      "kind": "boot" if user in ("reboot", "shutdown") else "login"})
     return {"rows": rows, "since": since}

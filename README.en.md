@@ -5,7 +5,7 @@
   <p>Manage real Linux servers from the browser, and see the <b>real command, result and system structure</b> behind every action.</p>
   <p>English · <a href="README.md">한국어</a></p>
   <p>
-    <img src="https://img.shields.io/badge/version-1.2.3-3EC08A" alt="version 1.2.3">
+    <img src="https://img.shields.io/badge/version-1.2.4-3EC08A" alt="version 1.2.4">
     <img src="https://img.shields.io/badge/Ubuntu-22.04_LTS-E95420?logo=ubuntu&logoColor=white" alt="Ubuntu 22.04 LTS">
     <img src="https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white" alt="Python 3.10">
     <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache License 2.0">
@@ -40,6 +40,15 @@ Not colour themes: **menu, header and dashboard layout differ.** Data, commands,
 | **Ember** (default) — large figures and one verdict | ![Ember light dashboard](docs/screenshots/v1.2.0/ember.webp) | ![Ember dark dashboard](docs/screenshots/v1.2.0/ember-dark.webp) |
 | **Orbit** — labelled menu, three columns, for moving between screens | ![Orbit light dashboard](docs/screenshots/v1.2.0/orbit.webp) | ![Orbit dark dashboard](docs/screenshots/v1.2.0/orbit-dark.webp) |
 | **Classic** — the v1.1.0 screen | ![Classic light dashboard](docs/screenshots/v1.2.0/classic.webp) | ![Classic dark dashboard](docs/screenshots/v1.2.0/classic-dark.webp) |
+
+### v1.2.4 security update
+
+> **Update if you run v1.2.3 or older.** After `./run.sh update`, **reinstall the root helper** with the `setup-privileged.sh` command it prints; root actions are refused until then.
+
+- GPG encryption and decryption on a managed server run as the SSH account, without root. The results belong to that account.
+- The answers of managed servers have a size limit. Beyond it LAC stops reading and shows "Answer too large".
+- A backup into a shared folder can no longer be swapped and read by another account while it is written.
+- No swap file in a folder where other accounts can create files (`/tmp` and `/var/tmp` included). Details: [changelog (Korean)](CHANGELOG.md).
 
 ### v1.2.3 upgrade instructions fixed
 
@@ -129,6 +138,9 @@ LAC began on 2026-12-04 with one brief: manage a real Linux system from the brow
 | **12-17** **v1.2.1** | systemd bottleneck fixed (service and timer reads), running state apart from boot setting, second round of efficiency work | isolated real systemd 47/47, browser 27/27, [v1.2.1](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.1) |
 | **12-23** **v1.2.2** | security update: 17 defects fixed, root helper must be reinstalled | 629 automated tests ([results and limits](VERIFICATION.md)), real 22.04 VM not checked yet, [v1.2.2](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.2) |
 | **12-23** **v1.2.3** | upgrade instructions of the installer and the guides fixed | [v1.2.3](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.3) |
+| **12-23** **v1.2.4** | security update: GPG on managed servers without root, bounded output of servers, root helper must be reinstalled | [verification record](VERIFICATION.md), [v1.2.4](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.4) |
+
+**Next**: fixes from the classroom (ongoing), then [use on two real Ubuntu 22.04 machines with real services](docs/TO_VERIFY.md) (planned for February and March 2027), then a new assessment of the 10 security areas, then Phase 6 Docker (planned only). See the [roadmap (Korean)](docs/DEVELOPMENT_JOURNEY.md#11-로드맵-2026-12-23).
 
 Goals, implementation, problems solved, verification and sources for each stage: **[development history](docs/DEVELOPMENT_JOURNEY.md)** (Korean). In the original records the early roadmap has Phases 4, 5 and 6 only; no Phases 1–3 or 7–10 were made up.
 
@@ -136,15 +148,15 @@ Goals, implementation, problems solved, verification and sources for each stage:
 
 Supported: **Ubuntu 22.04 LTS (x86_64)**, a normal account with sudo.
 
-The current release is **[v1.2.3](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.3)**. On a new Ubuntu, run this from top to bottom.
+The current release is **[v1.2.4](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.4)**. On a new Ubuntu, run this from top to bottom.
 
 ```bash
 # 1. base packages
 sudo apt update && sudo apt install -y wget python3-venv openssh-client
 
-# 2. download and check ("lac-1.2.3.tar.gz: OK")
+# 2. download and check ("lac-1.2.4.tar.gz: OK")
 mkdir -p ~/lac && cd ~/lac
-V=1.2.3
+V=1.2.4
 wget https://github.com/hacknyang-back/linux-administration-center/releases/download/v$V/lac-$V.tar.gz
 wget https://github.com/hacknyang-back/linux-administration-center/releases/download/v$V/SHA256SUMS
 sha256sum -c SHA256SUMS && tar xzf lac-$V.tar.gz && cd lac-$V
@@ -162,7 +174,7 @@ sudo loginctl enable-linger $USER
 
 Then open **http://127.0.0.1:18710** and create the administrator (there is no default password). LAC listens on `127.0.0.1` only, so the server's IP address does not answer (by design; no firewall port to open). From another computer, keep `ssh -N -L 18710:127.0.0.1:18710 USER@HOST` running (same port on both sides; the server needs `openssh-server`) and open the same address there. Up to v1.1.0 the default port is 8000.
 
-- **Upgrading from v1.2.0 or newer**: run `./run.sh update` in the folder you use now (it installs the latest release). Coming from v1.2.1 or older, also run the `setup-privileged.sh` command it prints at the end.
+- **Upgrading from v1.2.0 or newer**: run `./run.sh update` in the folder you use now (it installs the latest release). Then run the `setup-privileged.sh` command it prints at the end.
 - **Upgrading from v1.1.0 or older**: `LAC_PORT=18710 ./run.sh update`. The default port moved from 8000 to 18710; without `LAC_PORT` the health check fails and the update rolls itself back (the database is restored). Then reinstall the helper as it tells you, and point SSH tunnels and Tailscale Serve at 18710 — [upgrade guide](docs/UPGRADE.md)
 - Registering remote servers (compare the host-key fingerprint, then test): [installation, section 5](docs/INSTALLATION.md)
 

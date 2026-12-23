@@ -16,9 +16,21 @@ import re
 import shlex
 import time
 
-from .executor import ExecError, _record, get_executor
+from .executor import MIB, ExecError, _record, get_executor, listing
 from .models import ActionResult, CheckResult, ExecResult, join_argv
 from .registry import Step, T, tr
+
+
+# One answer of a server (stdout + stderr); more is refused as "too_much_output". Parsed lines and JSON need many times their size.
+SSH_OUTPUT = 8 * MIB
+SSH_LISTING = 64 * MIB             # the few commands that list a whole archive, folder tree or journal: about 800,000 paths
+SSH_SMALL = 2 * MIB                # state as JSON (lsblk, findmnt, ip …)
+MAX_LINES = 300_000                # of an answer larger than any file LAC reads (2 MB), listings excepted: many short lines cost most
+PAGE_LINES = MAX_LINES * 7         # of all answers for one page, and of one listing
+MAX_ENTRIES = 200_000              # entries of one folder or archive that LAC keeps: about 2 KiB of memory each
+# Ansible keeps the whole answer of a server in its own memory, and its worker goes on doing so after LAC has given up on it.
+# The limits apply to every ansible run: what LAC keeps of its report, and the data memory of ansible and its workers.
+ANSIBLE_LIMITS = {"max_output": 8 * MIB, "max_memory": 1024 * MIB}
 
 
 class RemoteError(ExecError):
@@ -55,10 +67,34 @@ def classify_ssh(r: ExecResult) -> str | None:
 
 
 _FTYPE = {"d": "dir", "f": "file", "l": "link"}
+PATH_MAX = 4096
+
+
+class Budget:
+    """What LAC takes from a server for ONE page, all answers together. The limit of an answer alone does not hold a server back that
+    names thousands of files and fills every one of them. Not for actions: what was begun is finished and checked."""
+
+    def __init__(self, size: int = SSH_LISTING, lines: int = PAGE_LINES, commands: int = 5000, seconds: float = 300):
+        self.size, self.lines, self.commands, self.end = size, lines, commands, time.monotonic() + seconds
+
+    def begin(self) -> str | None:
+        """Why no further command may start."""
+        self.commands -= 1
+        return "commands" if self.commands < 0 else "time" if time.monotonic() > self.end else "bytes" if self.size <= 0 else None
+
+    def add(self, r: ExecResult, lines: int):
+        self.size -= len(r.stdout) + len(r.stderr)
+        self.lines -= lines
+
+
+def too_much(what: str) -> RemoteError:
+    return RemoteError("too_much_output", ExecResult(kind="exec", display="", returncode=125, stderr=what))
 
 
 class SSHExecutor:
     remote = True
+    max_output, listing_output, small_output = SSH_OUTPUT, SSH_LISTING, SSH_SMALL
+    budget: Budget | None = None
 
     def __init__(self, server: dict, inventory, local=None):
         self.server, self.inv = server, inventory
@@ -73,7 +109,10 @@ class SSHExecutor:
 
     # ---------------------------------------------------------------- processes
     def run(self, argv, *, stdin=None, timeout: float = 60, env: dict | None = None, cwd: str | None = None,
-            stdin_display: str | None = None, pass_fds: tuple = (), record: bool = True) -> ExecResult:
+            stdin_display: str | None = None, pass_fds: tuple = (), record: bool = True, max_output: int | None = None,
+            keep_running: bool = False) -> ExecResult:
+        """max_output, keep_running: as in LocalExecutor.run, but an answer that was cut raises RemoteError("too_much_output")
+        instead of being returned. With keep_running the beginning is returned, marked `truncated`."""
         if not isinstance(argv, (list, tuple)) or not argv or not all(isinstance(a, str) for a in argv):
             raise ExecError("argv must be a non-empty list of strings")
         if pass_fds:
@@ -92,15 +131,28 @@ class SSHExecutor:
         if record:
             _record(display)
         ssh = self.ssh_argv()
-        r = self.local.run(ssh + [real], stdin=stdin, timeout=timeout, record=False)
+        limits = {"max_output": max_output or self.max_output, "keep_running": keep_running}
+        most_lines = MAX_LINES if limits["max_output"] <= self.max_output else PAGE_LINES
+        if self.budget:
+            if why := self.budget.begin():
+                raise too_much(f"this page needs too much from {self.target} ({why}); stopped before: {display[:300]}")
+            limits["max_output"] = min(limits["max_output"], self.budget.size)
+        r = self.local.run(ssh + [real], stdin=stdin, timeout=timeout, record=False, **limits)
         if r.returncode == -13 and not r.stdout:
             # OpenSSH connection sharing race: the master (ControlPersist) exits as this client attaches, and the client dies
             # of SIGPIPE before anything was asked. Every command run here only reads, so ask again on a connection of its own.
             own = ssh.index("--")          # first -o wins in ssh, so the override goes first
             r = self.local.run([ssh[0], "-o", "ControlPath=none", *ssh[1:own], *ssh[own:], real], stdin=stdin, timeout=timeout,
-                               record=False)
+                               record=False, **limits)
         r.display, r.stdin_display = display, stdin_display
-        kind = classify_ssh(r)
+        lines = r.stdout.count("\n")
+        many = len(r.stdout) > 2_100_000 and lines > most_lines
+        if self.budget:
+            self.budget.add(r, lines)
+            many |= self.budget.lines < 0
+        if many and not r.truncated and not keep_running:
+            raise too_much(f"{self.target} answered with too many lines ({lines:,}): {display[:300]}")
+        kind = "too_much_output" if r.truncated and not keep_running else classify_ssh(r)
         if kind:
             raise RemoteError(kind, r)
         return r
@@ -133,7 +185,7 @@ class SSHExecutor:
         return self.read_text(path, max_bytes).encode()
 
     def read_text(self, path: str, max_bytes: int = 2_000_000) -> str:
-        r = self.run(["head", "-c", str(max_bytes), "--", path])
+        r = self.run(["head", "-c", str(max_bytes), "--", path], max_output=max_bytes + 65536)      # + stderr
         if r.returncode:
             self._fail(r, path)
         return r.stdout
@@ -151,7 +203,8 @@ class SSHExecutor:
 
     def realpath(self, path: str) -> str:
         r = self.run(["readlink", "-m", "--", path])     # -m: also for paths that do not exist yet
-        return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else path
+        real = r.stdout.removesuffix("\n")
+        return real if r.returncode == 0 and real.startswith("/") and len(real) <= PATH_MAX else path     # shown and stored in the audit log
 
     def is_dir(self, path: str) -> bool:
         return self.run(["test", "-d", path]).returncode == 0
@@ -179,9 +232,11 @@ class SSHExecutor:
         # The access of the SSH account to each entry comes from the same call (r/w or -), not from one ssh per entry.
         r = self.run(["find", "-H", path, "-mindepth", "1", "-maxdepth", "1", "(", "-readable", "-printf", "r", "-o", "-printf", "-", ")",
                       "(", "-writable", "-printf", "w", "-o", "-printf", "-", ")", "-printf",
-                      "|%s|%T@|%U|%G|%u|%g|%m|%M|%i|%n|%y|%Y|%p|%l\\0"])
+                      "|%s|%T@|%U|%G|%u|%g|%m|%M|%i|%n|%y|%Y|%p|%l\\0"], **listing(self))
         if r.returncode and not r.stdout:
             self._fail(r, path)
+        if r.stdout.count("\0") > MAX_ENTRIES:
+            raise too_much(f"{path}: more than {MAX_ENTRIES:,} entries, too many to show")
         out = []
         for rec in r.stdout.split("\0"):
             if not rec:
@@ -238,7 +293,7 @@ def ansible_step(ctx, module: str, args: dict, become: bool = False, timeout: fl
              + (" and uses sudo (--become) there." if become else "."),
              f"관리 서버에서 ANSIBLE_CONFIG={inv.ansible_cfg} 로 실행되며, Ansible 이 SSH 로 {ex.address} 에 접속"
              + ("하여 그곳에서 sudo(--become)를 사용합니다." if become else "합니다."))
-    return Step(argv, env={"ANSIBLE_CONFIG": str(inv.ansible_cfg)}, timeout=timeout, note=note)
+    return Step(argv, env={"ANSIBLE_CONFIG": str(inv.ansible_cfg)}, timeout=timeout, note=note, limits=ANSIBLE_LIMITS)
 
 
 # '=> {json}' for most modules; 'rc=N >>' + raw output for command/shell
@@ -249,6 +304,8 @@ def command_step(ctx, argv: list[str], become: bool = False, stdin: str | None =
     """ansible.builtin.command with an argv list (no shell) — for tools without an idempotent module (gpasswd, kill).
     stdin travels inside the module arguments, so it must never carry a secret."""
     args = {"argv": argv}
+    if any(re.search(r"^~|\$[A-Za-z_{]", x) for x in argv):      # a file can be called '$HOME': Ansible would put the value there
+        args["expand_argument_vars"] = False                  # (ansible-core 2.16+; an older one refuses the step)
     if stdin is not None:
         assert stdin, "Ansible passes no stdin for an empty string; the command would wait on an open stdin"
         args |= {"stdin": stdin, "stdin_add_newline": False}
@@ -283,7 +340,7 @@ def ansible_outcome(stdout: str) -> dict:
         data, _ = json.JSONDecoder().raw_decode(stdout, m.end() + 1)
     except ValueError:
         data = {}
-    return {"state": state, "changed": bool(data.get("changed")),
+    return {"state": state, "changed": bool(data.get("changed", state == "changed")),       # no JSON: its end was cut
             # MODULE FAILURE hides the cause (e.g. "sudo: a password is required") in module_stdout/stderr
             "msg": " ".join(str(data[k]).strip() for k in ("msg", "stderr", "module_stderr", "module_stdout")
                             if data.get(k))[:500], "host": m.group(1)}
@@ -328,6 +385,8 @@ STATUS_TEXT = {
     "host_key_changed": T("The host key CHANGED since it was trusted. Possible reinstall or man-in-the-middle: LAC refuses to connect.",
                           "신뢰한 이후 호스트 키가 바뀌었습니다. 재설치 또는 중간자 공격일 수 있어 LAC 는 접속을 거부합니다."),
     "ssh_error": T("SSH failed.", "SSH 오류."),
+    "too_much_output": T("The server answered with far more data than the question needs. LAC stopped reading and used none of it.",
+                         "서버가 필요한 것보다 훨씬 많은 데이터를 보냈습니다. LAC 는 읽기를 멈췄고 그 응답을 쓰지 않았습니다."),
 }
 
 
@@ -359,7 +418,7 @@ def test_server(inv, server: dict, lang: str = "en", local=None) -> ActionResult
         become = "yes" if r.returncode == 0 else "no"
         if inv.ansible_bin:
             st = ansible_step(type("C", (), {"executor": ex})(), "ansible.builtin.ping", {}, timeout=90)
-            a = local.run(st.argv, env=st.env, timeout=st.timeout)
+            a = local.run(st.argv, env=st.env, timeout=st.timeout, **st.limits)
             res.steps.append(a)
             o = ansible_outcome(a.stdout)
             ansible = "ok" if a.returncode == 0 and o["state"] == "success" else "failed"
@@ -393,14 +452,16 @@ def test_server(inv, server: dict, lang: str = "en", local=None) -> ActionResult
     return res
 
 
-def secret_file(ctx, a: dict, content: str, tag: str) -> tuple[list[Step], list[Step], str]:
+def secret_file(ctx, a: dict, content: str, tag: str, folder: str = "/root", become: bool = True) -> tuple[list[Step], list[Step], str]:
     """Get a secret to a remote command without any command line or Ansible argument holding it: the manager writes it to
     a 0600 file in its state dir, ansible.builtin.copy (src=path) sends the file over SSH to a 0600 root file on the target.
+    become=False, for a command that runs as the SSH account: the file is that account's own; `folder` must be private to it.
     Returns (send_steps, cleanup_steps, remote_path); put cleanup at the end of the plan AND into Action.undo.
     The random name is kept in `a` so plan and undo (built separately) agree on it."""
     import secrets as _s
     name = a.setdefault("_secret_name", f"lac-secret-{tag}-{_s.token_hex(6)}")
-    local, remote = os.path.join(ctx.state_dir, name), f"/root/{name}"
+    local, remote = os.path.join(ctx.state_dir, name), f"{folder}/{name}"
+    owner = {"owner": "root", "group": "root"} if become else {}
 
     def write():
         os.makedirs(ctx.state_dir, mode=0o700, exist_ok=True)
@@ -414,7 +475,7 @@ def secret_file(ctx, a: dict, content: str, tag: str) -> tuple[list[Step], list[
             os.unlink(local)
         return f"removed {local}"
     send = [Step(api=write, api_label=f"write the secret to {local} (0600 on the manager, not shown)"),
-            ansible_step(ctx, "ansible.builtin.copy", {"src": local, "dest": remote, "mode": "0600", "owner": "root", "group": "root"}, become=True)]
-    cleanup = [ansible_step(ctx, "ansible.builtin.file", {"path": remote, "state": "absent"}, become=True),
+            ansible_step(ctx, "ansible.builtin.copy", {"src": local, "dest": remote, "mode": "0600", **owner}, become=become)]
+    cleanup = [ansible_step(ctx, "ansible.builtin.file", {"path": remote, "state": "absent"}, become=become),
                Step(api=unlink, api_label=f"remove {local}")]
     return send, cleanup, remote

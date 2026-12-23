@@ -27,8 +27,9 @@ addStrings({
   'srv.st.new': ['Not tested', '미검사'], 'srv.st.ok': ['Connected', '연결됨'], 'srv.st.auth_failed': ['Key rejected', '키 인증 실패'],
   'srv.st.unreachable': ['Unreachable', '연결 불가'], 'srv.st.host_key_unknown': ['Host key not trusted', '호스트 키 미신뢰'],
   'srv.st.host_key_changed': ['Host key CHANGED', '호스트 키 변경됨'], 'srv.st.ssh_error': ['SSH error', 'SSH 오류'],
+  'srv.st.too_much_output': ['Answer too large', '응답이 너무 큼'],
   cli_equiv_remote: ['Ansible ran a module on the server; this is the Linux command with the same effect (not executed).', 'Ansible 이 서버에서 모듈을 실행했습니다. 아래는 같은 효과의 Linux 명령입니다 (실행되지 않음).'],
-  'tg.all': ['All servers', '전체 서버'], 'tg.down': ['Cannot reach {name}', '{name} 에 연결할 수 없습니다'], 'tg.check': ['Test the connection', '연결 테스트'],
+  'tg.all': ['All servers', '전체 서버'], 'tg.down': ['Cannot reach {name}', '{name} 에 연결할 수 없습니다'], 'tg.too_much': ['{name} answered with more than this page can show', '{name} 의 응답이 이 화면에 표시할 수 있는 양을 넘었습니다'], 'tg.check': ['Test the connection', '연결 테스트'],
   'srv.st.timeout': ['Timed out', '응답 시간 초과'], 'tg.switch_local': ['Switch to this server (local)', '이 서버(로컬)로 전환'], 'tg.gone': ['The selected server was removed; switched back to local.', '선택한 서버가 삭제되어 로컬로 전환했습니다.'],
 });
 // pages whose API reads/changes follow the selected target (see REMOTE_OK in lac/web/app.py)
@@ -311,8 +312,8 @@ async function route() {
     if (my !== navSeq) return;
     const remote = String(e.detail || '').match(/^remote:(\w+)/);
     if (remote && state.target) {   // the selected server cannot be reached: say which one and why, offer the way back
-      clear(mainEl, h('div.card', h('div.card-body', h('div.empty', icon('globe'), h('h3', t('tg.down', { name: state.target.name })),
-        h('p.small.muted', `${state.target.user}@${state.target.host}:${state.target.port} · ${t('srv.st.' + remote[1]) || remote[1]}`),
+      clear(mainEl, h('div.card', h('div.card-body', h('div.empty', icon('globe'), h('h3', t(remote[1] === 'too_much_output' ? 'tg.too_much' : 'tg.down', { name: state.target.name })),
+        h('p.small.muted', `${state.target.user}@${state.target.host}:${state.target.port} · ${t('srv.st.' + remote[1]) || remote[1]}`), e.reason && remote[1] === 'too_much_output' ? h('p.tiny.muted.mono', { style: { maxWidth: '760px', overflowWrap: 'anywhere' } }, e.reason) : null,
         h('div.row', { style: { gap: '8px', justifyContent: 'center', flexWrap: 'wrap' } },
           h('button.btn.primary', { onclick: () => route() }, icon('refresh', 'sm'), t('refresh')),
           h('a.btn', { href: '#/fleet' }, icon('gauge', 'sm'), t('nav.fleet')),
