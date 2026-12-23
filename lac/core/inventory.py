@@ -93,6 +93,20 @@ def parse_keyscan(text: str) -> list[dict]:
     return keys
 
 
+KEY_FILES = (("ssh-ed25519", "ed25519"), ("ecdsa-", "ecdsa"), ("ssh-rsa", "rsa"))
+
+
+def key_to_compare(keys: list[dict]) -> dict | None:
+    """The ONE scanned key the administrator is asked to compare and LAC then trusts (ed25519, else ECDSA, else RSA), with the
+    command that prints its fingerprint on the server. Whoever sits in the middle can pass on the server's real ed25519 key
+    and add an RSA key of their own: trusting every scanned key after a comparison of one would trust theirs too."""
+    for prefix, name in KEY_FILES:
+        for k in keys:
+            if k["type"].startswith(prefix):
+                return {**k, "compare": f"ssh-keygen -lf /etc/ssh/ssh_host_{name}_key.pub"}
+    return None
+
+
 def runtime_dir() -> str:
     """Short private directory for SSH ControlMaster sockets (unix socket paths must be < 108 bytes)."""
     base = os.environ.get("XDG_RUNTIME_DIR")

@@ -23,7 +23,7 @@ from ..core import registry as R
 from ..core import validators as V
 from ..core.audit import AuditLog
 from ..core.executor import LocalExecutor, trace
-from ..core.inventory import ROLES, Inventory, parse_keyscan
+from ..core.inventory import ROLES, Inventory, key_to_compare, parse_keyscan
 from ..core.models import ActionResult
 from ..core import remote as RM
 from ..core.queries import accounts as QA
@@ -1062,19 +1062,21 @@ def create_app(s: Settings | None = None) -> FastAPI:
         trusted = set(srv["host_keys"].splitlines())
         for k in keys:
             k["trusted"] = k["line"] in trusted
-        return {"step": r.to_dict(), "keys": keys, "changed": bool(trusted) and not any(k["trusted"] for k in keys)}
+        key = key_to_compare(keys)        # only the key that is compared is offered and trusted
+        return {"step": r.to_dict(), "keys": [key] if key else [], "changed": bool(trusted) and not any(k["trusted"] for k in keys)}
 
     @app.post("/api/servers/{sid}/hostkey/trust")
     def servers_trust(sid: int, body: dict, sess=Depends(require)):
         srv = _server(sid)
         want = {str(x) for x in body.get("fingerprints") or []}
-        r, keys = _scan(srv)        # re-scan: trust only keys that still match what the admin compared
-        lines = [k["line"] for k in keys if k["fingerprint"] in want]
+        r, keys = _scan(srv)        # re-scan: trust only the key that still matches what the admin compared
+        key = key_to_compare(keys)
+        lines = [key["line"]] if key and key["fingerprint"] in want else []
         if not want or not lines:
             raise HTTPException(409, "fingerprint_mismatch")
         st.inventory.set_host_keys(srv["id"], lines)
         aid = _audit_inventory("server.trust_hostkey", f"Trust host key of {srv['name']}", srv, sess["username"],
-                               "Trusted: " + ", ".join(sorted(want)), [r])
+                               "Trusted: " + key["fingerprint"], [r])
         return {"ok": True, "trusted": len(lines), "audit_id": aid}
 
     @app.post("/api/servers/{sid}/test")

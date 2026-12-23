@@ -156,7 +156,7 @@ export async function render(root, ctx) {
       r.keys.length ? h('div.card', r.keys.map(k => h('div.check', h('div.ico', { class: k.trusted ? 'ok' : '' }, icon(k.trusted ? 'check' : 'key', 'sm')),
         h('div.body', h('b', k.type), k.trusted ? h('span.badge.ok', { style: { marginLeft: '6px' } }, t('srv.trusted')) : null, h('div', h('code', k.fingerprint))))))
         : h('div.guard.deny', icon('alert'), h('div', t('srv.no_keys'))),
-      h('div.small', { style: { marginTop: '12px' } }, t('srv.compare')), cmdLine('ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub', 'edu'),
+      h('div.small', { style: { marginTop: '12px' } }, t('srv.compare')), r.keys.length ? cmdLine(r.keys[0].compare, 'edu') : null,
       h('label.row', { style: { gap: '8px', marginTop: '12px' } }, chk, t('srv.compared')));
     trustBtn.onclick = async () => {
       trustBtn.disabled = true;
