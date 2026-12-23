@@ -8,7 +8,9 @@ LAC manages UFW, offers a dedicated nft table (inet lac_filter) for nft practice
 """
 from __future__ import annotations
 
+import ipaddress
 import re
+import shlex
 
 from .. import validators as V
 from ..registry import Action, Check, Guard, Param, Step, T, register
@@ -77,16 +79,88 @@ def _rule_argv(a, delete=False) -> list[str]:
     return argv
 
 
+def _hits(port: str, mgmt: set[str]) -> bool:
+    """port ('22', '20:30' or nft's '20-30') includes one of the management ports."""
+    lo, _, hi = port.replace("-", ":").partition(":")
+    return any(int(lo) <= int(p) <= int(hi or lo) for p in mgmt)
+
+
+def _mgmt_ports(ctx) -> set[str]:
+    return MGMT_PORTS | ({str(ctx.executor.server["port"])} if getattr(ctx.executor, "remote", False) else set())
+
+
+def parse_added(line: str) -> dict | None:
+    """One line of `ufw show added` as rule_add arguments; None for forms LAC does not write (route rules, application names)."""
+    try:
+        t = shlex.split(line)
+    except ValueError:
+        return None
+    if len(t) < 3 or t[0] != "ufw" or t[1] not in ("allow", "deny", "reject", "limit"):
+        return None
+    r = {"rule": t[1], "direction": "in", "interface": "", "proto": "any", "source": "any", "destination": "any", "port": ""}
+    t = t[2:]
+    if t[0] in ("in", "out"):
+        r["direction"] = t.pop(0)
+    m = re.fullmatch(r"([0-9:]+)(?:/(tcp|udp))?", t[0]) if t else None
+    if m:
+        r["port"], r["proto"] = m.group(1), m.group(2) or "any"
+        t = t[1:]
+    side = None
+    while t:
+        k = t.pop(0)
+        if k in ("log", "log-all"):
+            continue
+        if k not in ("on", "from", "to", "port", "proto", "comment") or not t:
+            return None
+        v = t.pop(0)
+        if k == "on":
+            r["interface"] = v
+        elif k == "proto":
+            r["proto"] = v
+        elif k in ("from", "to"):
+            side = "source" if k == "from" else "destination"
+            r[side] = v
+        elif k == "port":
+            if side != "destination":
+                return None                  # source port: LAC has no such rule
+            r["port"] = v
+    return r
+
+
+def _same_match(a, ctx) -> dict | None:
+    """An existing rule for the same traffic. ufw REPLACES it (allow 22/tcp + deny 22/tcp = deny only), and the auto-rollback,
+    which deletes the new rule, would leave neither: on a default-deny host that closes the port the old rule kept open."""
+    r = ctx.executor.run(root_argv(ctx, ["ufw", "show", "added"]))
+    if r.returncode != 0:
+        return None
+
+    def key(x):
+        def net(v):
+            try:
+                return "any" if not v or v == "any" else str(ipaddress.ip_network(v, strict=False))
+            except ValueError:
+                return v
+        return x["direction"], x["interface"] or "", x["proto"], net(x["source"]), net(x["destination"]), x["port"] or ""
+    rules = [x for x in map(parse_added, r.stdout.splitlines()) if x]
+    return next((x for x in rules if key(x) == key(a)), None)
+
+
 def _rule_guards(a, ctx):
     g = []
+    if ctx.in_helper or getattr(ctx.executor, "remote", False):      # needs root: checked right before running, as in _num_guards
+        old = _same_match(a, ctx)
+        if old:
+            g.append(Guard("deny", T(f"UFW already has a rule for this traffic ({old['rule']}). Adding this one would replace it, and "
+                                     "auto-rollback could not bring it back. Delete the existing rule first.",
+                                     f"같은 대상의 UFW 규칙({old['rule']})이 이미 있습니다. 추가하면 기존 규칙이 바뀌고 자동 롤백으로 "
+                                     "되돌릴 수 없습니다. 기존 규칙을 먼저 삭제하세요.")))
     if a["port"] and ":" in a["port"] and a["proto"] == "any":
         g.append(Guard("deny", T("A port range needs proto tcp or udp.", "포트 범위에는 tcp 또는 udp 프로토콜이 필요합니다.")))
     blocking = a["rule"] in ("deny", "reject")
-    mgmt = MGMT_PORTS | ({str(ctx.executor.server["port"])} if getattr(ctx.executor, "remote", False) else set())
     if blocking and a["direction"] == "out":
         g.append(Guard("retype", T("Blocking OUTBOUND traffic can cut this machine's connections (updates, DNS, remote sessions).",
                                    "발신(OUT) 차단은 이 컴퓨터의 연결(업데이트, DNS, 원격 세션)을 끊을 수 있습니다."), retype=a["rule"]))
-    if blocking and a["direction"] == "in" and (not a["port"] or a["port"] in mgmt):
+    if blocking and a["direction"] == "in" and (not a["port"] or _hits(a["port"], _mgmt_ports(ctx))):
         g.append(Guard("retype", T("This may block management access (SSH 22 / LAC 18710).",
                                    "관리 접속(SSH 22 / LAC 18710)이 차단될 수 있습니다."), retype=a["rule"]))
     return g
@@ -248,7 +322,7 @@ register(Action(
     verify=lambda a, ctx: [Check(T("Rule in nft list table", "nft 테이블에 규칙 존재"), ["nft", "-a", "list", "table", "inet", "lac_filter"],
                                  lambda r: f"dport {a['port']}" in r.stdout and a["verdict"] in r.stdout, privileged=True)],
     guards=lambda a, ctx: [Guard("retype", T("Dropping management ports may block access.", "관리 포트를 drop 하면 접속이 막힐 수 있습니다."), retype="drop")]
-    if a["verdict"] == "drop" and a["port"] in MGMT_PORTS else [],
+    if a["verdict"] == "drop" and _hits(a["port"], _mgmt_ports(ctx)) else [],
     rollback=lambda a, ctx: ("firewall.nft_table_delete", {})
     if ctx.executor.run(root_argv(ctx, ["nft", "list", "table", "inet", "lac_filter"])).returncode != 0 else None,
 ))
