@@ -141,6 +141,10 @@ def path_guards(path: str, verb: dict, recursive: bool = False, ex=None, follow:
         g.append(Guard("retype", T(f"{shown} is an important system path. {verb['en']} it may break the system.",
                                    f"{shown} 는 중요한 시스템 경로입니다. {verb['ko']} 시스템이 손상될 수 있습니다."),
                        retype=os.path.basename(norm) or "/"))
+    elif real:
+        # not a system path, but not the path on screen either: a link in a shared folder can lead into another account's home
+        g.append(Guard("confirm", T(f"{path} is or goes through a symbolic link: what changes is {real[0]}.",
+                                    f"{path} 는 심볼릭 링크이거나 링크를 거칩니다. 실제로 바뀌는 것은 {real[0]} 입니다.")))
     elif recursive and os.path.normpath(path).count("/") <= 2:
         g.append(Guard("confirm", T(f"Recursive change on a top-level directory ({path}).",
                                     f"상위 디렉터리({path})에 재귀적으로 적용합니다.")))

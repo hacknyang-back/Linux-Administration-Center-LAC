@@ -141,6 +141,11 @@ register(Action(
 ))
 
 
+def _shown(a, ctx) -> str:
+    real = policy.resolved(a["path"], ctx.executor)
+    return f"{a['path']} (→ {real[0]})" if real else a["path"]
+
+
 def _clear_plan(a, ctx):
     return [Step(["setfacl", "-b", a["path"]])]
 
@@ -151,8 +156,8 @@ register(Action(
     summary=T("setfacl -b FILE removes every extended entry (and the default ACL); only owner/group/other bits remain.",
               "setfacl -b 파일 은 확장 항목과 기본 ACL 을 모두 지우고 소유자/그룹/기타 비트만 남깁니다."),
     params=[PATH],
-    guards=lambda a, ctx: _hard(a["path"], ctx) or [Guard("confirm", T(f"All ACL entries of {a['path']} will be removed.",
-                                                                   f"{a['path']} 의 모든 ACL 항목이 삭제됩니다."))],
+    guards=lambda a, ctx: _hard(a["path"], ctx) or [Guard("confirm", T(f"All ACL entries of {_shown(a, ctx)} will be removed.",
+                                                                   f"{_shown(a, ctx)} 의 모든 ACL 항목이 삭제됩니다."))],
     plan=_clear_plan, remote=same_argv(_clear_plan, become=_needs_priv_change),
     verify=lambda a, ctx: [Check(T("getfacl shows only user::/group::/other::", "getfacl 에 user::/group::/other:: 만 남음"),
                                  _getfacl(a["path"]),
