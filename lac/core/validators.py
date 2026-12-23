@@ -78,7 +78,8 @@ def mode(v: str, field: str = "mode") -> str:
 
 def package(v: str, field: str = "package") -> str:
     v = str(v).strip()
-    if not PKG_RE.match(v):
+    # apt reads "name-" as "remove name": installing "sudo-" would remove sudo, without the warning that package.remove gives
+    if not PKG_RE.fullmatch(v) or v.split(":")[0].endswith("-"):
         raise ValidationError(field, "invalid Debian package name")
     return v
 
