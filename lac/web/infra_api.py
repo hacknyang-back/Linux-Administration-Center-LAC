@@ -829,6 +829,7 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
     @app.get("/api/infra/mariadb")
     def infra_mariadb(request: Request, sess=Depends(require)):
         from ..core.actions import web as WB
+        from ..core.actions.mariadb import listed_db
         ex, lang = ex_for(request), lang_of(request)
         out = {"installed": ex.which("mariadb") is not None}
         if out["installed"]:
@@ -845,7 +846,7 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
                         "users": table(2, ("user", "host", "global")), "variables": pairs(3), "status": pairs(4),
                         # bytes of data + indexes per database (information_schema; NULL = no tables yet)
                         "sizes": None if rows[6] is None else {x[0]: int(x[1]) if x[1].isdigit() else 0 for x in rows[6] if len(x) > 1},
-                        "grants": table(5, ("user", "host", "db", "level")),
+                        "grants": None if rows[5] is None else [{**g, "db": listed_db(g["db"])} for g in table(5, ("user", "host", "db", "level"))],
                         "processlist": None if rows[7] is None else [
                             {k: None if v == "NULL" else v for k, v in zip(("id", "user", "host", "db", "command", "time", "state"), x)}
                             for x in rows[7] if len(x) == 7],

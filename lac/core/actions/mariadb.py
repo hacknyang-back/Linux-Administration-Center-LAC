@@ -152,15 +152,38 @@ register(Action(
 
 
 # ------------------------------------------------------------------ grants (database level only: `db`.*)
+def _revoke(a) -> Step:
+    """Removes the exact grant and also one that an earlier LAC wrote as a pattern; 1141 = that form was not granted."""
+    names = dict.fromkeys([_pattern(a["database"]), a["database"]])
+    body = " ".join(f"REVOKE ALL PRIVILEGES ON `{n}`.* FROM {acct(a)};" for n in names)
+    if len(names) == 1:
+        return sql(body.rstrip(";"))
+    return Step(["mariadb", "-N", "-B", "--delimiter=//", "-e",
+                 f"BEGIN NOT ATOMIC DECLARE CONTINUE HANDLER FOR 1141 BEGIN END; {body} END//"])
+
+
 def _need_user(a, ctx):
     if not user_exists(ctx, a):
         raise V.ValidationError("user", f"{acct(a)} does not exist; create the account first")
 
+def _pattern(db: str) -> str:
+    """The database part of GRANT/REVOKE is a LIKE pattern: `shop_1` also matches shopA1, and `mysq_` matches mysql."""
+    return db.replace("_", "\\_")
+
+
+def listed_db(stored: str) -> str:
+    """mysql.db.Db as the batch client prints it (a backslash doubled) → the database name, so a listed grant can be shown and revoked by name."""
+    return stored.replace("\\\\", "\\").replace("\\_", "_").replace("\\%", "%")
+
+
 def _grant_check(a, present):
     want = PRIVS[a["privileges"]] if present else None
+    pat = _pattern(a["database"])
+    exact = {f"ON `{pat}`.*", f"ON `{pat}`.*".replace("\\", "\\\\")}      # the batch client prints a backslash doubled
     def ok(out):
-        line = next((ln for ln in out.splitlines() if f"ON `{a['database']}`.*" in ln), "")
-        return (want in line) if present else not line
+        if not present:       # neither the exact grant nor an older one written as a pattern
+            return not any(x in out for x in {*exact, f"ON `{a['database']}`.*"})
+        return any(want in ln for ln in out.splitlines() if any(x in ln for x in exact))
     return query_check(T(f"SHOW GRANTS FOR {acct(a)}", f"SHOW GRANTS FOR {acct(a)}"), f"SHOW GRANTS FOR {acct(a)}", ok)
 
 
@@ -174,8 +197,8 @@ register(Action(
     guards=lambda a, ctx: [Guard("deny", T("System database or account.", "시스템 데이터베이스/계정입니다."))]
     if a["database"] in SYSTEM_DBS or a["user"] in SYSTEM_USERS else [],
     precheck=lambda a, ctx: _need_user(a, ctx),
-    plan=lambda a, ctx: [sql(f"GRANT {PRIVS[a['privileges']]} ON `{a['database']}`.* TO {acct(a)}")],
-    remote=same_argv(lambda a, ctx: [sql(f"GRANT {PRIVS[a['privileges']]} ON `{a['database']}`.* TO {acct(a)}")]),
+    plan=lambda a, ctx: [sql(f"GRANT {PRIVS[a['privileges']]} ON `{_pattern(a['database'])}`.* TO {acct(a)}")],
+    remote=same_argv(lambda a, ctx: [sql(f"GRANT {PRIVS[a['privileges']]} ON `{_pattern(a['database'])}`.* TO {acct(a)}")]),
     verify=lambda a, ctx: [_grant_check(a, True)],
 ))
 
@@ -186,7 +209,6 @@ register(Action(
     params=[Param("user", required=True, validate=_user), Param("host", default="localhost", validate=_host),
             Param("database", required=True, validate=_db)],
     guards=lambda a, ctx: [Guard("confirm", T(f"{acct(a)} loses access to {a['database']}.", f"{acct(a)} 가 {a['database']} 에 접근할 수 없게 됩니다."))],
-    plan=lambda a, ctx: [sql(f"REVOKE ALL PRIVILEGES ON `{a['database']}`.* FROM {acct(a)}")],
-    remote=same_argv(lambda a, ctx: [sql(f"REVOKE ALL PRIVILEGES ON `{a['database']}`.* FROM {acct(a)}")]),
+    plan=lambda a, ctx: [_revoke(a)], remote=same_argv(lambda a, ctx: [_revoke(a)]),
     verify=lambda a, ctx: [_grant_check({**a, "privileges": "all"}, False)],
 ))
