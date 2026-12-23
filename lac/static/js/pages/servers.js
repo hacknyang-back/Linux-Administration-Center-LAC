@@ -200,15 +200,19 @@ export async function render(root, ctx) {
 
   async function bulkService(ids) {
     const servers = data.items.filter(s => ids.includes(s.id));
+    let shown = null;      // the values the previews on screen were made with: only these are run
+    const stale = () => { shown = null; runBtn.disabled = true; clear(out); };      // the form changed: preview again
     const form = buildForm([{ name: 'unit', label: t('srv.bulk_unit'), required: true, placeholder: 'nginx.service' },
-      { name: 'verb', label: t('srv.bulk_verb'), type: 'select', default: 'restart', options: ['start', 'stop', 'restart', 'reload', 'enable', 'disable'].map(v => ({ value: v, label: v })) }]);
+      { name: 'verb', label: t('srv.bulk_verb'), type: 'select', default: 'restart', options: ['start', 'stop', 'restart', 'reload', 'enable', 'disable'].map(v => ({ value: v, label: v })) }], {}, stale);
     const out = h('div');
     let previews = [], retypeInp = null;
     const runBtn = h('button.btn.primary', { disabled: true }, icon('play', 'sm'), t('srv.bulk_run', { n: servers.length }));
     const prevBtn = h('button.btn', { onclick: async () => {
-      const v = form.values();
+      const v = shown = { ...form.values() };
       runBtn.disabled = true; clear(out, loading());
-      previews = await Promise.all(servers.map(s => api.preview(`service.${v.verb}`, { unit: v.unit }, String(s.id)).catch(e => ({ ok: false, error: e.detail || String(e) }))));
+      const got = await Promise.all(servers.map(s => api.preview(`service.${v.verb}`, { unit: v.unit }, String(s.id)).catch(e => ({ ok: false, error: e.detail || String(e) }))));
+      if (shown !== v) return;      // changed while the previews were loading
+      previews = got;
       const retype = previews.flatMap(p => (p.guards || []).filter(g => g.level === 'retype'));
       const want = retype.length ? retype[0].retype : null;
       const upd = () => { runBtn.disabled = !confirmChk.checked || !previews.some(p => p.ok) || (want && retypeInp.value.trim() !== want); };
@@ -221,7 +225,8 @@ export async function render(root, ctx) {
       want ? h('div.field', h('label', t('retype_to_confirm', { name: want })), retypeInp) : null);
     } }, icon('eye', 'sm'), t('srv.bulk_preview'));
     runBtn.onclick = async () => {
-      const v = form.values();
+      const v = shown;
+      if (!v) return;
       runBtn.disabled = true; clear(runBtn, h('span.spinner'), ' ', t('running'));
       const results = await Promise.all(servers.map((s, i) => previews[i].ok
         ? api.run(`service.${v.verb}`, { unit: v.unit }, { confirm: true, confirm_text: retypeInp && retypeInp.value.trim() ? retypeInp.value.trim() : null }, String(s.id)).catch(e => ({ status: 'failed', target: s.name, message: e.detail, steps: [], checks: [] }))
