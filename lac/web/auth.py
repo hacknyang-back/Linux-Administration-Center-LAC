@@ -150,6 +150,10 @@ class AuthStore:
                 c.execute("UPDATE sessions SET last_seen = ? WHERE token_hash = ?", (now, _h(token)))
         return dict(row)
 
+    def delete_all_sessions(self) -> None:
+        with self._conn() as c:
+            c.execute("DELETE FROM sessions")
+
     def delete_session(self, token: str | None) -> None:
         if token:
             with self._conn() as c:

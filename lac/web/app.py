@@ -78,6 +78,9 @@ def create_app(s: Settings | None = None) -> FastAPI:
     rollbacks.attach(runner)
     inv = Inventory(s.data_dir, s.ansible_bin)
     st = State(s, ex, audit, AuthStore(s.db_path, s.session_hours), runner, QS.Sampler(ex), rollbacks, inv)
+    # While LAC is stopped any local account can listen on its port, and an open browser tab then sends it the session cookie.
+    # A cookie from before this start is therefore worth nothing: log in again.
+    st.auth.delete_all_sessions()
     remote_samplers: dict = {}
     apt_state = AptCache()            # `apt list --upgradable` (~0.8 s), reused while dpkg status, apt lists and /etc/apt are unchanged
     unit_files = UnitFileCache()      # boot settings of all units, read outside PID 1 and kept while no unit file changes (lac/web/unitcache.py)
@@ -224,8 +227,14 @@ def create_app(s: Settings | None = None) -> FastAPI:
 
     @app.post("/api/password")
     def change_password(body: dict, sess=Depends(require)):
+        key = f"password|{sess['username']}"        # same limit as the login: a borrowed session must not become a password oracle
+        wait = st.auth.locked_for(key)
+        if wait:
+            raise HTTPException(429, f"locked:{wait}")
         if not st.auth.check_password(sess["username"], str(body.get("current", ""))):
-            raise HTTPException(403, "current password is wrong")
+            lock = st.auth.register_failure(key)
+            raise HTTPException(429 if lock else 403, f"locked:{lock}" if lock else "current password is wrong")
+        st.auth.clear_failures(key)
         prob = password_problem(str(body.get("new", "")))
         if prob:
             raise HTTPException(400, f"password: {prob}")
