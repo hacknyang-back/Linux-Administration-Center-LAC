@@ -156,7 +156,9 @@ def processes(ex) -> list[dict]:
             continue
         out.append({"pid": int(p[0]), "ppid": int(p[1]), "user": p[2], "cpu": float(p[3]), "mem": float(p[4]),
                     "rss": int(p[5]) * 1024, "stat": p[6], "ni": p[7], "elapsed": int(p[8]), "comm": p[9],
-                    "args": p[10] if len(p) > 10 else p[9], "kernel": p[10].startswith("[") if len(p) > 10 else False})
+                    "args": p[10] if len(p) > 10 else p[9],
+                    # by parent, not by the "[name]" look: any program can give itself such a name and would be hidden from the list
+                    "kernel": int(p[0]) == 2 or int(p[1]) == 2})
     return out
 
 
@@ -263,6 +265,25 @@ PRIORITIES = ["emerg", "alert", "crit", "err", "warning", "notice", "info", "deb
 SINCE_RE = re.compile(r"^(today|yesterday|now|-\d+(s|min|m|h|d|w)|\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?)$")
 
 
+def _field(j: dict, key: str, default=""):
+    """One journal field as text. Any local account can log through /run/systemd/journal/socket with fields of its own choice:
+    a field sent twice arrives as a list, and binary data as a list of byte values."""
+    v = j.get(key, default)
+    if isinstance(v, list):
+        if v and all(isinstance(x, int) and 0 <= x < 256 for x in v):
+            return bytes(v).decode(errors="replace")
+        return "\n".join(bytes(x).decode(errors="replace") if isinstance(x, list) and all(isinstance(b, int) and 0 <= b < 256 for b in x)
+                         else str(x) for x in v)
+    return default if v is None else v
+
+
+def _int_field(j: dict, key: str, default: int) -> int:
+    try:
+        return int(_field(j, key, default))
+    except (TypeError, ValueError):
+        return default
+
+
 def journal(ex, unit=None, priority=None, since=None, until=None, grep=None, lines=200, kernel=False, boot=False,
             identifier=None) -> dict:
     argv = ["journalctl", "--no-pager", "-o", "json", "-n", str(max(1, min(int(lines), 5000)))]
@@ -289,12 +310,13 @@ def journal(ex, unit=None, priority=None, since=None, until=None, grep=None, lin
             j = json.loads(line)
         except ValueError:
             continue
-        msg = j.get("MESSAGE", "")
-        if isinstance(msg, list):
-            msg = bytes(msg).decode(errors="replace")
-        entries.append({"ts": int(j.get("__REALTIME_TIMESTAMP", 0)) / 1e6, "priority": int(j.get("PRIORITY", 6) or 6),
-                        "ident": j.get("SYSLOG_IDENTIFIER") or j.get("_COMM", ""), "unit": j.get("_SYSTEMD_UNIT", ""),
-                        "pid": j.get("_PID", ""), "message": msg, "host": j.get("_HOSTNAME", "")})
+        if not isinstance(j, dict):
+            continue
+        # one entry that cannot be read must not hide all the others
+        pri = _int_field(j, "PRIORITY", 6)
+        entries.append({"ts": _int_field(j, "__REALTIME_TIMESTAMP", 0) / 1e6, "priority": pri if 0 <= pri <= 7 else 6,
+                        "ident": _field(j, "SYSLOG_IDENTIFIER") or _field(j, "_COMM"), "unit": _field(j, "_SYSTEMD_UNIT"),
+                        "pid": _field(j, "_PID"), "message": _field(j, "MESSAGE"), "host": _field(j, "_HOSTNAME")})
     entries.reverse()
     return {"entries": entries, "command": argv, "returncode": r.returncode, "stderr": r.stderr.strip()[:500]}
 
