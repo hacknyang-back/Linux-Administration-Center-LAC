@@ -1,4 +1,4 @@
-"""Swap: swap files (dd → chmod 600 → mkswap → swapon, optional /etc/fstab line), swapon / swapoff, removal.
+"""Swap: swap files (empty 0600 file → dd → mkswap → swapon, optional /etc/fstab line), swapon / swapoff, removal.
 
 State from `swapon --show --bytes --raw` (what the kernel uses) and /etc/fstab (what comes back at boot). A swap partition is
 made with storage.format fstype=swap (mkswap). Turning off a swap that LAC did not create (e.g. the installer's /swapfile)
@@ -91,12 +91,16 @@ def _fstab_step(ctx, path, present: bool):
 
 def _create_plan(a, ctx):
     p = a["path"]
-    argvs = [["dd", "if=/dev/zero", f"of={p}", "bs=1M", f"count={a['size_mb']}", "status=none"],
-             ["chmod", "600", "--", p], ["mkswap", "--", p], ["swapon", "--", p]]
+    # 0600 before the first byte: with dd first the file is 0644 until chmod, and whoever opened it in between keeps a
+    # descriptor that reads every page swapped out later.
+    argvs = [["install", "-m", "600", "--", "/dev/null", p],
+             ["dd", "if=/dev/zero", f"of={p}", "bs=1M", f"count={a['size_mb']}", "conv=notrunc", "status=none"],
+             ["mkswap", "--", p], ["swapon", "--", p]]
     if getattr(ctx.executor, "remote", False):
         return [command_step(ctx, x, become=True) for x in argvs] + ([_fstab_step(ctx, p, True)] if a["persist"] else [])
-    notes = [T("a swap file must be fully allocated (no holes), so dd writes zeros", "스왑 파일은 빈 곳 없이 할당돼야 하므로 dd 로 0 을 씁니다"),
-             T("only root may read swap: it can hold any process's memory", "스왑에는 모든 프로세스의 메모리가 담길 수 있어 root 만 읽게 합니다"),
+    notes = [T("only root may read swap: it can hold any process's memory, so the file is private before it is filled",
+               "스왑에는 모든 프로세스의 메모리가 담길 수 있어, 채우기 전에 root 만 읽는 파일로 만듭니다"),
+             T("a swap file must be fully allocated (no holes), so dd writes zeros", "스왑 파일은 빈 곳 없이 할당돼야 하므로 dd 로 0 을 씁니다"),
              T("write the swap signature", "스왑 서명을 씁니다"), T("the kernel starts using it", "커널이 사용을 시작합니다")]
     return [Step(x, note=n, timeout=1800) for x, n in zip(argvs, notes)] + ([_fstab_step(ctx, p, True)] if a["persist"] else [])
 
@@ -114,10 +118,10 @@ def _in_fstab(path, present=True):
 
 register(Action(
     id="swap.file_create", area="storage", title=T("Create swap file", "스왑 파일 만들기"), risk="medium", privileged=True, helper=True,
-    commands=["dd", "chmod", "mkswap", "swapon", "findmnt"],
-    summary=T("dd if=/dev/zero of=FILE bs=1M count=N; chmod 600 FILE; mkswap FILE; swapon FILE — and FILE none swap sw 0 0 in "
+    commands=["install", "dd", "mkswap", "swapon", "findmnt"],
+    summary=T("install -m 600 /dev/null FILE; dd if=/dev/zero of=FILE bs=1M count=N conv=notrunc; mkswap FILE; swapon FILE — and FILE none swap sw 0 0 in "
               "/etc/fstab to keep it after a reboot.",
-              "dd if=/dev/zero of=파일 bs=1M count=N; chmod 600 파일; mkswap 파일; swapon 파일 — 재부팅 후에도 쓰려면 /etc/fstab 에 "
+              "install -m 600 /dev/null 파일; dd if=/dev/zero of=파일 bs=1M count=N conv=notrunc; mkswap 파일; swapon 파일 — 재부팅 후에도 쓰려면 /etc/fstab 에 "
               "파일 none swap sw 0 0 을 추가합니다."),
     params=[Param("path", kind="path", required=True, validate=_new_file), Param("size_mb", kind="int", default=256, validate=_size),
             Param("persist", kind="bool", default=False)],
