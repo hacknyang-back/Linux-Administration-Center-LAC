@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 
 from .registry import Step, T
 from .remote import ansible_step, command_step
@@ -37,26 +36,45 @@ def blocks(text: str, c: str = "#") -> dict[str, str]:
     return {m.group(1): m.group(2) for m in re.finditer(rf"^{c} BEGIN LAC (.+)\n(.*?)^{c} END LAC \1$", text, re.S | re.M)}
 
 
+def write_beside(path: str, suffix: str, data: bytes, like: os.stat_result | None, mode: int = 0o644, keep_times: bool = False) -> str:
+    """Write <path><suffix> as a NEW file with the owner and mode of `like`, and return its name.
+
+    Root does this in folders that a service account may write to (/var/lib/bind is root:bind 0775). A symlink planted at
+    that name must not be followed: the old name is removed, the file is created with O_EXCL|O_NOFOLLOW, and owner and mode
+    are set on the open descriptor, never through the name."""
+    tmp = path + suffix
+    try:
+        os.unlink(tmp)
+    except FileNotFoundError:
+        pass
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+        f.flush()
+        if like:
+            os.fchown(f.fileno(), like.st_uid, like.st_gid)
+        os.fchmod(f.fileno(), like.st_mode & 0o7777 if like else mode)
+        if like and keep_times:
+            os.utime(f.fileno(), ns=(like.st_atime_ns, like.st_mtime_ns))
+    return tmp
+
+
 def apply_local(ex, path: str, mid: str, block: str | None, validate: list[str] | None = None, mode: int = 0o644, c: str = "#") -> str:
     """Write the block into `path` (validated candidate -> rename). Raises RuntimeError with the validator output."""
     old = open(path).read() if os.path.exists(path) else ""
     new = replace_block(old, mid, block, c)
     if new == old:
         return f"{path}: block '{mid}' already as requested (unchanged)"
-    tmp = f"{path}.lac-new"
-    with open(tmp, "w") as f:
-        f.write(new)
     st = os.stat(path) if os.path.exists(path) else None
-    os.chmod(tmp, st.st_mode & 0o7777 if st else mode)
-    if st:
-        os.chown(tmp, st.st_uid, st.st_gid)
+    tmp = write_beside(path, ".lac-new", new.encode(errors="surrogateescape"), st, mode)
     if validate:
         r = ex.run([a.replace("%s", tmp) for a in validate])
         if r.returncode != 0:
             os.unlink(tmp)
             raise RuntimeError(f"validation failed ({' '.join(validate)}), file not changed:\n{(r.stdout + r.stderr).strip()}")
     if st:
-        shutil.copy2(path, f"{path}.lac-bak")
+        with open(path, "rb") as f:
+            write_beside(path, ".lac-bak", f.read(), st, keep_times=True)
     os.replace(tmp, path)
     return f"{path}: block '{mid}' {'removed' if block is None else 'written'}" + (" (backup .lac-bak)" if st else " (new file)")
 

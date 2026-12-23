@@ -250,12 +250,7 @@ def bump_local(ex, path: str, old: int, zone: str) -> str:
     new, n = re.subn(SOA_SERIAL + str(old) + r"\b", lambda m: m.group(1) + str(old + 1), text, count=1, flags=re.S)
     if not n:
         raise RuntimeError(f"SOA serial {old} not found in {path} (changed meanwhile?)")
-    st = os.stat(path)
-    tmp = path + ".lac-new"
-    with open(tmp, "w") as f:
-        f.write(new)
-    os.chmod(tmp, st.st_mode & 0o7777)
-    os.chown(tmp, st.st_uid, st.st_gid)
+    tmp = managed.write_beside(path, ".lac-new", new.encode(errors="surrogateescape"), os.stat(path))
     r = ex.run(["named-checkzone", zone, tmp])
     if r.returncode != 0:
         os.unlink(tmp)
