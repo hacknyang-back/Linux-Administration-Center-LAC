@@ -8,10 +8,12 @@ from .. import cronexpr
 from ..actions import network as NET
 from ..actions import scheduler as CRON
 from ..actions import storage as STO
+from ..executor import listing, small
+from ..models import TooMuch
 
 
 def _json(ex, argv, default):
-    r = ex.run(argv)
+    r = ex.run(argv, **small(ex))
     try:
         return json.loads(r.stdout) if r.stdout.strip() else default
     except ValueError:
@@ -126,10 +128,10 @@ def firewall(ex, read_result=None) -> dict:
                               "v6": "(v6)" in text})
         info["ufw_rules"] = rules
     if nft is not None:
-        tables = re.findall(r"^table (\w+) (\S+) \{", nft, re.M)
-        info["nft_tables"] = [{"family": f, "name": n, "ufw_chains": len(re.findall(r"chain ufw6?-", _table_block(nft, f, n)))} for f, n in tables]
+        tables = _nft_tables(nft)
+        info["nft_tables"] = [{"family": f, "name": n, "ufw_chains": len(re.findall(r"chain ufw6?-", text))} for (f, n), text in tables.items()]
         info["nft_ruleset"] = nft
-        info["nft_lac_table"] = _table_block(nft, "inet", "lac_filter")
+        info["nft_lac_table"] = tables.get(("inet", "lac_filter"), "")
         info["nft_ufw_chain_count"] = len(re.findall(r"chain ufw6?-", nft))
     if ipt is not None:
         info["iptables_rules"] = ipt
@@ -141,9 +143,17 @@ def firewall(ex, read_result=None) -> dict:
     return info
 
 
-def _table_block(nft: str, fam: str, name: str) -> str:
-    m = re.search(rf"^table {fam} {re.escape(name)} \{{.*?^\}}", nft, re.M | re.S)
-    return m.group(0) if m else ""
+def _nft_tables(nft: str) -> dict[tuple[str, str], str]:
+    """{(family, name): "table … { … }"}: a table ends at the first '}' at the beginning of a line."""
+    out, head, start = {}, None, 0
+    for m in re.finditer(r"^(?:table (\w+) (\S+) \{|\})", nft, re.M):
+        if m[1]:
+            head, start = (m[1], m[2]), m.start()
+            out.setdefault(head, "")
+        elif head:
+            out[head] = out[head] or nft[start:m.end()]
+            head = None
+    return out
 
 
 # ------------------------------------------------------------------ processes & ports
@@ -265,6 +275,9 @@ PRIORITIES = ["emerg", "alert", "crit", "err", "warning", "notice", "info", "deb
 SINCE_RE = re.compile(r"^(today|yesterday|now|-\d+(s|min|m|h|d|w)|\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?)$")
 
 
+MAX_ENTRY = 1 << 20          # one journal entry as JSON
+
+
 def _field(j: dict, key: str, default=""):
     """One journal field as text. Any local account can log through /run/systemd/journal/socket with fields of its own choice:
     a field sent twice arrives as a list, and binary data as a list of byte values."""
@@ -274,7 +287,7 @@ def _field(j: dict, key: str, default=""):
             return bytes(v).decode(errors="replace")
         return "\n".join(bytes(x).decode(errors="replace") if isinstance(x, list) and all(isinstance(b, int) and 0 <= b < 256 for b in x)
                          else str(x) for x in v)
-    return default if v is None else v
+    return default if v is None else v if isinstance(v, (str, int)) else str(v)
 
 
 def _int_field(j: dict, key: str, default: int) -> int:
@@ -286,7 +299,8 @@ def _int_field(j: dict, key: str, default: int) -> int:
 
 def journal(ex, unit=None, priority=None, since=None, until=None, grep=None, lines=200, kernel=False, boot=False,
             identifier=None) -> dict:
-    argv = ["journalctl", "--no-pager", "-o", "json", "-n", str(max(1, min(int(lines), 5000)))]
+    lines = max(1, min(int(lines), 5000))
+    argv = ["journalctl", "--no-pager", "-o", "json", "-n", str(lines)]
     if unit:
         argv += ["-u", unit]
     if identifier:
@@ -303,11 +317,11 @@ def journal(ex, unit=None, priority=None, since=None, until=None, grep=None, lin
         argv += ["-k"]
     if boot:
         argv += ["-b"]
-    r = ex.run(argv, timeout=60)
+    r = ex.run(argv, timeout=60, **listing(ex))
     entries = []
-    for line in r.stdout.splitlines():
+    for line in r.stdout.split("\n", lines)[:lines]:          # not more than was asked for, whatever came
         try:
-            j = json.loads(line)
+            j = json.loads(line) if len(line) <= MAX_ENTRY else None       # journalctl leaves out any longer field itself (null)
         except ValueError:
             continue
         if not isinstance(j, dict):
@@ -326,7 +340,7 @@ def log_files(ex) -> list[dict]:
     for e in ex.list_dir("/var/log"):
         if e["type"] == "file" and not re.search(r"\.(gz|\d+)$", e["name"]):
             out.append({"path": e["path"], "name": e["name"], "size": e["size"], "mtime": e["mtime"],
-                        "readable": ex.access(e["path"], "r"), "owner": e["owner"], "group": e["group"]})
+                        "readable": e["access"]["r"] if "access" in e else ex.access(e["path"], "r"), "owner": e["owner"], "group": e["group"]})
     return sorted(out, key=lambda x: x["name"])
 
 
@@ -383,9 +397,14 @@ def package_owner(ex, path: str) -> dict:
 
 
 # ------------------------------------------------------------------ cron
+MAX_CRON_LINES = 20_000          # cron itself refuses a user's crontab with more than 10,000
+
+
 def parse_crontab(text: str, lang: str) -> list[dict]:
-    out = []
-    for i, line in enumerate(text.splitlines(), 1):
+    out, all_lines = [], text.splitlines()
+    if len(all_lines) > MAX_CRON_LINES:
+        raise TooMuch(f"a crontab with {len(all_lines):,} lines")
+    for i, line in enumerate(all_lines, 1):
         raw = line
         s = line.strip()
         entry = {"line": i, "raw": raw, "hash": CRON.line_hash(raw), "kind": "other"}

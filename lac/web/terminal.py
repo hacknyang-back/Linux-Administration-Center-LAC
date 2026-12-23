@@ -22,6 +22,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 from ..core.models import ActionResult
 
 MAX_SESSIONS = 4
+PAUSE_AT, RESUME_AT = 1 << 20, 1 << 18      # bytes waiting for the browser: stop / start again reading the shell
 _active: set[int] = set()
 
 
@@ -49,15 +50,20 @@ async def terminal_session(ws: WebSocket, state, user_info: dict, actor: str, re
     _audit(state, actor, "started", f"pid {pid}, " + (f"ssh {remote.address}" if remote else f"shell {shell}"), 0, target)
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue[bytes | None] = asyncio.Queue()
+    waiting, reading, ended = 0, True, False
 
     def on_read():
+        """A program that prints faster than the browser takes it waits, as in any terminal; LAC does not store its output."""
+        nonlocal waiting, reading, ended
         try:
             data = os.read(fd, 65536)
         except OSError:
             data = b""
         queue.put_nowait(data if data else None)
-        if not data:
+        waiting, ended = waiting + len(data), not data
+        if ended or waiting >= PAUSE_AT:
             loop.remove_reader(fd)
+            reading = False
 
     loop.add_reader(fd, on_read)
     banner = (f"\x1b[36m[LAC] SSH to {remote.target} ({remote.address}) with LAC's key; trusted host keys only. "
@@ -68,12 +74,17 @@ async def terminal_session(ws: WebSocket, state, user_info: dict, actor: str, re
     last_input = time.time()
 
     async def pump_out():
+        nonlocal waiting, reading
         while True:
             data = await queue.get()
             if data is None:
                 await ws.close(code=1000, reason="shell exited")
                 return
             await ws.send_bytes(data)
+            waiting -= len(data)
+            if not reading and waiting <= RESUME_AT and not ended:
+                loop.add_reader(fd, on_read)
+                reading = True
 
     async def pump_in():
         nonlocal last_input

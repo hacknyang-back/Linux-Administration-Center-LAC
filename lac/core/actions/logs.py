@@ -11,6 +11,7 @@ import time
 
 from .. import managed
 from .. import validators as V
+from ..executor import few
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import command_step
 
@@ -47,7 +48,7 @@ def _journal_file(ex, where: str) -> str:
 
 def logrotate_configs(ex) -> list[dict]:
     out = []
-    for name in sorted(ex.run(["ls", "-1", LR_DIR]).stdout.split()):
+    for name in few(ex, sorted(ex.run(["ls", "-1", LR_DIR]).stdout.split())):
         try:
             text = ex.read_text(f"{LR_DIR}/{name}")
         except OSError:
@@ -166,7 +167,7 @@ def _storage_verify(a, ctx):
     want = "auto" if a["storage"] == "default" else a["storage"]
     checks = [Check(T(f"effective Storage={want} (systemd-analyze cat-config)", f"적용된 Storage={want} (systemd-analyze cat-config)"),
                     ["systemd-analyze", "cat-config", "systemd/journald.conf"],
-                    lambda r: ([m.group(1) for m in re.finditer(r"(?m)^\s*Storage\s*=\s*(\S+)", r.stdout)] or ["auto"])[-1] == want)]
+                    lambda r: ([m.group(1) for m in re.finditer(r"(?m)^[ \t]*Storage\s*=\s*(\S+)", r.stdout)] or ["auto"])[-1] == want)]
     if want in ("persistent", "volatile"):
         where = "/var/log/journal" if want == "persistent" else "/run/log/journal"
         f = _journal_file(ctx.executor, where)

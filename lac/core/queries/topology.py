@@ -46,7 +46,7 @@ def app_probe(ex, tier: str, host: str, port: int) -> dict:
     """Application-level answer behind an open port, run on the same source machine."""
     if tier == "DB":
         r = ex.run(["timeout", "6", "bash", "-c", DB_GREETING, host, str(port)], timeout=15)
-        text = " ".join(r.stdout.split())
+        text = " ".join(r.stdout[:4096].split())           # the greeting is at most 512 bytes
         m = re.search(r"(\d+\.\d+\.\d+[-\w.]*)", text)
         if "is not allowed to connect" in text or "blocked" in text:
             state, detail = "fail", (re.search(r"Host '[^']*' is (?:not allowed to connect|blocked)[^.]*", text) or [text])[0][:160]

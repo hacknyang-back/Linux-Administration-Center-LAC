@@ -11,19 +11,28 @@ import tarfile
 from .. import archive_api as A
 from .. import policy
 from .. import validators as V
+from ..executor import listing, new_file
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import ansible_step, command_step
 
 # Remote: the work of the local API steps done ON the target by fixed python3 programs (values only as argv, no shell).
-META_PY = r'''import hashlib,json,os,socket,sys,tarfile,datetime as d
+META_PY = r'''import hashlib,json,os,socket,stat,sys,tarfile,datetime as d
 a,label,src=sys.argv[1],sys.argv[2],json.loads(sys.argv[3]);h=hashlib.sha256()
-with open(a,"rb") as f:
-  for c in iter(lambda:f.read(1<<20),b""):h.update(c)
-h=h.hexdigest();open(a+".sha256","w").write(h+"  "+os.path.basename(a)+"\n")
-with tarfile.open(a) as t:m=t.getmembers()
-j={"format":"lac-backup/1","label":label,"created":d.datetime.now().isoformat(timespec="seconds"),"host":socket.gethostname(),"sources":src,"archive":os.path.basename(a),"sha256":h,"size":os.path.getsize(a),"files":sum(1 for x in m if x.isfile()),"entries":len(m)}
+# opened once, without waiting for the writer of a pipe that somebody put in its place
+z=os.fdopen(os.open(a,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK),"rb");s=os.fstat(z.fileno())
+if not stat.S_ISREG(s.st_mode):sys.exit(a+": not a regular file")
+for c in iter(lambda:z.read(1<<20),b""):h.update(c)
+h=h.hexdigest();z.seek(0)
+def new(p):
+  # a link that somebody put here must not be followed: remove what has the name, then create
+  try:os.unlink(p)
+  except FileNotFoundError:pass
+  return os.fdopen(os.open(p,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o666),"w")
+with new(a+".sha256") as f:f.write(h+"  "+os.path.basename(a)+"\n")
+with tarfile.open(fileobj=z) as t:m=t.getmembers()
+j={"format":"lac-backup/1","label":label,"created":d.datetime.now().isoformat(timespec="seconds"),"host":socket.gethostname(),"sources":src,"archive":os.path.basename(a),"sha256":h,"size":s.st_size,"files":sum(1 for x in m if x.isfile()),"entries":len(m)}
 j.update(json.loads(sys.argv[4]) if len(sys.argv)>4 else {})
-json.dump(j,open(a+".lac.json","w"),indent=2)
+with new(a+".lac.json") as f:json.dump(j,f,indent=2)
 print("sha256",h)'''
 SUMS_PY = r'''import hashlib,os,sys
 algo,out,mode,args=sys.argv[1],sys.argv[2],sys.argv[3],sys.argv[4:]
@@ -111,19 +120,28 @@ def _inc_meta(a, ctx) -> dict:
 
 def _write_meta(a, p, ctx):
     def api():
-        h = A.sha256_file(p["archive"])
-        with open(p["sha"], "w") as f:
-            f.write(f"{h}  {os.path.basename(p['archive'])}\n")
-        with tarfile.open(p["archive"]) as tf:
-            members = tf.getmembers()
+        with A.open_regular(p["archive"]) as f:           # once: the checksum and the list are of the same file
+            h, size = A.sha256_of(f), os.fstat(f.fileno()).st_size
+            f.seek(0)
+            with tarfile.open(fileobj=f) as tf:
+                members = tf.getmembers()
+        new_file(p["sha"], f"{h}  {os.path.basename(p['archive'])}\n")
         manifest = {"format": "lac-backup/1", "label": a["label"], "created": dt.datetime.now().isoformat(timespec="seconds"),
                     "host": socket.gethostname(), "sources": a["sources"], "archive": os.path.basename(p["archive"]),
-                    "sha256": h, "size": os.path.getsize(p["archive"]),
+                    "sha256": h, "size": size,
                     "files": sum(1 for m in members if m.isfile()), "entries": len(members)} | _inc_meta(a, ctx)
-        with open(p["manifest"], "w") as f:
-            json.dump(manifest, f, indent=2)
+        new_file(p["manifest"], json.dumps(manifest, indent=2))
         return f"sha256 {h}\nwrote {os.path.basename(p['sha'])} and {os.path.basename(p['manifest'])}"
     return api
+
+
+# Where other accounts can create or replace names, tar must not open the archive by its name: between two commands somebody can put a
+# file, a link or a pipe of their own there and would get the private content. O_EXCL creates the archive (only the owner may read it) or
+# fails if anything has the name; tar gets it already open. Not `set -C` of the shell: that refuses files but opens an existing pipe.
+NEW_PRIVATE_FILE = r'''import os,sys
+try:
+  f=os.open(sys.argv[1],os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600);os.dup2(f,1);os.execvp("tar",["tar",*sys.argv[2:]])
+except OSError as e:sys.stderr.write("%s\n"%e);sys.exit(2)'''
 
 
 def _bk_plan(a, ctx):
@@ -131,8 +149,10 @@ def _bk_plan(a, ctx):
     rel = [s.lstrip("/") or "." for s in a["sources"]]
     flag = COMP[a["compression"]][0]
     # the archive holds copies of private files (0600 keys, 0700 folders): it is created private, tar keeps the mode
-    steps = [Step(["install", "-m", "600", "--", "/dev/null", p["archive"]],
-                  note=T("Only the owner may read the backup", "백업은 소유자만 읽습니다"))]
+    who = ctx.executor, a["dest_dir"], ctx.app_user
+    shared = policy.changed_by_others(*who) or policy.open_to_others(*who)         # a folder on the way can be exchanged too
+    steps = [] if shared else [Step(["install", "-m", "600", "--", "/dev/null", p["archive"]],
+                                    note=T("Only the owner may read the backup", "백업은 소유자만 읽습니다"))]
     inc = []
     if a["incremental"]:
         i = _inc(a, ctx)
@@ -140,7 +160,8 @@ def _bk_plan(a, ctx):
             steps.append(Step(["rm", "-f", "--", i["snar"]], note=T("New chain: forget what was saved (the next dump is level 0)",
                                                                    "새 체인: 저장 기록을 지움 (다음 덤프는 레벨 0)")))
         inc = [f"--listed-incremental={i['snar']}"]
-    return steps + [Step(["tar", f"-c{flag}f", p["archive"], *inc, "-C", "/", "--"] + rel, timeout=7200, ok_codes=(0, 1),
+    tar = [f"-c{flag}f", "-" if shared else p["archive"], *inc, "-C", "/", "--"] + rel
+    return steps + [Step(["python3", "-I", "-c", NEW_PRIVATE_FILE, p["archive"], *tar] if shared else ["tar", *tar], timeout=7200, ok_codes=(0, 1),
                          note=T("Paths are stored relative to / so they can be restored to their original location"
                                 + ("" if not inc else f"; level {_inc(a, ctx)['level']}" + (" (full)" if _inc(a, ctx)['level'] == 0 else " (only changes since the previous one)")),
                                 "경로를 / 기준 상대경로로 저장해 원래 위치로 복원할 수 있습니다"
@@ -153,6 +174,23 @@ def _bk_verify(a, ctx):
     return [Check(T("sha256sum -c (archive integrity)", "sha256sum -c (무결성)"), ["sha256sum", "-c", "--", p["sha"]],
                   lambda r: r.returncode == 0 and ": OK" in r.stdout, cwd=os.path.dirname(p["archive"])),
             Check(T("tar can read every entry", "tar 로 전체 항목 읽기"), ["tar", "-tf", p["archive"]])]
+
+
+def _bk_guards(a, ctx):
+    snar = os.path.join(a["dest_dir"], f"{a['label']}.snar")
+    if a["incremental"] and ctx.executor.exists(snar):
+        st = ctx.executor.stat(snar)
+        if st.get("type") == "link" and st["owner"] != ctx.app_user:      # tar would write the snapshot to where it points
+            return [Guard("deny", T(f"{snar} is a symbolic link that belongs to {st['owner']}. Remove it or choose another folder or label.",
+                                    f"{snar} 는 {st['owner']} 계정이 만든 심볼릭 링크입니다. 지우거나 다른 폴더나 라벨을 고르세요."))]
+    out = []
+    if other := policy.changed_by_others(ctx.executor, a["dest_dir"], ctx.app_user):
+        out.append(Guard("warn", T(f"Other accounts can change {other}: they cannot read the backup, but they can delete or replace it.",
+                                   f"{other} 는 다른 계정도 바꿀 수 있는 폴더입니다. 백업을 읽지는 못하지만 지우거나 바꿔 놓을 수 있습니다.")))
+    if any(os.path.normpath(a["dest_dir"]).startswith(s.rstrip("/") + "/") or a["dest_dir"] == s for s in a["sources"]):
+        out.append(Guard("warn", T("The backup folder is inside a source; the backup may include itself.",
+                                   "백업 폴더가 백업 대상 안에 있어 자기 자신을 포함할 수 있습니다.")))
+    return out
 
 
 register(Action(
@@ -168,9 +206,7 @@ register(Action(
                                                                        ["stat", "-c", "%s bytes %n", _inc(a, ctx)["snar"]])] if a["incremental"] else []),
     remote=_remote_backup,
     cli=lambda a: [f"sha256sum {os.path.basename(backup_paths(a)['archive'])} > {os.path.basename(backup_paths(a)['sha'])}"],
-    guards=lambda a, ctx: [Guard("warn", T("The backup folder is inside a source; the backup may include itself.",
-                                           "백업 폴더가 백업 대상 안에 있어 자기 자신을 포함할 수 있습니다."))]
-    if any(os.path.normpath(a["dest_dir"]).startswith(s.rstrip("/") + "/") or a["dest_dir"] == s for s in a["sources"]) else [],
+    guards=_bk_guards,
     result=lambda a, ctx, steps: backup_paths(a),
 ))
 
@@ -188,7 +224,7 @@ register(Action(
               "sha256sum -c 로 저장된 체크섬과 비교하고 tar -t 로 전체 항목을 읽습니다."),
     params=[Param("archive", kind="path", required=True, validate=_bk_archive)],
     plan=lambda a, ctx: [Step(["sha256sum", "-c", "--", a["archive"] + ".sha256"], cwd=os.path.dirname(a["archive"])),
-                         Step(["tar", "-tvf", a["archive"]])],
+                         Step(["tar", "-tvf", a["archive"]], limits={"keep_running": True})],       # its exit code counts, not the list
     verify=lambda a, ctx: [Check(T("Checksum OK", "체크섬 일치"), ["sha256sum", "-c", "--", a["archive"] + ".sha256"],
                                  lambda r: ": OK" in r.stdout, cwd=os.path.dirname(a["archive"]))],
 ))
@@ -205,7 +241,7 @@ def _restore_dir(v, ctx):
 
 def _restore_check(a, ctx):
     def check():
-        r = ctx.executor.run(["tar", "--compare", "-f", a["archive"], "-C", a["target"]], timeout=7200)
+        r = ctx.executor.run(["tar", "--compare", "-f", a["archive"], "-C", a["target"]], timeout=7200, **listing(ctx.executor))
         bad = sorted({ln.split(": ", 1)[0] for ln in (r.stdout + r.stderr).splitlines()
                       if any(k in ln for k in ("Contents differ", "Size differs", "No such file", "File type differs"))})
         ok = r.returncode in (0, 1) and not bad     # rc 1 also for mtime/owner differences, which restore may change
@@ -228,7 +264,7 @@ def _extract(a, ctx) -> list[str]:
 
 
 def _restore_guards(a, ctx):
-    r = ctx.executor.run(["tar", "-tf", a["archive"]], timeout=600)
+    r = ctx.executor.run(["tar", "-tf", a["archive"]], timeout=600, **listing(ctx.executor))
     bad = [n for n in r.stdout.splitlines() if n.startswith("/") or ".." in n.split("/")]
     if r.returncode or bad:
         msg = "unsafe member paths: " + ", ".join(bad[:10]) if bad else f"cannot read archive: {r.stderr.strip()[-200:]}"
@@ -288,7 +324,7 @@ def _rsync(a, dry: bool) -> list[str]:
 
 def _pending(a, ctx) -> list[str]:
     """What rsync would still do (dry run): itemized lines; empty = mirror in sync."""
-    r = ctx.executor.run(_rsync(a, True), timeout=600)
+    r = ctx.executor.run(_rsync(a, True), timeout=600, **listing(ctx.executor))
     return [ln for ln in r.stdout.splitlines() if ln.strip() and not ln.startswith(".d..t")] if r.returncode == 0 else [f"rsync rc={r.returncode}"]
 
 
@@ -466,7 +502,7 @@ def _new_files_check(a, ctx):
     def check():
         known = {e["path"] for e in _parse_sums(ctx.executor.read_text(a["baseline"]))}
         root = os.path.commonpath(sorted({os.path.dirname(p) for p in known})) if known else os.path.dirname(a["baseline"])
-        r = ctx.executor.run(["find", root, "-type", "f"], timeout=600)
+        r = ctx.executor.run(["find", root, "-type", "f"], timeout=600, **listing(ctx.executor))
         new = [p for p in r.stdout.splitlines() if p not in known and p != a["baseline"]]
         return not new, (f"{len(new)} new file(s) under {root}:\n" + "\n".join(new[:50])) if new else f"no new files under {root}"
     return Check(T("No new files since the baseline", "기준선 이후 새 파일 없음"), api=check, api_label="find <baseline folder> -type f vs the baseline list")
@@ -477,7 +513,7 @@ register(Action(
     commands=["sha256sum"],
     summary=T("sha256sum -c BASELINE reports OK / FAILED (modified) / missing files.", "sha256sum -c 기준선 은 OK / FAILED(변경) / 누락 파일을 보고합니다."),
     params=[Param("baseline", kind="path", required=True, validate=_baseline_file)],
-    plan=lambda a, ctx: [Step(["sha256sum", "-c", "--", a["baseline"]], ok_codes=(0, 1), timeout=3600)],
+    plan=lambda a, ctx: [Step(["sha256sum", "-c", "--", a["baseline"]], ok_codes=(0, 1), timeout=3600, limits=listing(ctx.executor))],
     verify=lambda a, ctx: [Check(T("All files unchanged", "모든 파일 변경 없음"), ["sha256sum", "-c", "--quiet", "--", a["baseline"]]),
                            _new_files_check(a, ctx)],
     result=lambda a, ctx, steps: {"lines": [{"path": l.rsplit(": ", 1)[0], "state": l.rsplit(": ", 1)[1]}

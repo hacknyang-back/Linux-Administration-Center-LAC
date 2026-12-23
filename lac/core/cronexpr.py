@@ -118,15 +118,15 @@ def next_runs(expr: str, count: int = 5, start: dt.datetime | None = None) -> li
     sets = [parse_field(x, i) for i, x in enumerate(f)]
     dom_star, dow_star = f[2] == "*", f[4] == "*"
     t = (start or dt.datetime.now()).replace(second=0, microsecond=0) + dt.timedelta(minutes=1)
-    out = []
-    for _ in range(366 * 24 * 60):
-        if t.month in sets[3] and t.hour in sets[1] and t.minute in sets[0]:
-            dom_ok = t.day in sets[2]
-            dow_ok = ((t.weekday() + 1) % 7) in sets[4]
-            day_ok = (dom_ok and dow_ok) if (dom_star or dow_star) else (dom_ok or dow_ok)
-            if day_ok:
-                out.append(t.strftime("%Y-%m-%d %H:%M (%a)"))
-                if len(out) >= count:
-                    break
-        t += dt.timedelta(minutes=1)
+    out, end = [], t + dt.timedelta(days=366)
+    hours, minutes = sorted(sets[1]), sorted(sets[0])
+    for n in range(367):          # day by day: a schedule that never comes (30 February) must not cost half a million steps
+        day = t.date() + dt.timedelta(days=n)
+        dom_ok, dow_ok = day.day in sets[2], (day.weekday() + 1) % 7 in sets[4]
+        if day.month in sets[3] and ((dom_ok and dow_ok) if (dom_star or dow_star) else (dom_ok or dow_ok)):
+            for at in (dt.datetime(day.year, day.month, day.day, h, m) for h in hours if n or h >= t.hour for m in minutes):
+                if t <= at < end:
+                    out.append(at.strftime("%Y-%m-%d %H:%M (%a)"))
+                    if len(out) >= count:
+                        return out
     return out

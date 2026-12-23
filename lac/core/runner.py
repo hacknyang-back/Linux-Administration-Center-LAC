@@ -45,6 +45,15 @@ UNSUPPORTED_REMOTE = R.T("This action is not available for remote servers yet (l
                          "이 작업은 아직 원격 서버에서 지원되지 않습니다 (로컬 전용).")
 
 
+MAY_RUN = R.T("LAC has no report about how this ended. It may have been done, or may still be running: check the current state before you repeat it.",
+              "이 작업이 어떻게 끝났는지 결과를 받지 못했습니다. 이미 실행됐거나 아직 실행 중일 수 있으니, 다시 실행하기 전에 현재 상태를 확인하세요.")
+
+
+def short(text: str, limit: int) -> str:
+    """Messages are shown whole and stored in the audit log, and parts of them can come from a managed server."""
+    return text if len(text) <= limit else text[:limit] + " …"
+
+
 def assert_no_secret_in_argv(steps, secrets):
     for st in steps:
         for a in st.argv or []:
@@ -62,12 +71,14 @@ def sudo_refused(stderr: str) -> bool:
     return bool(SUDO_REFUSAL.search(stderr or ""))
 
 
-def execute_steps(steps, executor, privileged: bool = False) -> tuple[list[ExecResult], bool]:
+def execute_steps(steps, executor, privileged: bool = False, readonly: bool = False) -> tuple[list[ExecResult], bool]:
+    """readonly: a step that prints more than LAC keeps fails, because its answer is incomplete. A step that changes something
+    is never stopped for what it prints."""
     results, ok = [], True
     for st in steps:
         if st.argv:
             r = executor.run(st.argv, stdin=st.stdin, timeout=st.timeout, env=st.env, cwd=st.cwd,
-                             stdin_display=st.stdin_display)
+                             stdin_display=st.stdin_display, **{"keep_running": not readonly, **st.limits})
             r.privileged = privileged
             step_ok = r.returncode in st.ok_codes
         else:
@@ -106,8 +117,9 @@ def run_checks(checks, executor, lang: str, privileged_only: bool | None = None)
             continue
         if c.argv:
             for attempt in range(c.retries + 1):
-                r = executor.run(c.argv, timeout=60, cwd=c.cwd)
-                passed = c.expect(r) if c.expect else r.returncode == 0
+                r = executor.run(c.argv, timeout=60, cwd=c.cwd, keep_running=True)
+                # half an output proves nothing: neither one that was cut nor one that LAC stopped waiting for
+                passed = (c.expect(r) and not r.truncated and r.returncode != 124) if c.expect else r.returncode == 0
                 if passed or attempt == c.retries:
                     break
                 time.sleep(0.5)
@@ -211,7 +223,7 @@ class Runner:
             assert_no_secret_in_argv(steps, action.secrets(args))
             checks = self._checks(action, args, ctx)
         except V.ValidationError as e:
-            return {"ok": False, "field": e.field, "error": e.message}
+            return {"ok": False, "field": e.field, "error": short(e.message, 4000)}
         except Unsupported:
             return {"ok": False, "field": None, "error": tr(UNSUPPORTED_REMOTE, lang)}
         except RemoteError as e:
@@ -279,7 +291,7 @@ class Runner:
                 steps = [remote_rb["step"]] + steps
                 res.planned = [s.preview(lang) for s in steps]
             if self.remote and action.readonly:
-                results, ok = execute_steps(steps, self.executor)
+                results, ok = execute_steps(steps, self.executor, readonly=True)
                 res.steps = results
                 # `sudo -n` refused on the target exits 1 — for nginx -T / apache2ctl -S an accepted "configuration error" code.
                 # sudo's own refusal is the only stderr that starts with "sudo:": nothing ran, so nothing is known.
@@ -303,7 +315,7 @@ class Runner:
                 if ok is None:
                     return self._finish(res, action, t0, actor, source, secrets, audit=True)
             else:
-                results, ok = execute_steps(steps, self.executor)
+                results, ok = execute_steps(steps, self.executor, readonly=action.readonly)
                 res.steps = results
                 if not ok and undo_steps:
                     res.steps += run_undo(undo_steps, self.executor)
@@ -405,9 +417,16 @@ class Runner:
                                      "Ansible 이 root 권한을 얻을 수 없습니다. 변경된 것은 없습니다."), lang)
             elif any(o["state"] == "unreachable" for o in outs):
                 res.message = f"{self.executor.target}: unreachable — {msgs}"
+            elif any(self._no_report(r) for r in results if is_ansible_step(r)):
+                res.message = f"{self.executor.target}: {tr(MAY_RUN, lang)}"
             elif msgs:
                 res.message = msgs
         return ok, any(o["changed"] for o in outs)
+
+    @staticmethod
+    def _no_report(r: ExecResult) -> bool:
+        """Ansible was stopped or broke down before it could say what the server did (time, or memory for a very long output)."""
+        return r.returncode < 0 or r.returncode == 124 or "MemoryError" in r.stdout[:2000] + r.stderr or "dead state" in r.stderr
 
     def _run_via_helper(self, res, action, raw, lang, confirm, confirm_text, allow_outdated=False):
         if not self.executor.helper_available():
@@ -433,6 +452,9 @@ class Runner:
             res.message = tr(R.T("The privileged helper could not be used (sudo rule missing?): ",
                                  "권한 헬퍼를 사용할 수 없습니다 (sudo 규칙 누락?): "), lang) + resp.get("detail", "")[-300:]
             return None
+        if resp.get("error") == "helper_no_report":
+            res.message = f"{tr(MAY_RUN, lang)} ({resp.get('detail', '')})"
+            return None
         if resp.get("error"):
             res.status = resp.get("status", "failed")
             res.message = resp.get("error")
@@ -445,6 +467,7 @@ class Runner:
 
     def _finish(self, res, action, t0, actor, source, secrets, audit: bool) -> ActionResult:
         res.duration_ms = int((time.monotonic() - t0) * 1000)
+        res.message = short(res.message, 4000)
         if audit and self.audit is not None and not action.readonly:
             res.audit_id = self.audit.record(res, action.area, actor, source, secrets)
         return res

@@ -8,7 +8,8 @@ import shlex
 from .. import archive_api as A
 from .. import policy
 from .. import validators as V
-from ..remote import ansible_step, command_step
+from ..executor import listing
+from ..remote import MAX_ENTRIES, ansible_step, command_step
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from .common import exists_check
 
@@ -54,13 +55,13 @@ def _archive_name(v, ctx):
 # read ON the target by this fixed program (path as argv) so the zip-slip guard and checks see the target's file.
 REMOTE_FORMATS = ("zip", "tar", "tar.gz", "tar.bz2", "tar.xz")
 LIST_PY = r'''import json,sys,tarfile,zipfile
-p=sys.argv[1];r=[]
+p=sys.argv[1]
+def out(x):print(json.dumps(x))
 if zipfile.is_zipfile(p):
-  for i in zipfile.ZipFile(p).infolist():r.append({"name":i.filename,"size":i.file_size,"compressed":i.compress_size,"dir":i.is_dir(),"encrypted":bool(i.flag_bits&1),"method":"AES" if i.compress_type==99 else ("ZipCrypto" if i.flag_bits&1 else "")})
+  for i in zipfile.ZipFile(p).infolist():out({"name":i.filename,"size":i.file_size,"compressed":i.compress_size,"dir":i.is_dir(),"encrypted":bool(i.flag_bits&1),"method":"AES" if i.compress_type==99 else ("ZipCrypto" if i.flag_bits&1 else "")})
 else:
   with tarfile.open(p) as t:
-    for m in t.getmembers():r.append({"name":m.name,"size":m.size,"dir":m.isdir(),"encrypted":False,"method":"symlink" if m.issym() else ""})
-print(json.dumps(r))'''
+    for m in t.getmembers():out({"name":m.name,"size":m.size,"dir":m.isdir(),"encrypted":False,"method":"symlink" if m.issym() else ""})'''
 
 
 ENC_REMOTE = "this archive is encrypted; extracting it needs the password, which LAC does not send to a remote server"
@@ -76,10 +77,16 @@ def members(ex, path: str, password=None) -> list[dict]:
         return A.list_members(path, password)
     if A.detect(path) not in REMOTE_FORMATS:
         raise V.ValidationError("archive", "on a remote server only zip and tar archives are supported")
-    r = ex.run(["python3", "-c", LIST_PY, path], timeout=300)
+    r = ex.run(["python3", "-c", LIST_PY, path], timeout=300, **listing(ex))
     if r.returncode:
         raise V.ValidationError("archive", f"cannot read archive: {r.stderr.strip()[-200:]}")
-    return json.loads(r.stdout)
+    out = []
+    for ln in r.stdout.splitlines():          # one entry per line, so that one answer is never one huge JSON value
+        if len(ln) > 100_000 or len(out) > MAX_ENTRIES:
+            raise V.ValidationError("archive", f"the list of its contents is too long (more than {MAX_ENTRIES:,} entries)")
+        x = json.loads(ln)
+        out += x if isinstance(x, list) else [x]
+    return out
 
 
 def _remote_fmt(a):
@@ -314,7 +321,7 @@ def _extract_verify(a, ctx):
             return False, str(e)
         paths = [os.path.join(a["dest_dir"], m["name"].rstrip("/")) for m in ms]
         if _remote(ctx):   # shortcut: lists the whole destination once; fine for test folders, slow for huge trees
-            have = set(ctx.executor.run(["find", a["dest_dir"]], timeout=600).stdout.splitlines())
+            have = set(ctx.executor.run(["find", a["dest_dir"]], timeout=600, **listing(ctx.executor)).stdout.splitlines())
             missing = [m["name"] for m, p in zip(ms, paths) if p not in have]
         else:
             missing = [m["name"] for m, p in zip(ms, paths) if not os.path.lexists(p)]

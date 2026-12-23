@@ -1352,3 +1352,56 @@ Skipped: a throwaway MariaDB (1), Node with `tools/codemirror` installed (2).
 What the installer test does: `install.sh` runs with a made-up `VERSION` (9.8.7) and existing data; the note must name 9.8.7 for v1.1.0 or older (with `LAC_PORT=18710`) and for v1.2.0 or newer, and no other version.
 
 **NOT RUN, on purpose:** `./run.sh update`, `./install.sh --service`, `setup-privileged.sh`. **NOT RUN:** Ubuntu 22.04, a browser. The list: [docs/TO_VERIFY.md](docs/TO_VERIFY.md).
+
+## v1.2.4 release (2026-12-23)
+
+Security update. `lac/core` changed, so the root helper must be reinstalled. `run.sh`, `install.sh` and the dependencies are those of v1.2.3.
+Two environments: **(C)** a container with Ubuntu 24.04, Python 3.12 and no systemd; **(V)** a virtual machine (QEMU, emulated processor) with the supported **Ubuntu 22.04.5**, systemd and Python 3.10.12, where the "managed server" is a second account of the same machine over SSH.
+
+| What | Where | v1.2.3 | v1.2.4 |
+|---|---|---|---|
+| `tests/security/test_remote_gpg.py` (60), `test_output_limits.py` (46), `test_hostile_answers.py` (55), each test in a process of its own on v1.2.3 | C | **134 failed**, 27 passed (some fail only because what they call is new) | 161 passed |
+| `pytest` over all of `tests/` | C | 631: 622 passed, **6 failed**, 3 skipped | 792: 783 passed, **the same 6 failed**, 3 skipped |
+| `pytest` over all of `tests/` | V | not run | 792: 777 passed, **6 failed**, 9 skipped. The 6 were run again after their causes were removed: 6 passed (below) |
+| `scripts/verify_gpg.py` | C and V | not run again | 18/18 |
+| `scripts/verify_swap.py` | V | not run again | 23/23 |
+| `check_i18n.py`, `build_design_package.py --check` | C | not run again | 0 missing, in sync |
+
+**The 6 failures in C are not counted as passed.** They are the same before and after, with the same messages. `test_api_local_has_manager_and_node`, `test_service_check_is_offered_only_where_it_parses_the_file`, `test_fleet_over_real_ssh` and
+`test_remote_flow_over_real_ssh` need systemd, `test_create_and_roundtrip[zip]` fails on the `zip` of Ubuntu 24.04, and `test_dns_and_dhcp_routes_over_real_ssh` expects a machine without BIND. All 6 passed in V.
+
+**The 6 failures in V were others, and are not counted as passed in the run above.** What they were:
+
+- `test_hostile_answers.py::test_many_accounts_and_groups` (2 cases) and `test_many_subnets_hosts_and_leases` (new in v1.2.4): stopped by the test's own limit of 10 seconds of processor time. The emulated processor is more than 30 times slower than the one the limit was chosen on. The limit is now 10 seconds times the measured slowness; on an ordinary computer it is still 10 seconds.
+- `test_remote_gpg.py::test_swap_file_only_where_nobody_can_replace_it` (new in v1.2.4): the test used a folder below `/tmp`, where LAC refuses swap files for another reason. It now uses `/var/tmp`.
+- `test_archive.py::test_create_and_roundtrip[tar.bz2]`: the program `bzip2` was not installed in this small system image. It passed after `apt-get install bzip2`.
+- `test_perf_web.py::test_boot_settings_equal_systemd_on_this_machine[service]`: every SSH login makes a unit file in `/run/systemd/transient`, and the progress of the run was watched over SSH. LAC noticed the change and read again, as intended; the test expects one read. Repeated 4 times without logins: passed. The code is that of v1.2.3.
+
+The first two were mistakes of the new tests, not of LAC. After the change the two test files passed in C (55 and 60), and the 6 tests passed in V.
+
+Skipped in C: a throwaway MariaDB (1), Node with `tools/codemirror` installed (2). In V also: Node is not installed (5), and one test needs an account without passwordless sudo (1).
+
+- **Same pages as before** (C): 68 read requests of the web API, once for the local computer and once for a server over SSH, on v1.2.3 and v1.2.4 with real nginx, Apache, BIND, dhcpd, NFS, Samba, cron and nftables configurations. Every difference was a clock, a load, a free size, a process or the version number.
+- **Same parsers as before** (C): the rewritten parsers of nginx, Apache, dhcpd, BIND, exports, nftables, timers, cron and LAC blocks read about 40,000 generated texts in both versions. They differ only where v1.2.3 was wrong: a lease state taken from `next binding state` or `rewind binding state`, and the name of a LAC block that begins with an empty line.
+- **Unusual answers** (C): each of the 63 read requests with 44 kinds of senseless answers of 100 KB and of 3 MB (2,772 runs each). On v1.2.3, 37 of the 100 KB runs were stopped after 4 seconds. On v1.2.4 none was stopped by the limit of 6 and 20 seconds; the slowest took 1.0 and 9 seconds on a busy computer. A senseless answer can still end in an error page (HTTP 500) for that one request.
+- **Answers as large as allowed** (C): each of 62 read requests with well-formed answers that fill the limit. None used more than 500 MiB or 11 seconds of processor time, none asked more than 5,000 questions; 15 end in "Answer too large". On v1.2.3 the page of the kernel parameters alone used 6.5 GB with 190 files of 2 MB.
+- **Large but healthy servers** (C): DNS with 8 zones of 40,000 records, 1,000 of 310 and 1,500 of 100, nginx with 1,900 sites, a folder with 150,000 files and one with 6,000 backups are shown. The first version of the page limit refused the DNS servers; the review found that.
+- **Browser** (C, Chromium): login, dashboard of all servers, server list and encryption page with one server that never stops printing: shown as "Answer too large", no JavaScript error, the other servers unaffected. Run before the parsers were rewritten; the pages themselves did not change after that.
+- **Independent review**: an AI reviewer that had not written the code read the changes and tried to break them, four times, each time after the fixes. Round 1: 17 findings, 16 fixed; one is how `tar` itself works and was left as it is. Round 2: 6 findings, all fixed. Round 3: 8 findings, all fixed; one was a must: a named pipe under the coming name of a backup in a shared folder received the backup. Round 4, only the fixes of round 3: 1 finding (a private backup folder below a folder that others can change), fixed. That last fix has a test and was not reviewed again.
+
+Update on Ubuntu 22.04 (V), from the release archives, with a real root helper:
+
+| Step | Result |
+|---|---|
+| v1.2.3 installed with `./install.sh --with-ansible --service`, then `./run.sh update` | 1.2.4 runs on the same port; administrator, 1 server and 42 audit entries kept; the command for the root helper is printed |
+| v1.1.0 (port 8000), then `LAC_PORT=18710 ./run.sh update` | 1.2.4 runs on 18710; administrator and audit entry kept |
+| Root action before the helper is reinstalled | refused with the reason (`permission_required`), both ways |
+| Root actions after `sudo bash scripts/setup-privileged.sh` | restart a service, delete an account: done and verified, both ways |
+| Rollback to v1.2.3 and to v1.1.0 | the old version runs again with its data. v1.1.0 stays on port 18710, its own `status` still asks port 8000 and says "not answering" |
+| Restart of the machine (with `loginctl enable-linger`) | LAC started by itself and answered, the helper matches |
+| Backup into an own folder, a folder of several accounts, and a folder below one | archives are private (`0600`) |
+| Swap file in a folder everyone, or a group, can write to | refused |
+
+The archive was built from the tree before the release commit and given with `--from`; the download from GitHub was not used. The helper belongs to one account per machine: with two LAC accounts on the test machine, the helper answered only the account that installed it last. This is how it was before.
+
+**NOT RUN:** a second real machine as managed server, a browser on Ubuntu 22.04, the consoles with running services (`e2e_*.py`), `verify_privileged.py`, `verify_remote.py`. The 10 security areas were not assessed again. The list: [docs/TO_VERIFY.md](docs/TO_VERIFY.md).

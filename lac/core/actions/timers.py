@@ -34,14 +34,19 @@ def _show(ex, units: list[str], props: list[str]) -> list[dict]:
     return out
 
 
+def _specs(text: str) -> list[tuple[str, str]]:
+    """systemctl show: '{ OnCalendar=*-*-* 06:00:00 ; next_elapse=… }' → [("OnCalendar", "*-*-* 06:00:00")]"""
+    return [m.groups() for part in text.split(" ;")[:-1] if (m := re.search(r"(?<!\w)(On(?:Calendar|\w+Sec))=(.+)$", part))]
+
+
 def timers(ex) -> list[dict]:
     names = [ln.split()[0] for ln in ex.run(["systemctl", "list-unit-files", "--type=timer", "--no-legend", "--no-pager"]).stdout.splitlines() if ln.strip()]
     # a template (name@.timer) is never scheduled itself, and `systemctl show` stops at it: everything after it was lost
     rows = _show(ex, [n for n in names if not n.endswith("@.timer")], PROPS)
     svc = {r["Id"]: r for r in _show(ex, sorted({r.get("Triggers", "") for r in rows if r.get("Triggers")}), ["Id", "Result", "ActiveState", "ExecMainStatus"])}
     for r in rows:
-        r["calendar"] = re.findall(r"OnCalendar=([^;]+?) ;", r.get("TimersCalendar", ""))
-        r["monotonic"] = re.findall(r"(On\w+Sec)=([^;]+?) ;", r.get("TimersMonotonic", ""))
+        r["calendar"] = [v for k, v in _specs(r.get("TimersCalendar", "")) if k == "OnCalendar"]
+        r["monotonic"] = _specs(r.get("TimersMonotonic", ""))
         r["lac"] = r.get("Id", "").startswith("lac-") and r.get("FragmentPath", "").startswith(UNIT_DIR + "/")
         r["service"] = svc.get(r.get("Triggers", ""), {})
     return rows

@@ -5,6 +5,7 @@ import json
 
 from .. import managed
 from .. import validators as V
+from ..executor import small
 from ..models import MASK
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import command_step, same_argv, secret_file
@@ -14,7 +15,7 @@ FSTYPES = ["ext4", "xfs", "vfat", "btrfs", "ntfs", "iso9660", "auto"]
 
 
 def lsblk(ex) -> list[dict]:
-    r = ex.run(["lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,FSTYPE,MOUNTPOINT,LABEL,UUID,MODEL,RO,RM,PKNAME,FSUSE%,FSAVAIL,FSSIZE,PTTYPE"])
+    r = ex.run(["lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,FSTYPE,MOUNTPOINT,LABEL,UUID,MODEL,RO,RM,PKNAME,FSUSE%,FSAVAIL,FSSIZE,PTTYPE"], **small(ex))
     try:
         return json.loads(r.stdout).get("blockdevices", [])
     except ValueError:

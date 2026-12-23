@@ -186,5 +186,6 @@ def parse_vhosts(out: str) -> list[dict]:
 
 
 def site_info(text: str) -> dict:
-    g = lambda k: [x.strip() for x in re.findall(rf"^\s*{k}\s+(.+)$", re.sub(r"#[^\n]*", "", text), re.M | re.I)]
+    text = re.sub(r"#[^\n]*", "", text)
+    g = lambda k: [x.strip() for x in re.findall(rf"^[ \t]*{k}\s+(.+)$", text, re.M | re.I)]
     return {"root": (g("DocumentRoot") or [None])[0], "proxy": [p.split()[-1] for p in g("ProxyPass")], "listen": g("Listen")}

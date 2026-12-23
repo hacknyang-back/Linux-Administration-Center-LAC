@@ -95,7 +95,7 @@ def main():
     syslog.syslog(syslog.LOG_NOTICE, f"caller={caller} action={action.id} args={json.dumps(action.masked(args), ensure_ascii=False)[:500]}")
     planned_checks = action.verify(args, ctx) if action.verify else []   # built before the change, as the runner does
     undo_steps = action.undo(args, ctx) if action.undo else []
-    results, ok = execute_steps(steps, ex, privileged=True)
+    results, ok = execute_steps(steps, ex, privileged=True, readonly=action.readonly)
     if not ok and undo_steps:
         results += run_undo(undo_steps, ex, privileged=True)
     checks = run_checks(planned_checks, ex, lang, privileged_only=True) if ok else []

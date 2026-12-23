@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from .. import managed
 from .. import validators as V
+from ..executor import small
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import command_step, same_argv
 
@@ -49,7 +50,7 @@ def conn_props(ex, conn: str, props: list[str]) -> dict:
 
 def default_route_devices(ex) -> set[str]:
     import json
-    r = ex.run(["ip", "-j", "route", "show", "default"])
+    r = ex.run(["ip", "-j", "route", "show", "default"], **small(ex))
     try:
         return {x.get("dev") for x in json.loads(r.stdout or "[]")}
     except ValueError:

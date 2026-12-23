@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor, wait as wait_futures
 from pathlib import Path
 
 from ..core import remote as RM
+from ..core.executor import MIB
 from ..core.models import ExecResult
 from ..core.queries import system as QS
 
@@ -28,6 +29,7 @@ READONLY_MEDIA = ("iso9660", "squashfs", "udf")
 FAILED_UNITS = ["systemctl", "list-units", "--type=service", "--state=failed", "--no-legend", "--plain", "--no-pager"]
 COMMANDS = ["cat /proc/stat", "cat /proc/meminfo", "cat /proc/uptime", "cat /etc/os-release",
             "df -B1 --output=source,fstype,size,used,avail,pcent,target", " ".join(FAILED_UNITS)]
+MAX_SUMMARY = 100_000                # characters of JSON; a server with 100 mounts and 100 failed units needs about 15,000
 STATES = ("ok", "warn", "crit", "unreachable", "unknown")
 
 SCHEMA = "CREATE TABLE IF NOT EXISTS fleet_last (server_id INTEGER PRIMARY KEY, ident TEXT NOT NULL, at REAL NOT NULL, data TEXT NOT NULL)"
@@ -59,7 +61,8 @@ def evaluate(d: dict) -> tuple[str, list[dict]]:
 
 # ------------------------------------------------------------------ collection
 class BoundedSSH(RM.SSHExecutor):
-    """SSHExecutor with a per-command and a per-server time limit; a timeout is a connection failure."""
+    """SSHExecutor with a per-command and a per-server time limit and small answers; a timeout is a connection failure."""
+    max_output = 2 * MIB
 
     def __init__(self, server, inventory, local, cmd_timeout: float, deadline: float):
         super().__init__(server, inventory, local)
@@ -192,6 +195,9 @@ class FleetMonitor:
         try:
             ex = self.local_ex if local else self.factory(server, time.monotonic() + self.server_timeout)
             data, errors = self._collect(ex, entry, local)
+            size = len(json.dumps(data))
+            if size > MAX_SUMMARY:                         # kept in memory and in lac.db, and sent to every open Fleet page
+                raise ValueError(f"the summary of this server is too large ({size} characters): not stored")
             empty = all(data[k] is None for k in ("mem", "disks", "failed", "os"))
             result = {"connection": "local" if local else "ok", "collection": "failed" if empty else "partial" if errors else "ok",
                       "data": None if empty else data, "error": "; ".join(errors)}

@@ -12,7 +12,7 @@ let target = sessionStorage.getItem(TKEY) || localStorage.getItem(TKEY) || 'loca
 sessionStorage.setItem(TKEY, target);
 export const getTarget = () => target;
 export const setTarget = v => { target = String(v || 'local'); sessionStorage.setItem(TKEY, target); localStorage.setItem(TKEY, target); };
-export class ApiError extends Error { constructor(status, detail) { super(detail); this.status = status; this.detail = detail; } }
+export class ApiError extends Error { constructor(status, detail, reason = '') { super(detail); this.status = status; this.detail = detail; this.reason = reason; } }
 
 // A call that is not pinned belongs to the server that was selected when it was sent. If the selection changed before the
 // answer came, the answer is dropped (the promise never settles): it must not be painted under another server's name.
@@ -28,7 +28,7 @@ async function req(method, url, body, pinned) {
   try { data = await r.json(); } catch { data = null; }
   if (r.status === 401 && !url.startsWith('/api/login')) { window.dispatchEvent(new CustomEvent('lac:logout')); }
   if (pinned === undefined && getTarget() !== target) return dropped();     // after the 401 check: an expired session is always seen
-  if (!r.ok) throw new ApiError(r.status, (data && data.detail) || r.statusText);
+  if (!r.ok) throw new ApiError(r.status, (data && data.detail) || r.statusText, data && data.message);
   return data;
 }
 export const api = {

@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 
 from .. import confblocks, managed
 from .. import validators as V
+from ..executor import small
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import same_argv
 
@@ -137,17 +138,36 @@ def _lease_time(raw: str | None) -> tuple[str | None, int | None]:
         return text, None
 
 
+LEASE_HEAD = re.compile(r"lease\s+(\S+)\s*\{")
+# a quoted value (uid "\001}…") may contain a brace or a ';': it does not end anything
+LEASE_MARK = re.compile(r'"(?:\\.|[^"\\])*"|#[^\n]*|[";}]', re.S)
+
+
 def parse_leases(text: str) -> list[dict]:
-    out = {}
-    # a quoted value (uid "\001}…") may contain a brace: it does not end the lease
-    for m in re.finditer(r'lease\s+(\S+)\s*\{((?:"(?:\\.|[^"\\])*"|[^"}])*)\}', text):
-        b = m.group(2)
-        g = lambda rx: (re.search(rx, b) or [None, None])[1]
-        starts, starts_ts = _lease_time(g(r"\bstarts\s+([^;]+);"))
-        ends, ends_ts = _lease_time(g(r"\bends\s+([^;]+);"))
+    out, pos = {}, 0
+    while m := LEASE_HEAD.search(text, pos):
+        found, start, pos = {}, m.end(), None
+        for t in LEASE_MARK.finditer(text, start):
+            if t[0] == ";":
+                words = text[start:t.start()].split(None, 2)
+                key = " ".join(words[:2]) if words[:1] in (["binding"], ["hardware"]) else (words or [""])[0]
+                found.setdefault(key, text[start:t.start()].strip()[len(key):].strip())
+                start = t.end()
+            elif t[0][0] == "#":
+                start = t.end()
+            elif t[0] == "}":
+                pos = t.end()
+                break
+            elif t[0] == '"':          # a string without an end: the file was cut here
+                break
+        if pos is None:
+            break                      # the last lease is not complete
+        g = lambda key, rx: (re.fullmatch(rx, found.get(key, "")) or [None, None])[1]
+        starts, starts_ts = _lease_time(found.get("starts"))
+        ends, ends_ts = _lease_time(found.get("ends"))
         out[m.group(1)] = {"ip": m.group(1), "starts": starts, "ends": ends, "starts_ts": starts_ts, "ends_ts": ends_ts,
-                           "state": g(r"\bbinding state\s+(\w+);"), "mac": (g(r"hardware ethernet\s+([0-9a-fA-F:]+);") or "").lower(),
-                           "hostname": g(r'client-hostname\s+"([^"]*)";')}
+                           "state": g("binding state", r"(\w+)"), "mac": (g("hardware ethernet", r"([0-9a-fA-F:]+)") or "").lower(),
+                           "hostname": g("client-hostname", r'"([^"]*)"')}
     return list(out.values())
 
 
@@ -180,12 +200,12 @@ def lease_status(lease: dict, now_ts: int | None) -> str:
 
 
 def parse_interfaces(text: str) -> list[str]:
-    vals = re.findall(r'^\s*INTERFACESv4="([^"]*)"', text, re.M)
+    vals = re.findall(r'^[ \t]*INTERFACESv4="([^"]*)"', text, re.M)
     return vals[-1].split() if vals else []
 
 
 def iface_net(ex, iface: str) -> ipaddress.IPv4Interface | None:
-    r = ex.run(["ip", "-j", "-4", "addr", "show", "dev", iface])
+    r = ex.run(["ip", "-j", "-4", "addr", "show", "dev", iface], **small(ex))
     try:
         info = json.loads(r.stdout or "[]")
         a = info[0]["addr_info"][0]
@@ -196,7 +216,7 @@ def iface_net(ex, iface: str) -> ipaddress.IPv4Interface | None:
 
 def default_ifaces(ex) -> set[str]:
     try:
-        return {r.get("dev") for r in json.loads(ex.run(["ip", "-j", "route", "show", "default"]).stdout or "[]")}
+        return {r.get("dev") for r in json.loads(ex.run(["ip", "-j", "route", "show", "default"], **small(ex)).stdout or "[]")}
     except ValueError:
         return set()
 

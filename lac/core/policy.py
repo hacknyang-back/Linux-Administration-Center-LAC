@@ -67,6 +67,50 @@ def hard_denied(path: str, ex=None, follow: bool = True, ctx=None) -> bool:
     return any(is_under(p, d) for p in [path, *resolved(path, ex, follow)] for d in (*HARD_DENY_PATHS, *lac_own_paths(ctx)))
 
 
+def acl_entries(ex, path: str) -> list[list[str]] | None:
+    """[tag, name, perms] of every ACL line of `path` (default entries: ["default", tag, name, perms]). None: getfacl could not tell."""
+    r = ex.run(["getfacl", "-cpE", "--", path])
+    return None if r.returncode else [ln.split(":") for ln in r.stdout.split() if ":" in ln]
+
+
+def _others_write(ex, path: str, st: dict, trusted: set) -> bool:
+    """Can somebody who is not in `trusted` create names in this folder?"""
+    mode = int(st["mode_octal"], 8)
+    if st["owner"] not in trusted or mode & 0o002:
+        return True
+    if not mode & 0o020:
+        return False          # with an ACL these bits are its mask: no named entry can write either
+    if st["group"] not in trusted:
+        return True
+    # The group of an account of its own (umask 002) is private while nobody else is in it, as a member or by the primary group.
+    members = ex.run(["getent", "group", st["group"]]).stdout.strip().rsplit(":", 1)[-1].split(",")
+    members += [f[0] for ln in ex.run(["getent", "passwd"]).stdout.splitlines() if len(f := ln.split(":")) > 3 and f[3] == str(st["gid"])]
+    if set(filter(None, members)) - trusted:
+        return True
+    acl = acl_entries(ex, path)
+    return acl is None or any(len(e) == 3 and e[1] and e[1] not in trusted and "w" in e[2] for e in acl)
+
+
+def changed_by_others(ex, folder: str, account: str = "root") -> str | None:
+    """The first folder on the way to `folder` whose entries somebody other than root and `account` can rename or replace, or
+    None. What is written below such a folder by its path can land elsewhere: the path may mean something else a moment later.
+    A sticky folder (/tmp) is fine here: only the owner of an entry can replace it. But see open_to_others.
+    The answer is about the real path: use ex.realpath(folder) in the commands too, a link on the way can be exchanged."""
+    cur, trusted = "", {"root", account}
+    for part in ["", *[p for p in ex.realpath(folder).split("/") if p]]:
+        cur = f"{cur.rstrip('/')}/{part}"
+        st = ex.stat(cur, follow=True)
+        if st["owner"] not in trusted or (not int(st["mode_octal"], 8) & 0o1000 and _others_write(ex, cur, st, trusted)):
+            return cur
+    return None
+
+
+def open_to_others(ex, folder: str, account: str = "root") -> bool:
+    """Can somebody other than root and `account` create names in `folder` itself, sticky or not? A program that opens its output
+    there by name may then open a link that they put there."""
+    return _others_write(ex, folder, ex.stat(folder, follow=True), {"root", account})
+
+
 def lac_own_paths(ctx) -> tuple:
     """LAC's own data (audit log, admin account, server inventory, SSH key), configuration and installation on the manager.
     Not a path on a remote target. The helper knows the app account, so it protects that account's default locations."""

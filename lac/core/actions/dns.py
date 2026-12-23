@@ -23,7 +23,7 @@ LOCAL_CONF = "/etc/bind/named.conf.local"
 ZONE_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 LABEL_RE = re.compile(r"^(@|\*|[A-Za-z0-9_]([A-Za-z0-9_-]{0,62})(\.[A-Za-z0-9_]([A-Za-z0-9_-]{0,62}))*)$")
 HOST_RE = re.compile(r"^([A-Za-z0-9_]([A-Za-z0-9_-]{0,62})\.)*[A-Za-z0-9_]([A-Za-z0-9_-]{0,62})\.?$")
-SOA_SERIAL = r"(\bSOA\s+\S+\s+\S+\s*\(?\s*)"
+SOA_SERIAL = r"(\bSOA\s+\S+\s+\S+\s*(?:\(\s*)?)"
 TYPES = ["A", "AAAA", "CNAME", "MX", "TXT", "PTR", "NS"]          # records LAC can add (values validated per type)
 QUERY_TYPES = TYPES + ["SRV", "SOA"]                              # what may be asked and compared
 BUILTIN = {"/etc/bind/db.local", "/etc/bind/db.127", "/etc/bind/db.0", "/etc/bind/db.255", "/etc/bind/db.empty"}
@@ -40,18 +40,19 @@ def parse_zones(conf: str) -> list[dict]:
             if kids is None or not words:
                 continue
             if words[0] == "view" and len(words) > 1:
-                walk(kids, words[1].strip('"'), [kids, *inherited])
+                walk(kids, words[1].strip('"'), [_scope(kids), *inherited])
             elif words[0] == "zone" and len(words) > 1:
-                opt = _statements(kids)
+                own = _scope(kids)
+                opt = own["statements"]
                 name = words[1].strip('"').rstrip(".") or "."
                 out.append({"zone": name, "type": opt.get("type", ""), "file": opt["file"].strip('"') if "file" in opt else None,
                             "view": view, "in_view": opt["in-view"].strip('"') if "in-view" in opt else None,     # in-view: the zone of another view, as it is
                             "kind": "reverse" if name.endswith((".in-addr.arpa", ".ip6.arpa")) else "forward",
-                            **_zone_mode(kids, inherited)})
+                            **_zone_mode(own, inherited)})
 
     tree = confblocks.parse(conf)[0]
     options = next((kids for head, kids in tree if kids is not None and head == "options"), [])
-    walk(tree, None, [options])
+    walk(tree, None, [_scope(options)])
     return out
 
 
@@ -59,20 +60,24 @@ def _statements(nodes) -> dict:
     return {h.split(None, 1)[0]: h.split(None, 1)[1] for h, sub in nodes if sub is None and " " in h}
 
 
-def _zone_mode(zone: list, inherited: list) -> dict:
+def _scope(nodes) -> dict:
+    """What a zone, a view or the options block says itself, looked up by the first word."""
+    first = {}
+    for head, sub in nodes:
+        first.setdefault(head.split(None, 1)[0] if head else "", (head, sub))
+    return {"statements": _statements(nodes), "first": first}
+
+
+def _zone_mode(zone: dict, inherited: list) -> dict:
     """Does the server change this zone by itself? dynamic: updates are accepted (they live in the .jnl until synced).
     signed: named serves a signed version. The zone's own setting wins over the view's, and that over options."""
     scopes = [zone, *inherited]
 
     def block(name):          # the nearest "name { … }" or "name value;"
-        for nodes in scopes:
-            for head, sub in nodes:
-                if head.split()[:1] == [name]:
-                    return head, sub
-        return None
+        return next((s["first"][name] for s in scopes if name in s["first"]), None)
 
     def value(name):
-        return next((s[name].strip('"') for s in map(_statements, scopes) if name in s), None)
+        return next((s["statements"][name].strip('"') for s in scopes if name in s["statements"]), None)
 
     allow = block("allow-update")
     accepts = bool(allow and any(h.strip('"') != "none" for h, _ in allow[1] or []))

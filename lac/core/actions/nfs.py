@@ -64,8 +64,10 @@ def parse_exportfs(text: str) -> list[dict]:
             rest = m.group(2).strip()
         else:
             rest = ln.strip()
-        for cm in re.finditer(r"(\S+?)\(([^)]*)\)", rest):
-            out.append({"path": cur, "client": cm.group(1), "options": cm.group(2).split(",")})
+        for part in rest.split(")")[:-1]:          # client(options)
+            client, bracket, opts = part.partition("(")
+            if bracket and client and not client[-1].isspace():
+                out.append({"path": cur, "client": client.split()[-1], "options": opts.split(",")})
     return out
 
 

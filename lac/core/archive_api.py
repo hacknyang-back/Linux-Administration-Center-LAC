@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import stat
 import tarfile
 import tempfile
 import zipfile
@@ -27,12 +28,25 @@ def detect(path: str) -> str | None:
     return None
 
 
-def sha256_file(path: str) -> str:
+def open_regular(path: str):
+    """A regular file opened for reading. Never waits: somebody can put a pipe in its place, and opening that would block for ever."""
+    f = os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK), "rb")
+    if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+        f.close()
+        raise OSError(f"{path}: not a regular file")
+    return f
+
+
+def sha256_of(f) -> str:
     h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
+    for chunk in iter(lambda: f.read(1 << 20), b""):
+        h.update(chunk)
     return h.hexdigest()
+
+
+def sha256_file(path: str) -> str:
+    with open_regular(path) as f:
+        return sha256_of(f)
 
 
 def walk_files(base: str, names: list[str]) -> dict[str, str]:

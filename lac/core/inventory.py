@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS servers (
 );
 """
 
+MAX_FACTS = 1_000_000                 # characters of JSON kept per server; the answer of a server is not stored whatever its size
+
 ROLES = ["WEB", "WAS", "DB", "INFRA", "DEV", "GENERAL"]
 RESERVED = {"local", "localhost", "all", "ungrouped"}
 
@@ -216,7 +218,7 @@ class Inventory:
                       (status, detail[-500:], now, become, ansible, int(sid)))
             if status == "ok":
                 c.execute("UPDATE servers SET last_ok_at=? WHERE id=?", (now, int(sid)))
-            if facts:
+            if facts and len(json.dumps(facts)) <= MAX_FACTS:
                 c.execute("UPDATE servers SET facts=?, facts_at=? WHERE id=?", (json.dumps(facts), now, int(sid)))
 
     # ------------------------------------------------------------------ generated files

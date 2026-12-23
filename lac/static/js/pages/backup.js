@@ -19,6 +19,7 @@ addStrings({
   'bk.restore_to': ['Restore into folder', '복원할 폴더'], 'bk.created': ['Created', '생성 시각'], 'bk.files': ['Files', '파일 수'], 'bk.missing': ['archive missing', '아카이브 없음'],
   'bk.restore_note': ['Files are extracted below the target folder with their original absolute paths (e.g. target/home/…). Restoring into "/" overwrites live files and needs retyping.',
     '파일은 원래 절대 경로 구조로 대상 폴더 아래에 풀립니다 (예: 대상/home/…). "/" 로 복원하면 현재 파일을 덮어쓰므로 다시 입력해야 합니다.'],
+  'bk.not_read': ['{n} older backups are in this folder too; this page reads the newest ones only', '이 폴더에 더 오래된 백업이 {n} 개 있습니다. 이 화면은 최근 것만 읽습니다'],
   'bk.empty': ['No backups in this folder yet', '이 폴더에 아직 백업이 없습니다'],
 });
 
@@ -42,7 +43,7 @@ export async function render(root, ctx) {
         h('button.btn.sm', { onclick: () => runAction({ action: 'backup.restore', title: `${t('bk.restore')}: ${b.label}`, iconName: 'undo', submitLabel: t('bk.restore'), intro: t('bk.restore_note'),
           fixed: { archive: b.archive_path }, values: { target: `/tmp/lac-test-restore` }, fields: [{ name: 'target', label: t('bk.restore_to'), type: 'path', mode: 'dir', full: true }] }) }, icon('undo', 'sm'), t('bk.restore'))) : '' }],
       toolbar: [h('span.small.muted', t('bk.dest'), ': '), h('code.small', dir), h('button.btn.sm', { onclick: load }, icon('refresh', 'sm'))] });
-    clear(list, h('div.card', tbl.el), sourceLine(d._source));
+    clear(list, d.not_read ? h('p.small.muted', t('bk.not_read', { n: d.not_read })) : null, h('div.card', tbl.el), sourceLine(d._source));
   }
   function mirror() {
     runAction({ action: 'backup.sync', title: t('bk.mirror'), iconName: 'refresh', intro: t('bk.mirror_intro'),
