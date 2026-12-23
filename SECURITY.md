@@ -4,8 +4,8 @@
 
 | Version | Security fixes |
 |---|---|
-| 1.1.x (latest release) | yes |
-| 1.0.x and older | no — please update (`./run.sh update`) |
+| 1.2.x (latest release: 1.2.2) | yes |
+| 1.1.x and older | no — please update (`./run.sh update`) |
 
 ## Reporting a vulnerability / 취약점 신고
 

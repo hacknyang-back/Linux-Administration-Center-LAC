@@ -1,6 +1,6 @@
 # HackNyang LAC — 개발 역사 (Development Journey)
 
-2026-12-04 최초 요청서에서 2026-12-13 v1.1.0 출시까지의 기록이다. 그 뒤의 v1.2.0·v1.2.1 은 [§3](#3-연대기-한눈에) 의 표에 요약만 있고, 자세한 내용은 [CHANGELOG.md](../CHANGELOG.md) 와 [DEV_LOG.md](../DEV_LOG.md) 에 있다. 각 시기의 **당시 문서·커밋**을 근거로 정리했고, 근거가 없는 내용은 채우지 않았다.
+2026-12-04 최초 요청서에서 2026-12-13 v1.1.0 출시까지의 기록이다. 그 뒤의 v1.2.0~v1.2.2 는 [§3](#3-연대기-한눈에) 의 표에 요약만 있고, 자세한 내용은 [CHANGELOG.md](../CHANGELOG.md) 와 [DEV_LOG.md](../DEV_LOG.md) 에 있다. 각 시기의 **당시 문서·커밋**을 근거로 정리했고, 근거가 없는 내용은 채우지 않았다.
 
 | 표시 | 뜻 |
 |---|---|
@@ -81,6 +81,7 @@
 | 12-13 | 요구사항 대조, 실제 원격 노드 검증, 관계 시각화, **v1.1.0 출시** | [Release v1.1.0](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.1.0) | |
 | 12-16~17 | Ember·Orbit 디자인, 기본 포트 18710, 1차 성능·경량화 개선, **v1.2.0 출시** | [Release v1.2.0](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.0) | [PERFORMANCE.md](PERFORMANCE.md) 1~7장 |
 | 12-17 | 학원 노드 실측, 2차 성능 개선, systemd 병목 해결, **v1.2.1 출시** | [Release v1.2.1](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.1) | [PERFORMANCE.md](PERFORMANCE.md) 8장 |
+| 12-23 | 보안 점검, 결함 17건 수정, **v1.2.2 출시** | [Release v1.2.2](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.2) | [VERIFICATION.md](../VERIFICATION.md) "v1.2.2 release" |
 
 ## 4. 최초 개발과 첫 공개 (12-04 ~ 12-07)
 

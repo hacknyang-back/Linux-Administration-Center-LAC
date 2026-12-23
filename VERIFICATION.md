@@ -1302,3 +1302,28 @@ This section and the document fixes of the same commit were written after the ta
 | Tag and branch | `v1.2.1` is commit `bd74b87`; `main` was moved to it by a fast-forward push; tag and release v1.2.0 unchanged |
 | Release files downloaded without signing in | `sha256sum -c` OK (`737e68b9e2ec95a15c709e870e2ea44f8ae8d55bc85364203bf0b2faf8d3721f`), same bytes as built, content equal to the tag |
 | Updater of v1.2.0 (`scripts/lacctl.py`) in a temporary folder | finds v1.2.1 by number and as the latest release, downloads, checks and unpacks it. **Not run:** the rest of the update (installation, service switch, rollback) |
+
+## v1.2.2 release (2026-12-23)
+
+Security update. `lac/core` changed: the root helper must be reinstalled. Environment: a **container with Ubuntu 24.04, Python 3.12, no systemd and no browser**, packages of `requirements.txt` and
+`requirements-dev.txt`, ansible-core 2.17.14, an ordinary account and the root helper installed from the tested code. This is not the supported Ubuntu 22.04.
+
+| What | v1.2.1 | v1.2.2 |
+|---|---|---|
+| `pytest` over all of `tests/` | 545: 540 passed, **5 failed** | 629: 623 passed, **the same 5 failed**, 1 skipped |
+| New regression tests (84) on that code | 58 failed, 26 passed | 84 passed (the one skipped above was run with a real MariaDB 10.11) |
+| `verify_privileged.py`, sections users, firewall, acl | 52 passed, 0 failed | 52 passed, 0 failed |
+| `verify_privileged.py`, section storage | 13 passed, 9 failed | 13 passed, the same 9 failed (`parted` and real block devices missing) |
+| `check_i18n.py`, `build_design_package.py --check` | 0 missing, in sync | 0 missing, in sync |
+
+**The 5 failures are not counted as passed.** They are the same before and after and come from this container:
+
+- `test_discovery.py::test_api_local_has_manager_and_node`, `test_editor.py::test_service_check_is_offered_only_where_it_parses_the_file`, `test_fleet.py::test_fleet_over_real_ssh`,
+  `test_remote.py::test_remote_flow_over_real_ssh`: no systemd.
+- `test_archive.py::test_create_and_roundtrip[zip]`: the `zip` of Ubuntu 24.04 stores the Korean file name without the UTF-8 mark.
+
+Also run with real programs, before and after the fixes: the host key case with two real sshd and a proxy between them; the UFW case with ufw 0.36.2 through the installed helper (firewall not switched on);
+MariaDB grants on a real server; GPG folder encryption, backup, ZIP, checksum list, permission change and swap file over real SSH and Ansible to a local sshd.
+
+**NOT RUN:** Ubuntu 22.04, a browser (`e2e_*.py`, `ui_audit.py`), service actions on a real systemd, a firewall that is switched on, RAID, LVM, LUKS and quotas, a zone change on a real bind server,
+a new installation and the update 1.2.1 → 1.2.2. The security areas were not assessed again: the Trust Center shows "code changed since the assessment". The list to work through: [docs/TO_VERIFY.md](docs/TO_VERIFY.md).
