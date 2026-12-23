@@ -96,6 +96,16 @@ def out_path(a) -> str:
     return os.path.join(a["dest_dir"], name)
 
 
+def unzip_name(path: str) -> str:
+    """The archive argument for unzip, which reads it as a wildcard: `unzip 'report[1].zip'` opens report1.zip, so the file that
+    was checked and previewed is not the one extracted. unzip matches only the last component; each special character there
+    becomes a class of one ('[' → '[[]'). A path without * ? [ is taken literally."""
+    if not any(c in path for c in "*?["):
+        return path
+    d, name = os.path.split(path)
+    return os.path.join(d, "".join({"[": "[[]", "*": "[*]", "?": "[?]", "\\": "\\\\"}.get(c, c) for c in name))
+
+
 def _base_names(a):
     base = os.path.dirname(a["sources"][0])
     return base, [os.path.basename(p) for p in a["sources"]]
@@ -172,7 +182,7 @@ def _create_verify(a, ctx):
                             api=lambda: (A.is_encrypted(out), "needs_password() = %s" % A.is_encrypted(out)),
                             api_label="py7zr.SevenZipFile.needs_password()"))
     elif a["format"] == "zip":
-        checks.append(Check(T("unzip integrity test", "unzip 무결성 테스트"), ["unzip", "-tq", out]))
+        checks.append(Check(T("unzip integrity test", "unzip 무결성 테스트"), ["unzip", "-tq", unzip_name(out)]))
     elif a["format"].startswith("tar"):
         checks.append(Check(T("tar can list the archive", "tar 목록 확인"), ["tar", "-tf", out]))
     elif a["format"] == "7z" and ctx.executor.which("7z"):
@@ -263,7 +273,7 @@ def _extract_plan(a, ctx):
                          note=T("Internal API keeps the password out of the process list.",
                                 "내부 API 로 비밀번호가 프로세스 목록에 노출되지 않습니다."))]
     if fmt == "zip":
-        return [Step(["unzip", "-q", "-o", arc, "-d", dest], timeout=3600)]
+        return [Step(["unzip", "-q", "-o", unzip_name(arc), "-d", dest], timeout=3600)]
     if fmt == "7z":
         return [Step(["7z", "x", "-y", "-bd", f"-o{dest}", arc], timeout=3600)]
     return [Step(["tar", "-xf", arc, "-C", dest, "--no-same-owner"], timeout=3600,
