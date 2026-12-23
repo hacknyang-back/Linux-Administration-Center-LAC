@@ -130,7 +130,10 @@ def _bk_plan(a, ctx):
     p = backup_paths(a)
     rel = [s.lstrip("/") or "." for s in a["sources"]]
     flag = COMP[a["compression"]][0]
-    steps, inc = [], []
+    # the archive holds copies of private files (0600 keys, 0700 folders): it is created private, tar keeps the mode
+    steps = [Step(["install", "-m", "600", "--", "/dev/null", p["archive"]],
+                  note=T("Only the owner may read the backup", "백업은 소유자만 읽습니다"))]
+    inc = []
     if a["incremental"]:
         i = _inc(a, ctx)
         if i["reset"]:
@@ -153,7 +156,7 @@ def _bk_verify(a, ctx):
 
 
 register(Action(
-    id="backup.create", area="backup", title=T("Create backup", "백업 생성"), risk="low", commands=["tar", "sha256sum"],
+    id="backup.create", area="backup", title=T("Create backup", "백업 생성"), risk="low", commands=["install", "tar", "sha256sum"],
     summary=T("tar -czf LABEL-DATE.tar.gz -C / paths…, then a .sha256 sidecar and JSON manifest for verification.",
               "tar -czf 라벨-날짜.tar.gz -C / 경로… 후 검증용 .sha256 파일과 JSON 매니페스트를 만듭니다."),
     params=[Param("sources", kind="list", required=True, validate=_paths),
@@ -343,6 +346,21 @@ def _parse_sums(text: str) -> list[dict]:
     return res
 
 
+def _output_file(field):
+    """A file LAC writes for the user: not LAC's own data (audit log, admin account, keys) and not a protected system file."""
+    def f(v, ctx):
+        v = V.abs_path(v, field)
+        if policy.hard_denied(v, ctx.executor, ctx=ctx):
+            raise V.ValidationError(field, f"{v} is protected by LAC; choose another file")
+        return v
+    return f
+
+
+def _overwrite_guard(field):
+    return lambda a, ctx: [Guard("confirm", T(f"Overwrite {a[field]}.", f"{a[field]} 를 덮어씁니다."))] \
+        if a[field] and ctx.executor.exists(a[field]) else []
+
+
 def _save_sums(a):
     def api():
         lines = []
@@ -363,7 +381,8 @@ register(Action(
     summary=T("sha256sum FILE… prints one 'HASH  PATH' line per file.", "sha256sum 파일… 은 파일마다 '해시  경로' 한 줄을 출력합니다."),
     params=[Param("paths", kind="list", required=True, validate=_files),
             Param("algorithm", kind="choice", choices=list(ALGOS), default="sha256"),
-            Param("save_to", kind="path", validate=lambda v, c: V.abs_path(v, "save_to"))],
+            Param("save_to", kind="path", validate=_output_file("save_to"))],
+    guards=_overwrite_guard("save_to"),
     plan=lambda a, ctx: [Step([ALGOS[a["algorithm"]], "--"] + a["paths"], timeout=3600)]
     + ([Step(api=_save_sums(a), api_label=f"hashlib.{a['algorithm']} → write {a['save_to']}")] if a["save_to"] else []),
     verify=lambda a, ctx: [Check(T("Checksum file verifies", "체크섬 파일 검증"), [ALGOS[a["algorithm"]], "-c", "--", a["save_to"]])] if a["save_to"] else [],
@@ -427,7 +446,7 @@ register(Action(
     summary=T("Records the SHA-256 of every file in a folder, to detect later changes (like a tiny Tripwire/AIDE).",
               "폴더 내 모든 파일의 SHA-256 을 기록해 이후 변경을 탐지합니다 (작은 Tripwire/AIDE)."),
     params=[Param("directory", kind="path", required=True, validate=_dir),
-            Param("baseline", kind="path", required=True, validate=lambda v, c: V.abs_path(v, "baseline"))],
+            Param("baseline", kind="path", required=True, validate=_output_file("baseline"))],
     plan=lambda a, ctx: [Step(api=_baseline_api(a), api_label=f"os.walk + hashlib.sha256 → {a['baseline']}")],
     verify=lambda a, ctx: [Check(T("sha256sum -c accepts the baseline", "sha256sum -c 로 기준선 확인"), ["sha256sum", "-c", "--quiet", "--", a["baseline"]])],
     cli=lambda a: [f"find {a['directory']} -type f -exec sha256sum {{}} + > {a['baseline']}"],
