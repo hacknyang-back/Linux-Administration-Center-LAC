@@ -9,6 +9,7 @@ Passphrases go through --passphrase-fd 0 (stdin) with --pinentry-mode loopback. 
 from __future__ import annotations
 
 import os
+import secrets
 
 from .. import validators as V
 from ..models import MASK
@@ -34,20 +35,50 @@ def _outputs(a, ctx) -> list[tuple[str, str, bool]]:
     return res
 
 
+def _private_dir(a) -> str:
+    """Folder (0700) in dest_dir for the unencrypted tar: tar and gpg create files as 0644, so a tar lying directly in a shared
+    folder could be read by every account while it exists, and stayed there when gpg failed. The undo steps remove it too."""
+    if "_tmpdir" not in a:
+        a["_tmpdir"] = os.path.join(a["dest_dir"], f".lac-tmp-{secrets.token_hex(6)}")
+    return a["_tmpdir"]
+
+
+def _enc_uses_tar(a, ctx) -> bool:
+    return any(is_dir for _, _, is_dir in _outputs(a, ctx))
+
+
+def _tar_name(a, src) -> str:
+    return os.path.join(_private_dir(a), os.path.basename(src) + ".tar")
+
+
+PRIVATE_NOTE = T("A private folder (0700) for the unencrypted tar", "암호화 전 tar 를 둘 비공개 폴더(0700)")
+
+
 def _enc_plan(a, ctx):
-    steps = []
+    steps = [Step(["mkdir", "-m", "700", "--", _private_dir(a)], note=PRIVATE_NOTE)] if _enc_uses_tar(a, ctx) else []
     for src, out, is_dir in _outputs(a, ctx):
         target = src
         if is_dir:
-            tmp = os.path.join(a["dest_dir"], f".{os.path.basename(src)}.lac-tmp.tar")
+            tmp = _tar_name(a, src)
             steps.append(Step(["tar", "-C", os.path.dirname(src), "-cf", tmp, "--", os.path.basename(src)], timeout=3600,
                               note=T("Folders are packed with tar first (gpg encrypts single files)", "폴더는 먼저 tar 로 묶습니다 (gpg 는 파일 단위)")))
             target = tmp
         steps.append(Step(GPG_BASE + ["--symmetric", "--cipher-algo", a["cipher"]] + (["--armor"] if a["armor"] else [])
                           + ["-o", out, "--", target], stdin=a["passphrase"], stdin_display=MASK, timeout=3600))
-        if is_dir:
-            steps.append(Step(["rm", "-f", "--", target], note=T("Remove the temporary tar", "임시 tar 삭제")))
+    if _enc_uses_tar(a, ctx):
+        steps.append(Step(["rm", "-rf", "--", _private_dir(a)], note=T("Remove the temporary tar", "임시 tar 삭제")))
     return steps
+
+
+def _undo(uses_tar):
+    """A failed run leaves neither the passphrase file (remote) nor the unencrypted tar behind."""
+    def undo(a, ctx):
+        steps = secret_file(ctx, a, "", "gpg")[1] if _remote(ctx) else []
+        if uses_tar(a, ctx):
+            rm = ["rm", "-rf", "--", _private_dir(a)]
+            steps = [*steps, command_step(ctx, rm, become=True) if _remote(ctx) else Step(rm)]
+        return steps
+    return undo
 
 
 def _in_tmp(ctx, fn):
@@ -98,16 +129,18 @@ def _gpg_remote(a) -> list[str]:
 def _enc_remote(a, ctx):
     send, cleanup, a["_pwfile"] = secret_file(ctx, a, a["passphrase"], "gpg")
     steps = list(send)
+    if _enc_uses_tar(a, ctx):
+        steps.append(command_step(ctx, ["mkdir", "-m", "700", "--", _private_dir(a)]))
     for src, out, is_dir in _outputs(a, ctx):
         target = src
         if is_dir:
-            target = os.path.join(a["dest_dir"], f".{os.path.basename(src)}.lac-tmp.tar")
+            target = _tar_name(a, src)
             steps.append(command_step(ctx, ["tar", "-C", os.path.dirname(src), "-cf", target, "--", os.path.basename(src)]))
         steps.append(command_step(ctx, _gpg_remote(a) + ["--symmetric", "--cipher-algo", a["cipher"]] + (["--armor"] if a["armor"] else [])
                                   + ["-o", out, "--", target], become=True))
         steps.append(command_step(ctx, ["chown", f"--reference={a['dest_dir']}", "--", out], become=True))
-        if is_dir:
-            steps.append(command_step(ctx, ["rm", "-f", "--", target]))
+    if _enc_uses_tar(a, ctx):
+        steps.append(command_step(ctx, ["rm", "-rf", "--", _private_dir(a)]))
     return steps + cleanup
 
 
@@ -133,7 +166,7 @@ def _enc_guards(a, ctx):
 
 register(Action(
     id="gpg.encrypt", area="encryption", title=T("Encrypt with GPG", "GPG 암호화"), risk="low",
-    commands=["gpg", "tar"],
+    commands=["gpg", "tar", "mkdir"],
     summary=T("gpg --symmetric --cipher-algo AES256 encrypts with a passphrase. Original files are kept.",
               "gpg --symmetric --cipher-algo AES256 으로 비밀번호 암호화합니다. 원본은 유지됩니다."),
     params=[Param("sources", kind="list", required=True, validate=_sources),
@@ -141,8 +174,7 @@ register(Action(
             Param("passphrase", kind="secret", required=True),
             Param("cipher", kind="choice", choices=["AES256", "AES192", "AES", "CAMELLIA256", "TWOFISH"], default="AES256"),
             Param("armor", kind="bool", default=False)],
-    plan=_enc_plan, verify=_enc_verify, guards=_enc_guards, remote=_enc_remote,
-    undo=lambda a, ctx: secret_file(ctx, a, "", "gpg")[1] if _remote(ctx) else [],
+    plan=_enc_plan, verify=_enc_verify, guards=_enc_guards, remote=_enc_remote, undo=_undo(_enc_uses_tar),
     result=lambda a, ctx, steps: {"outputs": [o for _, o, _ in _outputs(a, ctx)]},
 ))
 
@@ -164,42 +196,53 @@ def _dec_out(a) -> str:
     return os.path.join(a["dest_dir"], base)
 
 
+def _dec_uses_tar(a, ctx=None) -> bool:
+    return bool(a["extract_tar"]) and _dec_out(a).endswith(".tar")
+
+
+def _dec_target(a) -> str:
+    """Where gpg writes: a tar that is only unpacked goes to the private folder, anything else to dest_dir."""
+    return os.path.join(_private_dir(a), os.path.basename(_dec_out(a))) if _dec_uses_tar(a) else _dec_out(a)
+
+
 def _dec_plan(a, ctx):
-    out = _dec_out(a)
-    steps = [Step(GPG_BASE + ["-o", out, "-d", "--", a["source"]], stdin=a["passphrase"], stdin_display=MASK, timeout=3600)]
-    if a["extract_tar"] and out.endswith(".tar"):
+    out = _dec_target(a)
+    steps = [Step(["mkdir", "-m", "700", "--", _private_dir(a)], note=PRIVATE_NOTE)] if _dec_uses_tar(a) else []
+    steps.append(Step(GPG_BASE + ["-o", out, "-d", "--", a["source"]], stdin=a["passphrase"], stdin_display=MASK, timeout=3600))
+    if _dec_uses_tar(a):
         steps.append(Step(["tar", "-xf", out, "-C", a["dest_dir"], "--no-same-owner"]))
-        steps.append(Step(["rm", "-f", "--", out]))
+        steps.append(Step(["rm", "-rf", "--", _private_dir(a)]))
     return steps
 
 
 def _dec_remote(a, ctx):
-    out = _dec_out(a)
+    out = _dec_target(a)
     send, cleanup, a["_pwfile"] = secret_file(ctx, a, a["passphrase"], "gpg")
-    steps = send + [command_step(ctx, _gpg_remote(a) + ["-o", out, "-d", "--", a["source"]], become=True),
+    mk = [command_step(ctx, ["mkdir", "-m", "700", "--", _private_dir(a)])] if _dec_uses_tar(a) else []
+    steps = send + mk + [command_step(ctx, _gpg_remote(a) + ["-o", out, "-d", "--", a["source"]], become=True),
                     command_step(ctx, ["chown", f"--reference={a['dest_dir']}", "--", out], become=True)]
-    if a["extract_tar"] and out.endswith(".tar"):
-        steps += [command_step(ctx, ["tar", "-xf", out, "-C", a["dest_dir"], "--no-same-owner"]), command_step(ctx, ["rm", "-f", "--", out])]
+    if _dec_uses_tar(a):
+        steps += [command_step(ctx, ["tar", "-xf", out, "-C", a["dest_dir"], "--no-same-owner"]),
+                  command_step(ctx, ["rm", "-rf", "--", _private_dir(a)])]
     return steps + cleanup
 
 
 def _dec_verify(a, ctx):
     out = _dec_out(a)
-    if a["extract_tar"] and out.endswith(".tar"):
+    if _dec_uses_tar(a):
         return [Check(T("Extracted folder exists", "해제된 폴더 존재"), ["ls", "-la", "--", a["dest_dir"]])]
     return [Check(T("Decrypted file exists", "복호화 파일 존재"), ["stat", "-c", "%s bytes %n", out]),
             Check(T("File type", "파일 형식"), ["file", "-b", "--", out], lambda r: True)]
 
 
 register(Action(
-    id="gpg.decrypt", area="encryption", title=T("Decrypt with GPG", "GPG 복호화"), risk="low", commands=["gpg", "tar"],
+    id="gpg.decrypt", area="encryption", title=T("Decrypt with GPG", "GPG 복호화"), risk="low", commands=["gpg", "tar", "mkdir"],
     summary=T("gpg -d decrypts; a wrong passphrase fails with 'Bad session key'.", "gpg -d 로 복호화합니다. 비밀번호가 틀리면 'Bad session key' 로 실패합니다."),
     params=[Param("source", kind="path", required=True, validate=_gpg_file),
             Param("dest_dir", kind="path", required=True, validate=_dest_dir),
             Param("passphrase", kind="secret", required=True),
             Param("extract_tar", kind="bool", default=True)],
-    plan=_dec_plan, verify=_dec_verify, remote=_dec_remote,
-    undo=lambda a, ctx: secret_file(ctx, a, "", "gpg")[1] if _remote(ctx) else [],
+    plan=_dec_plan, verify=_dec_verify, remote=_dec_remote, undo=_undo(_dec_uses_tar),
     guards=lambda a, ctx: [Guard("confirm", T(f"{_dec_out(a)} exists and will be overwritten.", f"{_dec_out(a)} 가 있어 덮어씁니다."))]
-    if ctx.executor.exists(_dec_out(a)) else [],
+    if not _dec_uses_tar(a) and ctx.executor.exists(_dec_out(a)) else [],
 ))
