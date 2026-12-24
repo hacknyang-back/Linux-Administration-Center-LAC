@@ -1,0 +1,31 @@
+/* Arena on LAC's own components and dashboard. The look itself (tokens, frame, cut corners) is the shared foundation's
+   (static/hsf/dist/skins/arena.css); this file is fetched together with it, only when a person chooses Arena. The layout under it is Ember.
+   Grounds come from the tokens, and a state keeps its colour and its word. The one colour here: LAC's green for words, a step darker for the darker page. */
+:root[data-skin="arena"][data-theme="light"] { --hn-brand-text: #065f46; }
+:root[data-skin="arena"] {
+  /* shapes: square, with the cut corner of the look where the browser can draw it (--hn-cut is 0 elsewhere) */
+  :is(.card, .srv-card, .fleet-card, .ws-pane, .drawer, .ds-pop, .palette, .modal:not(.sheet)) { border-radius: 0 var(--hn-cut) 0 var(--hn-cut); corner-shape: bevel; }
+  :is(.btn, .seg, .btn-group, .seg button, .btn-group .btn, .chip, .cmd, pre.code, .guard, .go, .ck, .trk, .trk i, .core-t, .core-t i, .bar, .bar > span, .infra-step, .flow-stage, .lv-node, .lv-svc, .topo-node, .cfg-path, .tabs button, .settings .s-nav a, .s-rows, .ds-opt, .ds-thumb, .sb-exit, input:not([type=radio]), select, textarea) { border-radius: 0; }
+  .btn:not(.icon) { border-radius: 0 calc(var(--hn-cut) * .6) 0 calc(var(--hn-cut) * .6); corner-shape: bevel; }
+  .badge:not(.prov, .outline) { border-radius: 0; border-color: transparent; padding: 0 10px; clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); } .badge:is(.prov, .outline) { border-radius: 0; }      /* the line of a source mark says configured or observed: it stays */
+  .badge:is(.ok, .warn, .err, .info, .perm-req) { background: var(--muted-soft); }
+  :is(.seg button.on, .btn-group .btn.on) { background: var(--ink); color: var(--on-ink); box-shadow: none; }
+  :is(.page-head h1, .card > .card-head h3, .modal-head h2, .eb-hero h1, .attn h2, .lane-n, .big, .fleet-card b) { font-style: italic; font-weight: 800; letter-spacing: -.02em; }
+  .page-head { margin: 2px 0 12px; } .page-head h1 { font-size: 28px; }
+  .card > .card-head { padding: 14px 18px 2px; } .card > .card-head h3 { font-size: 17px; } .card > .card-body:not(.flush) { padding: 12px 18px 18px; }
+  .fleet-card-table table.t td:first-child, .fleet-card-table table.t td:last-child, .fleet-card-table table.t td:only-child { border-radius: 0; }
+
+  /* dashboard: the verdict is the score line over the whole width, the numbers are three tiles with a bar on the left */
+  .eb-hero { margin: 2px 0 12px; } .eb-hero h1 { font-size: 30px; } .bento { gap: 6px; }
+  .attn { grid-column: 1 / -1; order: -1; } .cap { grid-column: 1 / -1; background: none; } .cap > .card-head { padding: 6px 2px 4px; } .cap > .card-body:not(.flush) { padding: 0; }
+  .attn > .card-head { display: none; } .attn > .card-body:not(.flush) { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 26px; padding: 12px 18px; } .attn h2 { flex: none; margin: 0; }
+  .attn .cks { flex: 1 1 420px; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px; }
+  .attn .ck { min-height: 44px; padding: 8px 12px 5px; border-top: 4px solid var(--hn-line-strong); } .attn .ck[data-state="ok"] { border-top-color: var(--hn-ok-dot); } .attn .ck[data-state="warn"] { border-top-color: var(--hn-warn-dot); background: var(--warn-soft); } .attn .ck[data-state="crit"] { border-top-color: var(--hn-err-dot); background: var(--err-soft); } .attn .ck[data-state="perm"] { border-top-color: var(--perm); }
+  .lanes { gap: 6px; padding: 0; } .lane { gap: 4px; padding: 12px 16px 12px 16px; background: var(--bg-card); border-left: 4px solid var(--hn-line-strong); }
+  .lane-n { margin: 0; font-size: 44px; line-height: 1.1; } .lane-n small { font-size: 18px; font-weight: 700; }
+  .trk { height: 10px; } .trk i { background-image: repeating-linear-gradient(90deg, transparent 0 9px, var(--bg-card) 9px 11px); }
+  .login-art { margin: 0; border-radius: 0; } .login-card h1 { font-style: italic; font-weight: 800; }
+}
+@media (max-width: 860px) { :root[data-skin="arena"] :is(.page-head h1, .eb-hero h1) { font-size: 24px; } }
+@media (max-width: 700px) { :root[data-skin="arena"] .lane-n { font-size: 34px; min-width: 88px; } }
+@media (forced-colors: active) { :root[data-skin="arena"] :is(.card, .lane, .ck) { border: 1px solid CanvasText; } }

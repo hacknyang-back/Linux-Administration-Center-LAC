@@ -6,7 +6,7 @@ import { t, addStrings } from '../i18n.js';
 import { h, clear, icon, fmt, sourceLine, statusBadge } from '../ui.js';
 import { lineChart } from '../chart.js';
 import { quick } from '../actions.js';
-import { THRESHOLDS, CPU_WINDOW, usageState, gauge } from '../../hn/hn-gauge.js';
+import { THRESHOLDS, CPU_WINDOW, usageState, gauge } from '../../hsf/dist/hn-foundation.esm.js';
 import { stateText, isReadOnlyFs } from './dashboard.js';
 
 addStrings({
