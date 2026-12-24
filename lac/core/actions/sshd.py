@@ -10,6 +10,7 @@ import re
 
 from .. import managed
 from .. import validators as V
+from ..executor import few
 from ..queries import accounts as Q
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import command_step
@@ -180,7 +181,7 @@ def _earlier(ex, key) -> list[str]:
         names = sorted(e["name"] for e in ex.list_dir(DROPIN_DIR) if e["name"].endswith(".conf") and e["name"] < "10-lac.conf")
     except OSError:
         return out
-    for n in names:
+    for n in few(ex, names):
         try:
             if re.search(rf"^[ \t]*{key}\s", ex.read_text(f"{DROPIN_DIR}/{n}"), re.M | re.I):
                 out.append(f"{DROPIN_DIR}/{n}")

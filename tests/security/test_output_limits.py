@@ -359,8 +359,11 @@ def test_action_is_not_stopped_by_the_budget_of_a_page(client, monkeypatch):  # 
     client.get("/api/logs/files", headers={"X-LAC-Target": str(sid)})
     assert budgets and all(budgets) and len(set(map(id, budgets))) == 1
     budgets.clear()
-    client.post("/api/actions/backup.create/preview", json={"args": {"sources": ["/etc"], "dest_dir": "/srv", "label": "x"}},
-                headers={"X-LAC-Target": str(sid)})
+    body = {"args": {"sources": ["/etc"], "dest_dir": "/srv", "label": "x"}}
+    client.post("/api/actions/backup.create/preview", json=body, headers={"X-LAC-Target": str(sid)})
+    assert budgets and all(budgets) and len(set(map(id, budgets))) == 1          # a preview only reads: it has a limit of its own
+    budgets.clear()
+    client.post("/api/actions/backup.create/run", json=body, headers={"X-LAC-Target": str(sid)})
     assert budgets and not any(budgets)
 
 

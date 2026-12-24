@@ -11,6 +11,7 @@ import re
 
 from .. import managed
 from .. import validators as V
+from ..queries import ops as OPS
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import same_argv
 from . import web as W
@@ -101,7 +102,7 @@ def answers(a) -> list[Check]:
                       url, lambda r: "Server: Apache" in r.stdout, retries=4)]
     # a proxied answer carries the upstream's Server header: prove Apache owns the port, and that it is not 502/503 (upstream down)
     return [Check(T(f"apache2 listens on :{a['port']}", f"apache2 가 :{a['port']} 에서 LISTEN"), ["ss", "-ltnpH", f"sport = :{a['port']}"],
-                  lambda r: "apache2" in r.stdout, privileged=True, retries=4),
+                  lambda r: any(p["name"] == "apache2" for ln in r.stdout.splitlines() for p in OPS.ss_owners(ln) or []), privileged=True, retries=4),
             Check(T(f"http://127.0.0.1:{a['port']}/ answered through the proxy (not 502/503)", f"http://127.0.0.1:{a['port']}/ 가 프록시를 거쳐 응답 (502/503 아님)"),
                   url, lambda r: bool(re.match(r"HTTP/\S+ [1-4]\d\d", r.stdout)), retries=4)]
 

@@ -51,7 +51,7 @@ def conf_files(ex) -> list[str]:
         except OSError:
             pass
     files = [names[n] for n in sorted(names)]
-    return files + (["/etc/sysctl.conf"] if "99-sysctl.conf" not in names else [])
+    return few(ex, files) + (["/etc/sysctl.conf"] if "99-sysctl.conf" not in names else [])
 
 
 def settings(ex) -> list[dict]:

@@ -402,7 +402,7 @@ def test_server(inv, server: dict, lang: str = "en", local=None) -> ActionResult
     res.cli_equivalent = [f"ssh -p {server['port']} {server['user']}@{server['host']} id -un",
                           f"ssh -p {server['port']} {server['user']}@{server['host']} sudo -n true",
                           f"ansible {server['name']} -m ansible.builtin.ping"]
-    become, ansible, facts, status = "unknown", "unknown", None, "ok"
+    become, ansible, facts, status, odd = "unknown", "unknown", None, "ok", ""
     if not inv.public_key():
         res.status, res.message = "failed", tr(T("LAC has no SSH key yet. Create it on the Servers page first.",
                                                  "LAC SSH 키가 아직 없습니다. 서버 화면에서 먼저 생성하세요."), lang)
@@ -432,6 +432,11 @@ def test_server(inv, server: dict, lang: str = "en", local=None) -> ActionResult
     except RemoteError as e:
         res.steps.append(e.result)
         status = e.kind
+    except (ValueError, KeyError, IndexError, TypeError, OSError) as e:
+        # an answer that no real server gives (its `df` or /proc text is only parsed here): this server failed, the others go on
+        why = f"{type(e).__name__}: {e}"[:200]
+        status, facts = "ssh_error", None
+        odd = tr(T(f"The answer of this server could not be read ({why}).", f"이 서버의 응답을 해석할 수 없습니다 ({why})."), lang)
     res.duration_ms = int((time.monotonic() - t0) * 1000)
     res.data.update(status=status, become=become, ansible=ansible, facts=facts)
     msg = tr(STATUS_TEXT.get(status, STATUS_TEXT["ssh_error"]), lang)
@@ -446,7 +451,9 @@ def test_server(inv, server: dict, lang: str = "en", local=None) -> ActionResult
     res.message = msg
     res.status = "success" if status == "ok" and res.verified is not False else "failed"
     detail = msg if status != "ok" else ""
-    if status != "ok" and res.steps:
+    if odd:
+        res.message = detail = odd
+    elif status != "ok" and res.steps:
         detail = (res.steps[-1].stderr or "").strip()[-300:] or msg
     inv.record_check(server["id"], status, detail, become, ansible, facts)
     return res
