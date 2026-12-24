@@ -9,7 +9,7 @@
 ## 0. 수업 전 점검 (5분)
 
 ```bash
-cd ~/linux-administration-center
+cd ~/lac/lac-X.Y.Z              # LAC 를 설치한 폴더
 ./run.sh status                 # 권한 헬퍼: installed True, current True 여야 root 작업 가능
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18710/     # 200 (서버가 떠 있는지)
 ```

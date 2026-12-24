@@ -29,7 +29,7 @@ sys.path.insert(0, str(ROOT))
 from lac import portcheck  # noqa: E402
 from lac.config import load_settings  # noqa: E402
 
-REPO = os.environ.get("LAC_REPO", "hacknyang-back/linux-administration-center")
+REPO = os.environ.get("LAC_REPO", "hacknyang-back/Linux-Administration-Center-LAC")
 UNIT = os.environ.get("LAC_UNIT", "lac")
 UNIT_FILE = Path.home() / f".config/systemd/user/{UNIT}.service"
 PASS_ENV = ("LAC_DATA_DIR", "LAC_CONFIG", "LAC_PORT")      # carried into the unit when set at install time

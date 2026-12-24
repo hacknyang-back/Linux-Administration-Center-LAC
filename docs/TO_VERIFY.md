@@ -51,7 +51,7 @@ systemd 가 없는 Ubuntu 24.04 컨테이너에서는 v1.2.3 과 v1.2.4 가 똑�
 | A | v1.1.0 설치본(포트 8000, 관리자 있음)에서 `LAC_PORT=18710 ./run.sh update` | 최신 릴리스가 설치되고 18710 에서 응답하며 관리자가 남음. 헬퍼 재설치 명령이 나옴 | 2026-12-23 PASS (발행 전 파일을 `--from` 으로 받음) |
 | B | v1.2.0 설치본에서 `./run.sh update` | 같음(포트는 그대로) | NOT RUN |
 | C | v1.2.3 설치본(헬퍼 설치됨)에서 `./run.sh update` | 새 버전으로 바뀌고 헬퍼 재설치 명령이 나옴. 재설치 전에는 root 작업이 거부되고, 재설치 뒤에는 됨 | 2026-12-23 PASS (발행 전 파일을 `--from` 으로 받음) |
-| D | 새 VM 에서 README 의 설치 명령 전체(`./install.sh --with-ansible --service` 포함) | 서비스가 시작되고 `./run.sh status` 가 정상. 새 설치에서는 업데이트 안내가 나오지 않음 | 2026-12-23 v1.2.3 으로 PASS. v1.2.4 는 NOT RUN |
+| D | 새 VM 에서 README 의 설치 명령 전체, 이어서 관리자 만들기(`./install.sh --with-ansible --service` 포함) | 서비스가 시작되고 `./run.sh status` 가 정상. 새 설치에서는 업데이트 안내가 나오지 않음 | 2026-12-23 v1.2.3 으로 PASS. v1.2.4 는 NOT RUN |
 | E | `sudo bash scripts/setup-privileged.sh` 뒤 `./run.sh status` | `'installed': True, 'current': True` | 2026-12-23 PASS |
 | F | GitHub 에서 직접 받는 `./run.sh update` (`--from` 없이) | C 와 같음 | NOT RUN |
 

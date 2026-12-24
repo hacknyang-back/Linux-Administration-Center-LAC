@@ -163,3 +163,30 @@ def test_download_commands_name_this_version():
         assert re.findall(r"^V=(.*)$", text, re.M) == [ver], f
         assert set(re.findall(r"lac-(\d+\.\d+\.\d+)\.tar\.gz: OK|git checkout v(\d+\.\d+\.\d+)|badge/version-(\d+\.\d+\.\d+)", text)) <= {
             (ver, "", ""), ("", ver, ""), ("", "", ver)}, f
+
+
+STEPS = ["sudo apt update && sudo apt install -y wget python3-venv openssh-client", "mkdir -p ~/lac && cd ~/lac", "V=", "wget lac-$V.tar.gz", "wget SHA256SUMS",
+         "sha256sum -c SHA256SUMS && tar xzf lac-$V.tar.gz && cd lac-$V", "./install.sh --with-ansible --service", "sudo bash scripts/setup-privileged.sh",
+         "sudo loginctl enable-linger $USER", "./run.sh status"]
+
+
+@pytest.mark.parametrize("guide", ["README.md", "README.en.md", "docs/INSTALLATION.md"])
+def test_every_guide_installs_with_the_same_commands_in_the_same_order(guide):
+    text = (ROOT / guide).read_text()
+    text = text[text.index("\n## 설치\n" if guide == "README.md" else "\n## Install\n" if guide == "README.en.md" else "\n## 2. "):]
+    lines = [re.sub(r"\s+#.*", "", ln).strip() for block in re.findall(r"```bash\n(.*?)```", text, re.S) for ln in block.splitlines()]
+    lines = [re.sub(r"^wget \S+/", "wget ", re.sub(r"^V=.*", "V=", ln)) for ln in lines if ln and not ln.startswith("#")]
+    assert lines[:len(STEPS)] == STEPS
+
+
+def test_the_installer_names_the_next_steps_in_that_order():
+    text = (ROOT / "install.sh").read_text()
+    text = text[text.index("설치 완료."):]
+    places = [text.index(x) for x in ("setup-privileged.sh", "enable-linger", "run.sh status", "최초 관리자", "setup-code", "ssh -N -L")]
+    assert places == sorted(places)
+
+
+def test_no_address_with_the_old_name_of_the_repository():
+    found = [f for f in subprocess.run(["git", "-C", ROOT, "ls-files"], capture_output=True, text=True).stdout.split("\n") if f and (ROOT / f).is_file()
+             and f != "tests/test_port.py" and b"hacknyang-back/linux-administration-center" in (ROOT / f).read_bytes()]
+    assert not found, found

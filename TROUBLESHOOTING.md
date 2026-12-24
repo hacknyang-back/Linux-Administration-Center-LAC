@@ -11,10 +11,11 @@
 - **"다른 계정의 프로그램이 쓰고 있습니다" (another account holds the port)** — what answers on the port is not LAC: do not sign in there. Find out what
   it is with that account's owner, or run LAC on another port: `LAC_PORT=18720 ./run.sh start`.
 - **"Too many sign-ins at this moment"** — only a few passwords are checked at the same time; try again after some seconds.
+- **The page says "Server unreachable" right after an update** — the tab still runs the page of the older version: load it anew (F5; Ctrl+Shift+R if
+  that is not enough).
 - **Signed out after an update, a restart or a restore** — by design: sessions do not outlive the process that made them.
-- **"host not allowed" (421)** — open LAC as `http://127.0.0.1:18710`. `http://localhost:18710` only leads there: `localhost` can also mean `::1`,
-  where LAC does not listen and another program may
-  (other Host headers are rejected against DNS rebinding). From another PC use an SSH tunnel with **the same port on both
+- **"host not allowed" (421)** — open LAC as `http://127.0.0.1:18710`. `http://localhost:18710` only leads there and takes the
+  chosen design, brightness and language along; sign in at the address with the numbers (other Host headers are rejected against DNS rebinding). From another PC use an SSH tunnel with **the same port on both
   sides**: `ssh -N -L 18710:127.0.0.1:18710 USER@HOST`. With another local port (`-L 9000:127.0.0.1:18710`) the browser sends
   `Host: 127.0.0.1:9000`, which is refused with 421.
 - **A network/firewall change reverted itself** — that's the auto-rollback: click *Keep changes* within the countdown.
@@ -37,8 +38,8 @@
 | `공식 지원 환경은 Ubuntu 22.04 LTS (x86_64)` and install stops | other OS/arch is unverified. Use Ubuntu 22.04 x86_64, or `--unsupported-os` at your own risk (not supported) |
 | `설치 실패 (line N)` during pip | no PyPI/HTTPS access or proxy. Fix network, re-run the same `./install.sh` (data/config untouched) |
 | `./run.sh start` → `NOT answering` | `./run.sh logs -n 50`. Usual: port in use by a foreground `./run.sh` (stop it) or another program (`{"port": N}` in `~/.config/lac/config.json`) |
-| `systemctl --user` fails: `Failed to connect to bus` | no user session (e.g. `su` / plain sudo shell). Log in as the LAC user over SSH or the desktop; for boot start run `loginctl enable-linger $USER` |
-| service stops after logout | linger off → `loginctl enable-linger $USER` |
+| `systemctl --user` fails: `Failed to connect to bus` | no user session (e.g. `su` / plain sudo shell). Log in as the LAC user over SSH or the desktop; for boot start run `sudo loginctl enable-linger $USER` |
+| service stops after logout | linger off → `sudo loginctl enable-linger $USER` |
 | `SHA-256 mismatch … not installed` | download corrupted or tampered: delete `~/.cache/lac/releases/X.Y.Z` and retry; never install a mismatching file |
 | `… already exists — remove it first` on update | a previous attempt left `../lac-X.Y.Z`: inspect, delete it, retry |
 | update says `rolled back` | new version did not answer or data counts changed; previous version and pre-update DB are back. Check `../lac-X.Y.Z` with `./run.sh logs` |

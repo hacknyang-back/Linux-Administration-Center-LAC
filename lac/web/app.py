@@ -125,8 +125,7 @@ def create_app(s: Settings | None = None) -> FastAPI:
         path = request.url.path
         here = host in allowed_hosts
         if host == f"localhost:{s.port}" and not here and request.method == "GET" and not path.startswith("/api/"):
-            # "localhost" can also mean ::1, where LAC does not listen and another account's program may: carry on at the one address
-            # that is LAC's. A browser keeps the design, language … per address, so the start page takes them along (lac/static/js/moved.js).
+            # LAC has one address. "localhost" is a name that can stand for more than one, so carry on at 127.0.0.1. A browser keeps the design, language … per address, so the start page takes them along (lac/static/js/moved.js).
             here = path in ("/", MOVED_JS)
             if not here:
                 return RedirectResponse(f"http://127.0.0.1:{s.port}/", status_code=307)

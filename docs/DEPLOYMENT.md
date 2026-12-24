@@ -32,7 +32,7 @@
 | `./run.sh status` | 버전, 유닛 상태와 연결된 폴더, 웹 응답과 관리자 설정 여부, DB 무결성과 개수, 서버별 마지막 연결 테스트, root 헬퍼 일치 |
 | `./run.sh logs [-f]` | `journalctl --user -u lac` |
 | `./run.sh service remove` | 유닛 비활성화·삭제 (데이터 유지) |
-| `loginctl enable-linger $USER` | 로그아웃 후에도 유지, 부팅 시 자동 시작 (사용자 서비스 관리자 상시 실행) |
+| `sudo loginctl enable-linger $USER` | 로그아웃 후에도 유지, 부팅 시 자동 시작 (사용자 서비스 관리자 상시 실행) |
 
 유닛은 비정상 종료 시 5초 후 재시작(`Restart=on-failure`)하고, 중지는 SIGINT 로 정상 종료합니다. `LAC_DATA_DIR`, `LAC_CONFIG`, `LAC_PORT` 를 설정한 상태로 `./run.sh start`(또는 `service install`)를 실행하면 그 값이 유닛에 기록됩니다. 유닛에 기록된 `LAC_PORT` 는 `config.json` 의 `port` 보다 우선합니다 — 빼려면 `LAC_PORT` 없이 `./run.sh service install && ./run.sh restart`. 한 계정에서 LAC 를 둘 이상 실행하려면 `LAC_UNIT=다른이름` 으로 유닛 이름을 나눕니다.
 

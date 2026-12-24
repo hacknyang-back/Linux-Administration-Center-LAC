@@ -126,7 +126,7 @@ def test_every_reading_route_needs_the_token(app):
 
 
 def test_localhost_leads_to_the_one_address(app):
-    """localhost may also be ::1, where another account's program can listen: LAC's own page never stays there."""
+    """LAC has one address, 127.0.0.1: its page never stays at another name."""
     port = app.state.lac.settings.port
     c = client(app, follow_redirects=False)
     r = c.get("/", headers={"Host": f"localhost:{port}"})               # a page that only takes the look along

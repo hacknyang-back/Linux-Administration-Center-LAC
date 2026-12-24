@@ -75,17 +75,17 @@
 | 날짜 | 시기 | 결과 | 공개 기록 |
 |---|---|---|---|
 | 12-04 | 최초 요청서, Standalone 18개 영역, 디자인 시스템 | 첫 동작 제품 | [REQUIREMENTS.md](REQUIREMENTS.md) |
-| 12-07 | 학생용 설치·배포 검수, GitHub 첫 공개 | 커밋 [`d9cc6ba`](https://github.com/hacknyang-back/linux-administration-center/commit/d9cc6ba) · [`720f65f`](https://github.com/hacknyang-back/linux-administration-center/commit/720f65f) | |
+| 12-07 | 학생용 설치·배포 검수, GitHub 첫 공개 | 커밋 [`d9cc6ba`](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/commit/d9cc6ba) · [`720f65f`](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/commit/720f65f) | |
 | 12-09 | Phase 4(중앙 관리), Phase 5(Tailscale), 운영 영역 확장 ①~⑪ | 원격 노드 실측 시작 | [REQUIREMENTS_PHASE4_6.md](REQUIREMENTS_PHASE4_6.md) |
 | 12-10 | 확장 ⑫~⑰ 와 후속 기능, UI/UX 품질 개선 | | |
-| 12-11 | Security Assurance & Trust, v1.0.0 기준선, **v1.0.1 출시** | [Release v1.0.1](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.0.1) | |
+| 12-11 | Security Assurance & Trust, v1.0.0 기준선, **v1.0.1 출시** | [Release v1.0.1](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.0.1) | |
 | 12-12 | 설정 편집기·탐색기·토폴로지·브랜드, 디자인 시스템, 통합 대시보드, 서비스 콘솔 10종, 전체 제품 감사 | | |
-| 12-13 | 요구사항 대조, 실제 원격 노드 검증, 관계 시각화, **v1.1.0 출시** | [Release v1.1.0](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.1.0) | |
-| 12-16~17 | Ember·Orbit 디자인, 기본 포트 18710, 1차 성능·경량화 개선, **v1.2.0 출시** | [Release v1.2.0](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.0) | [PERFORMANCE.md](PERFORMANCE.md) 1~7장 |
-| 12-17 | 학원 노드 실측, 2차 성능 개선, systemd 병목 해결, **v1.2.1 출시** | [Release v1.2.1](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.1) | [PERFORMANCE.md](PERFORMANCE.md) 8장 |
-| 12-23 | 보안 점검, 결함 17건 수정, **v1.2.2 출시** | [Release v1.2.2](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.2) | [VERIFICATION.md](../VERIFICATION.md) "v1.2.2 release" |
-| 12-23 | 업데이트 안내 수정, **v1.2.3 출시** | [Release v1.2.3](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.3) | [VERIFICATION.md](../VERIFICATION.md) "v1.2.3 release" |
-| 12-23 | 보안 업데이트(원격 GPG, 서버 응답 한도, 스왑 폴더), **v1.2.4 출시** | [Release v1.2.4](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.4) | [VERIFICATION.md](../VERIFICATION.md) "v1.2.4 release" |
+| 12-13 | 요구사항 대조, 실제 원격 노드 검증, 관계 시각화, **v1.1.0 출시** | [Release v1.1.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.1.0) | |
+| 12-16~17 | Ember·Orbit 디자인, 기본 포트 18710, 1차 성능·경량화 개선, **v1.2.0 출시** | [Release v1.2.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.0) | [PERFORMANCE.md](PERFORMANCE.md) 1~7장 |
+| 12-17 | 학원 노드 실측, 2차 성능 개선, systemd 병목 해결, **v1.2.1 출시** | [Release v1.2.1](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.1) | [PERFORMANCE.md](PERFORMANCE.md) 8장 |
+| 12-23 | 보안 점검, 결함 17건 수정, **v1.2.2 출시** | [Release v1.2.2](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.2) | [VERIFICATION.md](../VERIFICATION.md) "v1.2.2 release" |
+| 12-23 | 업데이트 안내 수정, **v1.2.3 출시** | [Release v1.2.3](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.3) | [VERIFICATION.md](../VERIFICATION.md) "v1.2.3 release" |
+| 12-23 | 보안 업데이트(원격 GPG, 서버 응답 한도, 스왑 폴더), **v1.2.4 출시** | [Release v1.2.4](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.4) | [VERIFICATION.md](../VERIFICATION.md) "v1.2.4 release" |
 
 ## 4. 최초 개발과 첫 공개 (12-04 ~ 12-07)
 
@@ -119,7 +119,7 @@
 **검증(당시)** — pytest 51, i18n 593 키 누락 0, 별도 clone 에서 설치→관리자 생성→재시작→실제 chmod/AES ZIP/백업 복원, 20개 화면 촬영 JS 오류 0.
 깨끗한 OS 의 apt 설치와 공개 커밋에서 시작하는 설치는 남은 항목으로 기록했다.
 
-**공개** — [`d9cc6ba`](https://github.com/hacknyang-back/linux-administration-center/commit/d9cc6ba)(110개 파일, 부모 없는 단일 커밋), 곧이어 실제 화면 20장의 README([`720f65f`](https://github.com/hacknyang-back/linux-administration-center/commit/720f65f)).
+**공개** — [`d9cc6ba`](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/commit/d9cc6ba)(110개 파일, 부모 없는 단일 커밋), 곧이어 실제 화면 20장의 README([`720f65f`](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/commit/720f65f)).
 
 **근거** — [DEV_LOG.md](../DEV_LOG.md) `2026-12-07`, [VERIFICATION.md](../VERIFICATION.md) "공개 후보 재검수".
 
@@ -235,11 +235,11 @@ CSP `form-action` 누락, 미사용 HTML 삽입 옵션. 결과를 화면에 보�
 **남아 있던 것** — 깨끗한 Ubuntu 설치, 게시 후 내려받기 설치, 재부팅 후 설정 유지, 다중 노드, 프로젝터·스크린 리더, Phase 6.
 
 **근거** — [CHANGELOG.md](../CHANGELOG.md) `[1.0.0]` `[1.0.1]`, [VERIFICATION.md](../VERIFICATION.md) `Security Assurance & Trust`, `v1.0.0`, `v1.0.1`,
-태그 [`v1.0.1`](https://github.com/hacknyang-back/linux-administration-center/tree/v1.0.1)(커밋 `26a21ba`).
+태그 [`v1.0.1`](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/tree/v1.0.1)(커밋 `26a21ba`).
 
 ## 6. v1.1.0 (12-12 ~ 12-13)
 
-v1.0.1 이후 80개 커밋([v1.0.1...v1.1.0](https://github.com/hacknyang-back/linux-administration-center/compare/v1.0.1...v1.1.0)).
+v1.0.1 이후 80개 커밋([v1.0.1...v1.1.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/compare/v1.0.1...v1.1.0)).
 
 ### 6.1 설정 편집기·탐색기·토폴로지·브랜드 (12-12)
 
@@ -283,7 +283,7 @@ SSH/SFTP·DNS·DHCP·시간·NFS·Samba·Nginx·Apache·Tomcat·MariaDB([SERVICE
 - 새 그림을 독립 리뷰에 맡겨 8건을 출시 전에 수정(증거보다 확실하게 그린 것, 읽지 못했거나 빠뜨린 것이 "없음" 으로 보인 것 등)
 - 런타임 추적 분석기가 두 줄로 나뉜 `execve` 를 세지 않아 셸 실행을 0 으로 셀 수 있던 결함을 고침
 - 문서·화면 재정비, 내부 작업 자료를 저장소 최신 상태에서 제거
-- 태그 [`v1.1.0`](https://github.com/hacknyang-back/linux-administration-center/tree/v1.1.0)(커밋 `ea3142e`)
+- 태그 [`v1.1.0`](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/tree/v1.1.0)(커밋 `ea3142e`)
 
 **근거** — [CHANGELOG.md](../CHANGELOG.md) `[1.1.0]`, [DEV_LOG.md](../DEV_LOG.md), [PROJECT_STATUS.md](../PROJECT_STATUS.md), [VERIFICATION.md](../VERIFICATION.md).
 
@@ -305,7 +305,7 @@ SSH/SFTP·DNS·DHCP·시간·NFS·Samba·Nginx·Apache·Tomcat·MariaDB([SERVICE
 - DAST(ZAP)·ClamAV·TShark 통과 — 12-11 v1.0.x 평가
 - Tailscale HTTPS·실제 휴대폰 접속 — 12-09
 
-### 검증한 적 없음
+### 검증한 적 없음 (v1.1.0 때의 목록. 지금 상태는 [설치 문서의 표](INSTALLATION.md#ubuntu-2204-에서-확인한-것))
 
 - 깨끗한 Ubuntu 22.04 에서의 설치(`install.sh` 의 시스템 패키지 단계와 `setup-privileged.sh` 를 처음부터)
 - 재부팅 후 설정 유지(fstab, sysctl.d, mdadm.conf, 부팅 대상)
