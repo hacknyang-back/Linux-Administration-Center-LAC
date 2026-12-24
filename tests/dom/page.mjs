@@ -37,7 +37,7 @@ export async function open({ statics, answers, store = {}, session = {}, hash = 
     if (!body) errors.push('no answer prepared for ' + url);
     return { ok: !!body, status: body ? 200 : 404, statusText: 'x', json: async () => structuredClone(body) };
   };
-  w.localStorage.setItem('lac.lang', 'ko');
+  w.localStorage.setItem('lac.lang', 'ko'); w.localStorage.setItem('lac.csrf', 'token');       // signed in: the page holds the token of its session
   for (const [k, v] of Object.entries(store)) w.localStorage.setItem(k, v);
   for (const [k, v] of Object.entries(session)) w.sessionStorage.setItem(k, v);
   const names = ['document', 'Node', 'Element', 'HTMLElement', 'Event', 'CustomEvent', 'KeyboardEvent', 'MouseEvent', 'MutationObserver', 'ResizeObserver', 'localStorage', 'sessionStorage', 'location', 'matchMedia', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'innerWidth', 'innerHeight', 'devicePixelRatio', 'DOMParser', 'navigator'];

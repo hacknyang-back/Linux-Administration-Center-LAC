@@ -121,7 +121,7 @@ const S = {
   },
   async signin() {                      // the sign-in page and the first-time setup in every design, with the picker
     const p = await start({ store: { 'lac.design': arg.design }, answers: { '/api/session': { authenticated: false, setup_required: !!arg.setup } } });
-    await until(() => p.$('.login-card form')); assert.deepEqual([p.html.dataset.design, p.html.dataset.skin], LAYOUT[arg.design]); assert.equal(p.$$('.login-card input').length, arg.setup ? 3 : 2);
+    await until(() => p.$('.login-card form')); assert.deepEqual([p.html.dataset.design, p.html.dataset.skin], LAYOUT[arg.design]); assert.equal(p.$$('.login-card input').length, arg.setup ? 4 : 2);
     p.$('.design-btn').click(); const to = arg.design === 'orbit' ? 'arena' : 'orbit'; p.$(`.ds-opt[data-k="${to}"]`).click(); await until(() => p.html.dataset.design === LAYOUT[to][0] && p.html.dataset.skin === LAYOUT[to][1]);
     assert.ok(p.$('.login-card form')); assert.deepEqual(p.errors, []);
   },

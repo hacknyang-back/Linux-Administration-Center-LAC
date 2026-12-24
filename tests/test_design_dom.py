@@ -13,6 +13,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from scripts.first_setup import first_admin
+
 ROOT = Path(__file__).resolve().parent.parent
 JSDOM = Path(os.environ.get("LAC_JSDOM", ROOT / "node_modules")).expanduser()
 pytestmark = [pytest.mark.skipif(shutil.which("node") is None, reason="node not installed"),
@@ -29,7 +31,7 @@ def page(tmp_path_factory):
     from lac.web.app import create_app
     s = load_settings(); s.helper_path = "/nonexistent/lac-helper"
     c = TestClient(create_app(s), base_url=f"http://127.0.0.1:{s.port}")
-    assert c.post("/api/setup", json={"username": "admin", "password": "Test-Password-1"}).status_code == 200
+    assert first_admin(c, "Test-Password-1").status_code == 200
     answers = {p: c.get(p).json() for p in ("/api/session", "/api/meta", "/api/dashboard", "/api/metrics", "/api/audit", "/api/rollbacks", "/api/servers", "/api/fleet")}
     answers["/api/logout"] = {"ok": True}
     (tmp / "answers.json").write_text(json.dumps(answers)); mp.undo()
