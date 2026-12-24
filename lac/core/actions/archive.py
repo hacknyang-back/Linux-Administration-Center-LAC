@@ -48,16 +48,35 @@ def in_lac_data(path, ctx, contains: bool = False) -> bool:
     return any(policy.is_under(real, o) or (contains and policy.is_under(o, real)) for o in own)
 
 
-def landing(ctx, folder: str, names, links=()) -> tuple[list[str], list[str]]:
+def made_first(entries) -> set[str]:
+    """entries: (name, is it a folder) in the order of the archive -> the folders that come before everything inside them. When tar meets
+    such an entry and a link has the name, it puts a real folder in the place of the link."""
+    inside, out = set(), set()
+    for n, is_dir in entries:
+        n = n.rstrip("/")
+        if is_dir and n not in inside:
+            out.add(n)
+        while (n := os.path.dirname(n)) and n not in inside:
+            inside.add(n)
+    return out
+
+
+def replaced_guard(names) -> Guard:
+    return Guard("confirm", T(f"These are links there now; tar puts a real folder in the place of each (what the link leads to stays as it is): {_some(names)}",
+                              f"지금 그 자리에 있는 링크를 tar 가 실제 폴더로 바꿉니다(링크가 가리키던 내용은 그대로 남습니다): {_some(names)}"))
+
+
+def landing(ctx, folder: str, names, links=(), folders=(), replaced: list | None = None) -> tuple[list[str], list[str]]:
     """Where do these archive members really land below `folder` (on this machine)? A parent folder can already exist there as a link.
     -> (names that would be written into LAC's own data, names that would be written outside `folder`), the first as the shortest
-    beginning that is inside it. `links`: members that are links themselves; what the archive puts below one of them counts as the first."""
+    beginning that is inside it. `links`: members that are links themselves; what the archive puts below one of them counts as the first.
+    `folders` (tar only): made_first() of the archive; links on this machine that give way to them are added to `replaced`."""
     own, root = _own_real(ctx), os.path.realpath(folder)
     if not own:
         return [], []
     links = {n.rstrip("/") for n in links}
 
-    seen = {"": (root, None)}       # folder in the archive -> (its real path here, the part of its name that is in LAC's data or None)
+    seen = {"": (root, None, False)}       # folder in the archive -> (its real path here, the part of its name that is in LAC's data or None, is it new)
 
     def look(d):
         todo = []
@@ -65,20 +84,27 @@ def landing(ctx, folder: str, names, links=()) -> tuple[list[str], list[str]]:
             todo.append(d)
             d = os.path.dirname(d)
         for x in reversed(todo):
-            real, part = seen[os.path.dirname(x)]
+            real, part, new = seen[os.path.dirname(x)]
             if part is None:
-                real = os.path.realpath(os.path.join(real, os.path.basename(x)))
+                real = os.path.join(real, os.path.basename(x))
+                if not new and x in folders and os.path.islink(real):
+                    new = True          # nothing of what the link leads to is reached
+                    if replaced is not None:
+                        replaced.append(x)
+                real = real if new else os.path.realpath(real)
                 part = x if x in links or any(policy.is_under(real, o) for o in own) else None
-            seen[x] = real, part
+            seen[x] = real, part, new
         return seen[d] if not todo else seen[todo[0]]
 
     mine, outside = {}, []
     for n in names:
         n = n.rstrip("/")
-        real, part = look(os.path.dirname(n))
+        real, part, new = look(os.path.dirname(n))
         if part is None:
             p = os.path.join(real, os.path.basename(n))
-            if any(policy.is_under(x, o) for x in ([p, os.path.realpath(p)] if os.path.islink(p) else [p]) for o in own):
+            # a link that is there is followed, unless the archive has a link or (tar) a folder of that name: those take its place
+            follow = not new and n not in links and n not in folders and os.path.islink(p)
+            if any(policy.is_under(x, o) for x in ([p, os.path.realpath(p)] if follow else [p]) for o in own):
                 part = n
             elif not policy.is_under(real, root):
                 outside.append(n)
@@ -220,8 +246,26 @@ def _7z_names(names):
 WORK = "/var/tmp"            # sticky: nobody can replace a private folder there
 
 
-def _7z_tmp(a) -> str:
+def _tmp(a) -> str:
     return a.setdefault("_tmpdir", f"{WORK}/.lac-tmp-{secrets.token_hex(6)}")
+
+
+def _inside_source(a, ctx) -> bool:
+    return any(policy.is_under(a["dest_dir"], ctx.executor.realpath(s)) for s in a["sources"])
+
+
+def _links(a, ctx) -> tuple[list[str], list[str]]:
+    """(selected items that are links themselves, links below the selected folders that lead out of everything selected). Links are stored as
+    links, so what they lead to is missing in the archive. Nothing is claimed when the folders cannot be read in time."""
+    tops = [s for s in a["sources"] if ctx.executor.stat(s)["type"] == "link"]
+    try:
+        r = ctx.executor.run(["find", *a["sources"], "-mindepth", "1", "-type", "l", "-printf", r"%p\0%l\0"], timeout=20)
+        found = r.stdout.split("\0")
+    except Exception:  # noqa: BLE001
+        found = []
+    out = [p for p, to in zip(found[::2], found[1::2])
+           if not any(policy.is_under(os.path.normpath(os.path.join(os.path.dirname(p), to)), s) for s in a["sources"])]
+    return tops, out
 
 
 def _level(a) -> int:
@@ -235,6 +279,12 @@ def _create_plan(a, ctx):
     if fmt in ("zip-aes", "7z-aes") and not pw:
         raise V.ValidationError("password", "required for encrypted formats")
     shared = shared_folder(a["dest_dir"], ctx)
+    if fmt == "zip" and shared and _inside_source(a, ctx):      # zip would read its own output as one more file and never come to an end
+        tmp = _tmp(a)
+        return [Step(["mkdir", "-m", "700", "--", tmp], note=T("The result goes into the folder that is being compressed: zip writes into a private one first",
+                                                               "압축하는 폴더 안에 결과를 두므로 zip 은 먼저 비공개 폴더에 씁니다")),
+                Step([*UMASK, "zip", "-r", "-q", "-X", "-y", f"-{lvl}", f"{tmp}/a.zip", "--", *names], cwd=base, timeout=3600),
+                Step(private_output(out, ["cat", f"{tmp}/a.zip"]), timeout=3600, note=PRIVATE), Step(["rm", "-rf", "--", tmp])]
     if fmt == "zip":           # -y: a link is stored as a link. Without it zip follows it and stores a copy of the file it points to
         zip_ = ["zip", "-r", "-q", "-X", "-y", f"-{lvl}"]
         return [Step(private_output(out, [*zip_, "-", "--", *names]) if shared else [*UMASK, *zip_, out, "--", *names], cwd=base, timeout=3600,
@@ -252,7 +302,7 @@ def _create_plan(a, ctx):
             return [*UMASK, "7z", "a", f"-mx={lvl}", "-bd", "-y", "-snl", "-spd", to, "--", *_7z_names(names)]
         if not shared:
             return [Step(add(out), cwd=base, timeout=3600, note=PRIVATE)]
-        tmp = _7z_tmp(a)                               # 7z cannot write to its standard output: it writes into a private folder first
+        tmp = _tmp(a)                               # 7z cannot write to its standard output: it writes into a private folder first
         return [Step(["mkdir", "-m", "700", "--", tmp], note=T("Other accounts can change the result folder: 7z writes into a private one",
                                                                "결과 폴더를 다른 계정도 바꿀 수 있어 7z 는 비공개 폴더에 씁니다")),
                 Step(add(f"{tmp}/a.7z"), cwd=base, timeout=3600), Step(private_output(out, ["cat", f"{tmp}/a.7z"]), timeout=3600, note=PRIVATE),
@@ -333,11 +383,19 @@ def _create_guards(a, ctx):
     if a["format"] == "zip" and a["password"]:
         return [Guard("deny", T("Plain ZIP has no password option here; choose 'ZIP (AES-256)'.",
                                 "일반 ZIP 에는 비밀번호를 쓰지 않습니다. 'ZIP (AES-256)' 을 선택하세요."))]
-    for s in a["sources"]:
-        if os.path.normpath(out).startswith(s.rstrip("/") + "/"):
-            return [Guard("warn", T("The archive is being written inside a folder that is being compressed.",
-                                    "압축 대상 폴더 안에 결과 파일을 저장합니다."))]
-    return []
+    tops, leading_out = _links(a, ctx)
+    hint = (" 7z refuses to unpack such links; tar.gz keeps them.", " 7z 는 이런 링크를 풀지 않습니다. 링크를 보존하려면 tar.gz 를 쓰세요.") if a["format"].startswith("7z") else ("", "")
+    g = []
+    if tops:
+        g.append(Guard("confirm", T(f"Only the link is stored, not what it leads to: {_some(tops)}. Select the real folder or file to save its content.",
+                                    f"링크만 저장하고 링크가 가리키는 내용은 담지 않습니다: {_some(tops)}. 내용을 담으려면 실제 폴더나 파일을 고르세요.")))
+    if leading_out:
+        g.append(Guard("warn", T(f"Links that lead out of what you compress are stored as links, without the content: {_some(leading_out)}.{hint[0]}",
+                                 f"선택한 폴더 밖을 가리키는 링크는 내용 없이 링크로만 저장합니다: {_some(leading_out)}.{hint[1]}")))
+    if _inside_source(a, ctx):
+        g.append(Guard("warn", T("The archive is being written inside a folder that is being compressed.",
+                                 "압축 대상 폴더 안에 결과 파일을 저장합니다.")))
+    return g
 
 
 def _create_result(a, ctx, steps):
@@ -432,10 +490,12 @@ def _extract_guards(a, ctx):
         ms = members(ctx.executor, a["archive"], a["password"])
     except Exception:  # noqa: BLE001
         ms = []
-    mine, outside = landing(ctx, a["dest_dir"], [m["name"] for m in ms], [m["name"] for m in ms if m.get("method") == "symlink"])
+    replaced, is_tar = [], (A.detect(a["archive"]) or "").startswith("tar")
+    mine, outside = landing(ctx, a["dest_dir"], [m["name"] for m in ms], [m["name"] for m in ms if m.get("method") == "symlink"],
+                            made_first((m["name"], m.get("dir")) for m in ms) if is_tar else (), replaced)
     if mine:
         return [lac_data_guard(mine)]
-    g = []
+    g = [replaced_guard(replaced)] if replaced else []
     if outside:
         real = ctx.executor.realpath(os.path.join(a["dest_dir"], os.path.dirname(outside[0].rstrip("/"))))
         g.append(Guard("confirm", T(f"A link in {a['dest_dir']} leads out of it: {_some(outside)} would be written into {real}.",

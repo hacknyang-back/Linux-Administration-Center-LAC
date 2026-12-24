@@ -17,7 +17,7 @@ from .. import validators as V
 from ..executor import listing, new_file
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import ansible_step, command_step
-from .archive import _real_dest, _some, in_lac_data, lac_data_guard, landing, private_output, shared_folder
+from .archive import _real_dest, _some, in_lac_data, lac_data_guard, landing, made_first, private_output, replaced_guard, shared_folder
 
 # Remote: the work of the local API steps done ON the target by fixed python3 programs (values only as argv, no shell).
 META_PY = r'''import hashlib,json,os,socket,stat,sys,tarfile,datetime as d
@@ -302,7 +302,8 @@ def _restore_names(a, ctx) -> str | None:
             links = [m["name"] for m in A.list_members(a["archive"]) if m["method"] == "symlink"]
         except (OSError, tarfile.TarError, EOFError) as e:
             return f"cannot read archive: {e}"
-    a["_mine"], a["_outside"] = landing(ctx, a["target"], names, links)
+    a["_replaced"] = []
+    a["_mine"], a["_outside"] = landing(ctx, a["target"], names, links, made_first((n, n.endswith("/")) for n in names), a["_replaced"])
     a["_new_links"] = bool(set(a["_mine"]) & {n.rstrip("/") for n in links})
     return None
 
@@ -341,6 +342,8 @@ def _restore_guards(a, ctx):
                                  "Everything else is. To bring LAC's data back, stop LAC first and unpack that part with tar.",
                                  f"LAC 자체 데이터(계정, 감사 기록, 키)나 LAC 프로그램이라 복원하지 않습니다: {_some(a['_mine'])}. "
                                  "나머지는 모두 복원합니다. LAC 데이터를 되돌리려면 먼저 LAC 를 멈추고 그 부분만 tar 로 푸세요.")))
+    if a["_replaced"]:
+        g.append(replaced_guard(a["_replaced"]))
     if a["_outside"] and a["target"] != "/":
         real = ctx.executor.realpath(os.path.join(a["target"], os.path.dirname(a["_outside"][0].rstrip("/"))))
         g.append(Guard("confirm", T(f"A link in {a['target']} leads out of it: {_some(a['_outside'])} would be written into {real}.",

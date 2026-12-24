@@ -425,3 +425,90 @@ def test_manifest_and_list_formats_did_not_change(box):
     r = run.run("backup.create", {"sources": [str(d / "s")], "dest_dir": str(d), "label": "x"})
     assert json.load(open(r.data["manifest"]))["entries"] == 2
     assert open(r.data["sha"]).read().split("  ")[1].strip() == os.path.basename(r.data["archive"])
+
+
+# ------------------------------------------------------------------ found when the corrections above were reviewed
+def test_a_zip_written_into_the_folder_it_packs_comes_to_an_end(box):
+    r, tmp, *_ = box
+    d = tmp / "share"
+    d.mkdir()
+    d.chmod(0o1777)
+    for i in range(8):
+        (d / f"f{i}").write_bytes(os.urandom(200_000))
+    a = {"sources": [str(d)], "dest_dir": str(d), "name": "o", "format": "zip"}
+    planned = [s.argv for s in R.get("archive.create").plan(R.get("archive.create").validate(a, r.ctx()), r.ctx())]
+    assert not any(str(d / "o.zip") in s and "zip" in s for s in planned), "zip must not see its own output"
+    r.run("archive.create", a, confirm=True)
+    assert 1_600_000 < (d / "o.zip").stat().st_size < 1_700_000 and stat.S_IMODE((d / "o.zip").stat().st_mode) == 0o600
+    assert len(zipfile.ZipFile(d / "o.zip").namelist()) == 9 and not [x for x in os.listdir("/var/tmp") if x.startswith(".lac-tmp-")]
+
+
+@pytest.mark.parametrize("fmt", ["zip", "tar.gz", pytest.param("7z", marks=needs_7z)])
+def test_links_whose_content_is_not_stored_are_named(box, fmt):
+    r, tmp, *_ = box
+    (tmp / "disk").mkdir()
+    (tmp / "disk" / "report").write_text("x")
+    (tmp / "docs").symlink_to("disk")
+    d = tmp / "site"
+    d.mkdir()
+    (d / "a").write_text("a")
+    (d / "in").symlink_to("a")
+    p = lambda *names: r.preview("archive.create", {"sources": [str(tmp / n) for n in names], "dest_dir": str(tmp), "name": "o", "format": fmt})
+    assert p("site")["guards"] == []
+    (d / "style").symlink_to("../disk/report")
+    g = p("site")["guards"]
+    assert [x["level"] for x in g] == ["warn"] and "style" in g[0]["message"] and "/in" not in g[0]["message"]
+    g = p("docs")["guards"]
+    assert [x["level"] for x in g] == ["confirm"] and str(tmp / "docs") in g[0]["message"]
+
+
+def test_a_link_to_lac_in_a_home_does_not_stop_its_restore(box):
+    r, tmp, home, own = box
+    (home / "note").write_text("old")
+    (home / "lac-data").symlink_to(own)
+    (home / "db").symlink_to(own / "lac.db")
+    t = tmp / "b.tar"
+    subprocess.run(["tar", "-cf", t, "-C", tmp, "--exclude=home/.local", "home"], check=True)
+    (tmp / "b.tar.sha256").write_text(f"{hashlib.sha256(t.read_bytes()).hexdigest()}  b.tar\n")
+    (home / "note").write_text("new")
+    res = r.run("backup.restore", {"archive": str(t), "target": str(tmp)}, confirm=True)
+    assert res.status == "success", said(res)
+    assert (home / "note").read_text() == "old" and (own / "lac.db").read_text() == "ACCOUNTS" and os.readlink(home / "lac-data") == str(own)
+
+
+def test_a_link_that_gives_way_to_a_folder_is_called_so(box):
+    r, tmp, *_ = box
+    d, disk = tmp / "d", tmp / "disk"
+    d.mkdir(), disk.mkdir()
+    (d / "docs").symlink_to(disk)
+    src = tmp / "src" / "docs"
+    src.mkdir(parents=True)
+    (src / "new").write_text("n")
+    t = tmp / "a.tar"
+    subprocess.run(["tar", "-cf", t, "-C", tmp / "src", "docs"], check=True)
+    for action, a in (("archive.extract", {"archive": str(t), "dest_dir": str(d)}), ("backup.restore", {"archive": str(t), "target": str(d)})):
+        text = " ".join(g["message"] for g in r.preview(action, a)["guards"])
+        assert "puts a real folder in the place" in text and "leads out of it" not in text, action
+    r.run("archive.extract", {"archive": str(t), "dest_dir": str(d)}, confirm=True)
+    assert not (d / "docs").is_symlink() and (d / "docs" / "new").exists() and not list(disk.iterdir())          # as it was said
+
+
+def test_only_a_folder_that_comes_first_takes_the_place_of_a_link(box):
+    """A crafted archive can name the file before its folder: tar then writes through the link."""
+    from lac.core.actions.archive import made_first
+    assert made_first([("a/", True), ("a/b/", True), ("a/b/c", False)]) == {"a", "a/b"}
+    assert made_first([("a/b", False), ("a/", True)]) == set()
+    r, tmp, home, own = box
+    d = tmp / "d"
+    d.mkdir()
+    (d / "x").symlink_to(own)
+    t = tmp / "evil.tar"
+    with tarfile.open(t, "w") as f:
+        i = tarfile.TarInfo("x/lac.db")
+        i.size = 1
+        f.addfile(i, io.BytesIO(b"!"))
+        i = tarfile.TarInfo("x")
+        i.type = tarfile.DIRTYPE
+        f.addfile(i)
+    res = r.run("archive.extract", {"archive": str(t), "dest_dir": str(d)}, confirm=True)
+    assert "deny" in levels(res) and (own / "lac.db").read_text() == "ACCOUNTS"

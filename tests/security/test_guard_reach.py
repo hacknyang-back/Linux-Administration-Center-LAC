@@ -96,3 +96,11 @@ def test_copies_of_the_password_file_are_protected_like_it(path):
 def test_the_editor_denies_everything_the_file_actions_deny():
     from lac.core import textfile
     assert set(policy.HARD_DENY_PATHS) <= set(textfile.DENY_PREFIXES)
+
+
+@pytest.mark.parametrize("mode,sets", [("a-s,g+w", (False, False)), ("g-s,u+x", (False, False)), ("o+s", (False, False)), ("u+x,g-s", (False, False)), ("0755", (False, False)),
+                                       ("1777", (False, False)), ("755", (False, False)), ("u+s", (True, False)), ("g=rxs", (False, True)), ("+s", (True, True)), ("a+xs", (True, True)),
+                                       ("ug+s", (True, True)), ("o+x,u+s", (True, False)), ("4755", (True, False)), ("2775", (False, True)), ("6755", (True, True))])
+def test_which_modes_set_the_special_bits(mode, sets):
+    from lac.core.actions.files import _sets
+    assert _sets(mode) == sets

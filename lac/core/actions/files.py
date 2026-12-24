@@ -3,6 +3,7 @@ the app account's own files are changed directly, others go through the helper."
 from __future__ import annotations
 
 import os
+import re
 
 from .. import policy
 from .. import validators as V
@@ -140,10 +141,20 @@ def _clears_setgid(a, ctx) -> list:
                             f"{hit} 에 SetGID 가 있습니다(새 파일이 폴더의 그룹을 받음). 정확한 모드 {m} 는 이 비트를 지웁니다. 유지하려면 {('2' + m.zfill(4)[-3:])} 를 쓰세요."))] if hit else []
 
 
-def _root_file_below(a, ctx) -> str | None:
-    """A root-owned file that `chmod -R` would reach. find reads folders of other accounts only as root: the app's own look may
+def _sets(mode: str) -> tuple[bool, bool]:
+    """Does this mode set (SetUID, SetGID)? `a-s,g+w` takes them away and `o+s` does nothing."""
+    if mode.isdigit():
+        n = int(mode[-4]) if len(mode) >= 4 else 0
+        return bool(n & 4), bool(n & 2)
+    who = "".join(w or "a" for w, ops in re.findall(r"([ugoa]*)((?:[-+=][rwxXstugo]*)+)", mode) if re.search(r"[+=][rwxXtugo]*s", ops))
+    return bool(set(who) & {"u", "a"}), bool(set(who) & {"g", "a"})
+
+
+def _root_file_below(a, ctx, uid: bool, gid: bool) -> str | None:
+    """A file that would run as root (SetUID) or with root's group (SetGID) after `chmod -R`. find reads folders of other accounts only as root: the app's own look may
     miss some, the helper repeats it as root; on a server it is asked with sudo when the change itself needs it."""
-    argv = ["find", "-H", a["path"], "-user", "root", "-type", "f", "-print", "-quit"]
+    who = ["(", *(["-user", "root"] if uid else []), *(["-o"] if uid and gid else []), *(["-group", "root"] if gid else []), ")"]
+    argv = ["find", "-H", a["path"], "-type", "f", *who, "-print", "-quit"]
     r = ctx.executor.run(root_argv(ctx, argv) if _needs_priv_change(a, ctx) else argv, timeout=300)
     return r.stdout.strip() or None
 
@@ -151,13 +162,14 @@ def _root_file_below(a, ctx) -> str | None:
 def _setid_guards(a, ctx):
     m = a["mode"]
     g = _clears_setgid(a, ctx)
-    special = (len(m) >= 4 and m.isdigit() and int(m[-4]) & 6) or ("s" in m and "+" in m) or ("s" in m and "=" in m)
+    uid, gid = _sets(m)
+    special = uid or gid
     if special and a["recursive"]:
-        hit = _root_file_below(a, ctx)
+        hit = _root_file_below(a, ctx, uid, gid)
         if hit:
-            return g + [Guard("deny", T(f"-R would also set SetUID/SetGID on {hit}, a file of root: whoever starts it gets root's rights. "
+            return g + [Guard("deny", T(f"-R would also set SetUID/SetGID on {hit}, a file of root or of root's group: whoever starts it gets those rights. "
                                         "Set the bit without -R on the folders that need it.",
-                                        f"-R 은 root 소유 파일 {hit} 에도 SetUID/SetGID 를 설정합니다. 그 파일을 실행하는 사람은 root 권한을 얻습니다. "
+                                        f"-R 은 root(또는 root 그룹) 소유 파일 {hit} 에도 SetUID/SetGID 를 설정합니다. 그 파일을 실행하는 사람은 그 권한을 얻습니다. "
                                         "필요한 폴더에만 -R 없이 설정하세요."))]
     if special:
         st = ctx.executor.stat(a["path"], follow=True)
