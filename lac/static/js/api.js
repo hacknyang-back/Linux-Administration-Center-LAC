@@ -24,7 +24,7 @@ const dropped = () => new Promise(() => {});
 
 async function req(method, url, body, pinned) {
   const target = pinned ?? getTarget();
-  const token = csrf(), headers = { 'X-LAC-Lang': getLang(), 'X-LAC-Target': target };
+  const token = csrf(), headers = { 'X-LAC-Page': '2', 'X-LAC-Lang': getLang(), 'X-LAC-Target': target };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers['X-CSRF-Token'] = token;
   const r = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin' });

@@ -1,6 +1,7 @@
 """The way in: first set-up, login, session token, password change, limits for somebody who is not logged in."""
 import asyncio
 import os
+import shutil
 import socket
 import sqlite3
 import stat
@@ -128,8 +129,9 @@ def test_localhost_leads_to_the_one_address(app):
     """localhost may also be ::1, where another account's program can listen: LAC's own page never stays there."""
     port = app.state.lac.settings.port
     c = client(app, follow_redirects=False)
-    r = c.get("/", headers={"Host": f"localhost:{port}"})
-    assert r.status_code == 307 and r.headers["location"] == f"http://127.0.0.1:{port}/"
+    r = c.get("/", headers={"Host": f"localhost:{port}"})               # a page that only takes the look along
+    assert r.status_code == 200 and "moved.js" in r.text and "app.js" not in r.text and "set-cookie" not in r.headers
+    assert c.get("/static/js/moved.js", headers={"Host": f"localhost:{port}"}).status_code == 200
     assert c.get("/static/js/app.js", headers={"Host": f"localhost:{port}"}).headers["location"] == f"http://127.0.0.1:{port}/"
     assert c.post("/api/login", json={}, headers={"Host": f"localhost:{port}"}).status_code == 421
     assert c.get("/", headers={"Host": "localhost:1"}).status_code == 421
@@ -278,3 +280,65 @@ def test_the_soft_file_limit_is_raised():
             "from lac.web.conns import raise_file_limit, OPEN_FILES; raise_file_limit()\n"
             "s, h = r.getrlimit(r.RLIMIT_NOFILE); assert s == (OPEN_FILES if h == r.RLIM_INFINITY else min(h, OPEN_FILES)), (s, h)")
     subprocess.run([sys.executable, "-c", code], check=True, cwd=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+
+MOVED = """
+const fs = require('fs'), vm = require('vm'), [,, file, url, kept] = process.argv, u = new URL(url), data = new Map(Object.entries(JSON.parse(kept)));
+const localStorage = { get length() { return data.size; }, key: i => [...data.keys()][i], getItem: k => data.has(k) ? data.get(k) : null, setItem: (k, v) => data.set(k, v) };
+let to = null; const location = { hostname: u.hostname, port: u.port, hash: u.hash, replace: x => { to = x; } };
+vm.runInNewContext(fs.readFileSync(file, 'utf8'), { window: { localStorage }, location, JSON, String, encodeURIComponent, decodeURIComponent });
+console.log(JSON.stringify({ to, kept: Object.fromEntries(data) }));
+"""
+
+
+def moved(url, kept, tmp_path):
+    import json
+    import subprocess
+    from pathlib import Path
+    (tmp_path / "moved-run.cjs").write_text(MOVED)
+    js = Path(__file__).resolve().parents[2] / "lac/static/js/moved.js"
+    r = subprocess.run(["node", tmp_path / "moved-run.cjs", js, url, json.dumps(kept)], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_whoever_used_localhost_keeps_the_look(tmp_path):
+    look = {"lac.design": "orbit", "lac.theme": "dark", "lac.lang": "en", "lac.nav": "rail", "lac.nav.folded": '["nav.s.data","nav.s.tools"]',
+            "lac.hidden": "0", "lac.ws.perm": "512.5", "lac.ws.perm.mode": "split", "lac.ed.indent": "tab"}
+    a = moved("http://localhost:18710/#/users?q=kim", {**look, "lac.csrf": "SECRET", "lac.target": "7", "other": "x"}, tmp_path)
+    assert a["to"].startswith("http://127.0.0.1:18710/moved#") and "SECRET" not in a["to"] and "target" not in a["to"]
+    b = moved(a["to"], {}, tmp_path)
+    assert b == {"to": "/#/users?q=kim", "kept": look}
+    assert moved(a["to"], {"lac.design": "ember"}, tmp_path)["kept"]["lac.design"] == "ember"            # what was chosen here stays
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_a_foreign_page_cannot_put_anything_else_there(tmp_path):
+    import json
+    from urllib.parse import quote
+    evil = {"look": {"lac.nav.folded": "[broken", "lac.csrf": "x", "lac.target": "3", "lac.design": "<b>", "lac.theme": "blue", "lac.ws.perm": "1e99"},
+            "page": "//evil.example/"}
+    for frag in (quote(json.dumps(evil)), "%", "null", "", quote("[]"), quote('{"look": 5, "page": {}}')):
+        assert moved("http://127.0.0.1:18710/moved#" + frag, {}, tmp_path) == {"to": "/", "kept": {}}, frag
+
+
+# ------------------------------------------------------------------ the first visit after an update
+def test_a_browser_takes_the_new_scripts_after_an_update(app):
+    """1.2.4 sent its scripts without Cache-Control: a browser may go on using them, and they send no token."""
+    c = client(app)
+    assert c.get("/").headers["clear-site-data"] == '"cache"'
+    assert "clear-site-data" not in c.get("/").headers                                                 # once per browser
+    for path in ("/static/js/app.js", "/static/css/app.css", "/static/hsf/dist/hn-foundation.esm.js"):
+        r = c.get(path)
+        assert r.headers["cache-control"] == "no-cache"
+        assert c.get(path, headers={"If-None-Match": r.headers["etag"]}).status_code == 304
+
+
+def test_a_tab_of_the_version_before_does_not_ask_for_the_password_for_ever(app):
+    c, browser = client(app), {"Sec-Fetch-Mode": "cors"}
+    first_admin(c, PW)
+    del c.headers["X-CSRF-Token"]
+    assert c.get("/api/session", headers=browser).status_code == 409                                     # its page: "server unreachable" -> loaded anew
+    assert c.get("/api/session", headers={**browser, "X-LAC-Page": "2"}).json()["authenticated"] is False
+    assert client(app).get("/api/session", headers=browser).status_code == 200                          # not logged in: the sign-in page is right

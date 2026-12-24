@@ -33,7 +33,7 @@ from ..core.queries import ops as QO
 from ..core.queries import topology as QT
 from ..core.queries import system as QS
 from ..core.rollback import RollbackManager
-from ..core.runner import Runner, restore_ran
+from ..core.runner import Runner, restore_state
 from .auth import AuthStore, Busy, PasswordGate, password_problem
 from .bodylimit import BodyLimit
 from .compress import SafeGZip
@@ -45,6 +45,8 @@ from . import infra_api, terminal
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 COOKIE = "lac_session"
+PAGE_COOKIE, PAGE = "lac_page", "2"      # the generation of the page code: 2 = sends the token with every call
+MOVED_JS = "/static/js/moved.js"
 PREVIEW_SECONDS = 45          # how long one preview may go on asking a managed server
 TARGET_HEADER = "x-lac-target"
 NO_TOKEN = ("/api/session", "/api/login", "/api/setup")        # everything else under /api/ needs the session's token as well
@@ -119,11 +121,15 @@ def create_app(s: Settings | None = None) -> FastAPI:
     @app.middleware("http")
     async def security(request: Request, call_next):
         host = request.headers.get("host", "")
-        if host == f"localhost:{s.port}" and host not in allowed_hosts and request.method == "GET" and not request.url.path.startswith("/api/"):
+        path = request.url.path
+        here = host in allowed_hosts
+        if host == f"localhost:{s.port}" and not here and request.method == "GET" and not path.startswith("/api/"):
             # "localhost" can also mean ::1, where LAC does not listen and another account's program may: carry on at the one address
-            # that is LAC's. (The part after # is kept by the browser.)
-            return RedirectResponse(f"http://127.0.0.1:{s.port}/", status_code=307)
-        if host not in allowed_hosts:   # DNS-rebinding protection for a localhost-bound admin tool
+            # that is LAC's. A browser keeps the design, language … per address, so the start page takes them along (lac/static/js/moved.js).
+            here = path in ("/", MOVED_JS)
+            if not here:
+                return RedirectResponse(f"http://127.0.0.1:{s.port}/", status_code=307)
+        if not here:   # DNS-rebinding protection for a localhost-bound admin tool
             return JSONResponse({"detail": "host not allowed"}, status_code=421)
         target = request.headers.get(TARGET_HEADER, "local") or "local"
         request.state.server, request.state.budget = None, None
@@ -149,8 +155,10 @@ def create_app(s: Settings | None = None) -> FastAPI:
         resp.headers["Referrer-Policy"] = "no-referrer"
         resp.headers["Content-Security-Policy"] = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
                                                    "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
-        if request.url.path.startswith("/api/"):
+        if path.startswith("/api/"):
             resp.headers["Cache-Control"] = "no-store"
+        elif path.endswith((".js", ".css")):       # asked again each time (304 while unchanged): never the scripts of the version before an update
+            resp.headers["Cache-Control"] = "no-cache"
         return resp
 
     # ------------------------------------------------------------------ deps
@@ -210,6 +218,10 @@ def create_app(s: Settings | None = None) -> FastAPI:
     @app.get("/api/session")
     def session(request: Request):
         sess = session_of(request)
+        if sess and "sec-fetch-mode" in request.headers and "x-lac-page" not in request.headers:
+            # A tab that was open during the update from 1.2.4: its scripts send no token, so they would show the sign-in form again and
+            # again after a right password. An error makes them say that the server cannot be reached, and the person loads the page anew.
+            raise HTTPException(409, "reload the page")
         ok = bool(sess) and has_token(request, sess)       # the cookie alone gets no answer about the session, and never its token
         return {"authenticated": ok, "setup_required": st.auth.setup_required(), "user": sess["username"] if ok else None}
 
@@ -344,23 +356,28 @@ def create_app(s: Settings | None = None) -> FastAPI:
             raise HTTPException(404, "unknown target")
         run = Runner(RM.SSHExecutor(srv, st.inventory, st.executor), audit, s.app_user, str(s.state_dir), None, manager=st.executor)
         r = run.remote_timer(item["unit"], op)
-        ok, late = r.returncode == 0, restore_ran(r)
-        if ok or late:
-            st.rollbacks.forget(rid, "fired_on_target" if late else "kept" if op == "confirm" else "reverted_on_target")
-        return {"ok": ok, "late": late, "command": r.display, "output": (r.stdout + r.stderr)[-500:], "history": st.rollbacks.history[-1:]}
+        ok, ran = r.returncode == 0, restore_state(r)
+        if ran == "ran" and time.time() < item["deadline"] - 10:
+            ran = "unknown"           # its timer is gone before its time (the server was started again?): nobody can say what was put back
+        if ok or ran:
+            st.rollbacks.forget(rid, {"ran": "fired_on_target", "failed": "failed_on_target", "unknown": "unknown"}[ran] if ran
+                                else "kept" if op == "confirm" else "reverted_on_target")
+        return {"ok": ok, "late": ran == "ran", "state": {"ran": "restored"}.get(ran, ran), "command": r.display,
+                "output": (r.stdout + r.stderr)[-500:], "history": st.rollbacks.history[-1:]}
 
     @app.post("/api/rollbacks/{rid}/confirm")
     def rollback_confirm(rid: str, sess=Depends(require)):
         out = _remote_rollback(rid, "confirm")
         if out is None:
-            kept = st.rollbacks.confirm(rid)
-            out = {"ok": kept, "late": not kept}
+            out = {"ok": True, "late": False} if st.rollbacks.confirm(rid) else st.rollbacks.outcome(rid)
+            out["ok"] = out["ok"] or out["state"] == "kept"         # pressed twice, or in a second tab
         return out
 
     @app.post("/api/rollbacks/{rid}/revert")
     def rollback_revert(rid: str, sess=Depends(require)):
-        late = st.rollbacks.get(rid) is None         # it has run by itself
-        return _remote_rollback(rid, "revert") or {"ok": st.rollbacks.rollback_now(rid), "late": late, "history": st.rollbacks.history[-1:]}
+        if st.rollbacks.get(rid) is None:           # it has run by itself, or was answered elsewhere
+            return st.rollbacks.outcome(rid)
+        return _remote_rollback(rid, "revert") or {"ok": st.rollbacks.rollback_now(rid), "late": False, "history": st.rollbacks.history[-1:]}
 
     # ------------------------------------------------------------------ dashboard
     @app.get("/api/dashboard")
@@ -1202,8 +1219,19 @@ def create_app(s: Settings | None = None) -> FastAPI:
 
     # ------------------------------------------------------------------ static SPA
     @app.get("/")
-    def index():
-        return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+    def index(request: Request):
+        if request.headers.get("host") == f"localhost:{s.port}" and f"localhost:{s.port}" not in allowed_hosts:
+            return FileResponse(STATIC / "moved.html", headers={"Cache-Control": "no-cache"})
+        r = FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+        if request.cookies.get(PAGE_COOKIE) != PAGE:
+            # once per browser: 1.2.4 sent its scripts without Cache-Control, so a browser may still take them for current
+            r.headers["Clear-Site-Data"] = '"cache"'
+            r.set_cookie(PAGE_COOKIE, PAGE, max_age=400 * 86400, httponly=True, samesite="strict", path="/")
+        return r
+
+    @app.get("/moved")
+    def moved():
+        return FileResponse(STATIC / "moved.html", headers={"Cache-Control": "no-cache"})
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     return app
