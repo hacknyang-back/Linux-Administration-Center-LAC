@@ -512,3 +512,42 @@ def test_only_a_folder_that_comes_first_takes_the_place_of_a_link(box):
         f.addfile(i)
     res = r.run("archive.extract", {"archive": str(t), "dest_dir": str(d)}, confirm=True)
     assert "deny" in levels(res) and (own / "lac.db").read_text() == "ACCOUNTS"
+
+
+@pytest.mark.parametrize("which", ["lac", "local"])
+@pytest.mark.parametrize("action", ["archive.extract", "backup.restore"])
+def test_the_link_that_leads_to_lacs_data_never_gives_way(box, which, action):
+    """LAC's data was moved to another disk; the archive is from the time when it was a real folder."""
+    r, tmp, home, own = box
+    t = tmp / "home.tar"
+    (own / "lac.db").write_text("OLD")
+    (home / "note").write_text("old")
+    subprocess.run(["tar", "-cf", t, "-C", tmp, "home"], check=True)
+    (tmp / "home.tar.sha256").write_text(f"{hashlib.sha256(t.read_bytes()).hexdigest()}  home.tar\n")
+    (own / "lac.db").write_text("LIVE")
+    (home / "note").write_text("new")
+    moved = own if which == "lac" else home / ".local"
+    shutil.move(moved, tmp / "disk")
+    moved.symlink_to(tmp / "disk")
+    r.run(action, {"archive": str(t), "target" if "restore" in action else "dest_dir": str(tmp)}, confirm=True)
+    assert (own / "lac.db").read_text() == "LIVE" and moved.is_symlink()
+    assert (home / "note").read_text() == ("old" if "restore" in action else "new")                    # the rest is restored; unpacking is refused as a whole
+
+
+@pytest.mark.parametrize("make", [
+    lambda t, f: (t(".//y/", tarfile.SYMTYPE, ".local/share"), f("y/./lac/lac.db")), lambda t, f: (t("y", tarfile.SYMTYPE, ".local/share/lac"), f("./y//lac.db")),
+    lambda t, f: (t("h", tarfile.LNKTYPE, "there"), f("h/lac.db")), lambda t, f: f("./there/./lac.db")])
+def test_other_spellings_and_hard_links_do_not_reach_lacs_data(box, make):
+    r, tmp, home, own = box
+    (home / "there").symlink_to(own)
+    p = tmp / "evil.tar"
+    with tarfile.open(p, "w") as f:
+        def entry(name, kind, to=""):
+            i = tarfile.TarInfo(name)
+            i.type, i.linkname, i.size = kind, to, 0 if to else 4
+            f.addfile(i, None if to else io.BytesIO(b"EVIL"))
+        make(entry, lambda n: entry(n, tarfile.REGTYPE))
+    (tmp / "evil.tar.sha256").write_text(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  evil.tar\n")
+    for action, key in (("archive.extract", "dest_dir"), ("backup.restore", "target")):
+        res = r.run(action, {"archive": str(p), key: str(home)}, confirm=True)
+        assert (own / "lac.db").read_text() == "ACCOUNTS" and ("deny" in levels(res) or "restore" in action), action

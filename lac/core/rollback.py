@@ -119,7 +119,7 @@ class RollbackManager:
         "unknown" (it is running now, or LAC was started again since)."""
         done = next((h for h in reversed(self.history) if h["id"] == rid), None)
         state = {"kept": "kept", "success": "restored", "no_change": "restored", "fired_on_target": "restored",
-                 "reverted_on_target": "restored"}.get(done["status"], "failed") if done else "unknown"
+                 "reverted_on_target": "restored", "unknown": "unknown"}.get(done["status"], "failed") if done else "unknown"
         return {"ok": False, "state": state, "late": state == "restored", "history": [done] if done else []}
 
     def rollback_now(self, rid: str) -> bool:

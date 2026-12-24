@@ -17,7 +17,7 @@ from .. import validators as V
 from ..executor import listing, new_file
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import ansible_step, command_step
-from .archive import _real_dest, _some, in_lac_data, lac_data_guard, landing, made_first, private_output, replaced_guard, shared_folder
+from .archive import LINKS, _real_dest, _some, in_lac_data, lac_data_guard, landing, made_first, private_output, replaced_guard, shared_folder
 
 # Remote: the work of the local API steps done ON the target by fixed python3 programs (values only as argv, no shell).
 META_PY = r'''import hashlib,json,os,socket,stat,sys,tarfile,datetime as d
@@ -299,12 +299,14 @@ def _restore_names(a, ctx) -> str | None:
     root = ctx.executor.realpath(a["target"])
     if any(policy.is_under(os.path.realpath(o), root) for o in policy.lac_own_paths(ctx)):
         try:
-            links = [m["name"] for m in A.list_members(a["archive"]) if m["method"] == "symlink"]
+            links = [m["name"] for m in A.list_members(a["archive"]) if m["method"] in LINKS]
         except (OSError, tarfile.TarError, EOFError) as e:
             return f"cannot read archive: {e}"
     a["_replaced"] = []
     a["_mine"], a["_outside"] = landing(ctx, a["target"], names, links, made_first((n, n.endswith("/")) for n in names), a["_replaced"])
-    a["_new_links"] = bool(set(a["_mine"]) & {n.rstrip("/") for n in links})
+    # --exclude goes by the name as it is written in the archive: what is written in another way could not be left out
+    a["_new_links"] = bool(set(a["_mine"]) & {os.path.normpath(n) for n in links}) or \
+        bool(a["_mine"]) and any(os.path.normpath(n) != n.rstrip("/") for n in names)
     return None
 
 

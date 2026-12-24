@@ -282,6 +282,9 @@ def test_an_answer_that_comes_too_late_says_what_really_happened(tmp_path, monke
     rb._fire(rid)
     assert (rb.outcome(rid)["state"], rb.outcome(rid)["late"]) == ("failed", False)
     assert rb.outcome("ffffffffffff")["state"] == "unknown"
+    rb.arm_remote("abc123abc123", {"id": 1, "name": "s"}, "u", 60, "t", "a", "x")
+    rb.forget("abc123abc123", "unknown")
+    assert rb.outcome("abc123abc123")["state"] == "unknown"
 
 
 def test_one_word_goes_to_the_helper_as_text(tmp_path, monkeypatch):

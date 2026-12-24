@@ -1,5 +1,8 @@
 """What an action REACHES decides, not the name that was typed: a recursive change, a deletion or a move also hits what lies inside
 the folder, and a path can lead somewhere else through a link in its folders. Found and reproduced on 2026-12-25."""
+import os
+import subprocess
+
 import pytest
 from fake_system import Box, ask, levels, text
 
@@ -104,3 +107,19 @@ def test_the_editor_denies_everything_the_file_actions_deny():
 def test_which_modes_set_the_special_bits(mode, sets):
     from lac.core.actions.files import _sets
     assert _sets(mode) == sets
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="as an ordinary user")
+def test_setgid_below_asks_for_files_of_root_and_of_system_groups(tmp_path, monkeypatch):
+    from types import SimpleNamespace as N
+    from lac.core.actions import files as F
+    monkeypatch.setattr(F, "_needs_priv_change", lambda a, c: False)
+    asked = []
+    ctx = N(executor=N(remote=False, run=lambda argv, **k: asked.append(argv) or N(stdout="")), in_helper=True)
+    for uid, gid in ((True, False), (False, True), (True, True)):
+        F._root_file_below({"path": str(tmp_path), "mode": "x"}, ctx, uid, gid)
+        r = subprocess.run(asked[-1], capture_output=True, text=True)
+        assert r.returncode == 0 and not r.stderr, r.stderr                                             # find understands the question
+    # root:shadow with SetGID gives the group shadow to everybody; root:class (a group of people) does not
+    want = ["(", "-group", "root", "-o", "-user", "root", "-gid", "-1000", ")"]
+    assert asked[0][4:8] == ["f", "-user", "root", "-print"] and asked[1][5:14] == want and asked[2][5:12] == [*want[:6], ")"]

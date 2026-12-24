@@ -19,7 +19,7 @@ from .. import validators as V
 from ..models import MASK
 from ..registry import Action, Check, Guard, Param, Step, T, register, tr
 from ..remote import command_step, secret_file
-from .archive import _real_dest, _some, _sources, lac_data_guard, landing
+from .archive import LINKS, _real_dest, _some, _sources, lac_data_guard, landing
 
 GPG_BASE = ["gpg", "--batch", "--yes", "--quiet", "--pinentry-mode", "loopback", "--passphrase-fd", "0", "--no-symkey-cache"]
 
@@ -303,7 +303,7 @@ def _check_tar(a, ctx, tar):
         names = [m["name"] for m in ms]
         if bad := [n for n in names if n.startswith("/") or ".." in n.split("/")]:
             raise RuntimeError(f"unsafe member paths: {_some(bad)}")
-        mine, outside = landing(ctx, dest, names, [m["name"] for m in ms if m["method"] == "symlink"])
+        mine, outside = landing(ctx, dest, names, [m["name"] for m in ms if m["method"] in LINKS])
         if mine:
             raise RuntimeError(tr(lac_data_guard(mine).message, ctx.lang))
         if outside:

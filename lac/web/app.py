@@ -7,6 +7,7 @@ import hmac
 import os
 import asyncio
 import re
+import secrets
 import threading
 from contextlib import asynccontextmanager
 import time
@@ -45,7 +46,6 @@ from . import infra_api, terminal
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 COOKIE = "lac_session"
-PAGE_COOKIE, PAGE = "lac_page", "2"      # the generation of the page code: 2 = sends the token with every call
 MOVED_JS = "/static/js/moved.js"
 PREVIEW_SECONDS = 45          # how long one preview may go on asking a managed server
 TARGET_HEADER = "x-lac-target"
@@ -89,6 +89,7 @@ def create_app(s: Settings | None = None) -> FastAPI:
     st.auth.delete_all_sessions()
     st.auth.setup_code()              # while there is no administrator: the code that the owner reads from a file (./run.sh setup-code)
     login_gate = PasswordGate()
+    page_cookie, page = f"lac_page_{s.port}", secrets.token_hex(8)       # says only: this browser has emptied its cache since this start
     remote_samplers: dict = {}
     apt_state = AptCache()            # `apt list --upgradable` (~0.8 s), reused while dpkg status, apt lists and /etc/apt are unchanged
     unit_files = UnitFileCache()      # boot settings of all units, read outside PID 1 and kept while no unit file changes (lac/web/unitcache.py)
@@ -1223,10 +1224,10 @@ def create_app(s: Settings | None = None) -> FastAPI:
         if request.headers.get("host") == f"localhost:{s.port}" and f"localhost:{s.port}" not in allowed_hosts:
             return FileResponse(STATIC / "moved.html", headers={"Cache-Control": "no-cache"})
         r = FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
-        if request.cookies.get(PAGE_COOKIE) != PAGE:
-            # once per browser: 1.2.4 sent its scripts without Cache-Control, so a browser may still take them for current
+        if request.cookies.get(page_cookie) != page:
+            # once per browser and start: 1.2.4 sent its scripts without Cache-Control, so a browser may still take them for current
             r.headers["Clear-Site-Data"] = '"cache"'
-            r.set_cookie(PAGE_COOKIE, PAGE, max_age=400 * 86400, httponly=True, samesite="strict", path="/")
+            r.set_cookie(page_cookie, page, httponly=True, samesite="strict", path="/")
         return r
 
     @app.get("/moved")

@@ -328,7 +328,8 @@ def test_a_browser_takes_the_new_scripts_after_an_update(app):
     """1.2.4 sent its scripts without Cache-Control: a browser may go on using them, and they send no token."""
     c = client(app)
     assert c.get("/").headers["clear-site-data"] == '"cache"'
-    assert "clear-site-data" not in c.get("/").headers                                                 # once per browser
+    assert "clear-site-data" not in c.get("/").headers                                                 # once per browser and start
+    assert "clear-site-data" in client(app, cookies={"lac_page_1": c.cookies[f"lac_page_{app.state.lac.settings.port}"]}).get("/").headers      # another LAC's
     for path in ("/static/js/app.js", "/static/css/app.css", "/static/hsf/dist/hn-foundation.esm.js"):
         r = c.get(path)
         assert r.headers["cache-control"] == "no-cache"

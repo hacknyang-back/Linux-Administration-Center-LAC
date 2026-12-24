@@ -153,7 +153,8 @@ def _sets(mode: str) -> tuple[bool, bool]:
 def _root_file_below(a, ctx, uid: bool, gid: bool) -> str | None:
     """A file that would run as root (SetUID) or with root's group (SetGID) after `chmod -R`. find reads folders of other accounts only as root: the app's own look may
     miss some, the helper repeats it as root; on a server it is asked with sudo when the change itself needs it."""
-    who = ["(", *(["-user", "root"] if uid else []), *(["-o"] if uid and gid else []), *(["-group", "root"] if gid else []), ")"]
+    # SetGID alone gives the group of the file: harmless for a group of people, not for root's or a system group (shadow, disk, docker …)
+    who = ["(", "-group", "root", "-o", "-user", "root", *([] if uid else ["-gid", "-1000"]), ")"] if gid else ["-user", "root"]
     argv = ["find", "-H", a["path"], "-type", "f", *who, "-print", "-quit"]
     r = ctx.executor.run(root_argv(ctx, argv) if _needs_priv_change(a, ctx) else argv, timeout=300)
     return r.stdout.strip() or None
@@ -167,9 +168,9 @@ def _setid_guards(a, ctx):
     if special and a["recursive"]:
         hit = _root_file_below(a, ctx, uid, gid)
         if hit:
-            return g + [Guard("deny", T(f"-R would also set SetUID/SetGID on {hit}, a file of root or of root's group: whoever starts it gets those rights. "
+            return g + [Guard("deny", T(f"-R would also set SetUID/SetGID on {hit}, a file of root or of a system group: whoever starts it gets those rights. "
                                         "Set the bit without -R on the folders that need it.",
-                                        f"-R 은 root(또는 root 그룹) 소유 파일 {hit} 에도 SetUID/SetGID 를 설정합니다. 그 파일을 실행하는 사람은 그 권한을 얻습니다. "
+                                        f"-R 은 root(또는 시스템 그룹)의 파일 {hit} 에도 SetUID/SetGID 를 설정합니다. 그 파일을 실행하는 사람은 그 권한을 얻습니다. "
                                         "필요한 폴더에만 -R 없이 설정하세요."))]
     if special:
         st = ctx.executor.stat(a["path"], follow=True)

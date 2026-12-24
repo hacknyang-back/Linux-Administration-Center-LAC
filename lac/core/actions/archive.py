@@ -48,12 +48,24 @@ def in_lac_data(path, ctx, contains: bool = False) -> bool:
     return any(policy.is_under(real, o) or (contains and policy.is_under(o, real)) for o in own)
 
 
+def _links_to_own(ctx) -> set[str]:
+    """The links on the way to LAC's own folders (data on another disk …). Replacing one of them would put other data in LAC's place."""
+    out = set()
+    for p in policy.lac_own_paths(ctx):
+        while p != "/":
+            at = os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))
+            if os.path.islink(at):
+                out.add(at)
+            p = os.path.dirname(p)
+    return out
+
+
 def made_first(entries) -> set[str]:
     """entries: (name, is it a folder) in the order of the archive -> the folders that come before everything inside them. When tar meets
     such an entry and a link has the name, it puts a real folder in the place of the link."""
     inside, out = set(), set()
     for n, is_dir in entries:
-        n = n.rstrip("/")
+        n = os.path.normpath(n)
         if is_dir and n not in inside:
             out.add(n)
         while (n := os.path.dirname(n)) and n not in inside:
@@ -74,7 +86,7 @@ def landing(ctx, folder: str, names, links=(), folders=(), replaced: list | None
     own, root = _own_real(ctx), os.path.realpath(folder)
     if not own:
         return [], []
-    links = {n.rstrip("/") for n in links}
+    links, keep = {os.path.normpath(n) for n in links}, _links_to_own(ctx)
 
     seen = {"": (root, None, False)}       # folder in the archive -> (its real path here, the part of its name that is in LAC's data or None, is it new)
 
@@ -86,31 +98,36 @@ def landing(ctx, folder: str, names, links=(), folders=(), replaced: list | None
         for x in reversed(todo):
             real, part, new = seen[os.path.dirname(x)]
             if part is None:
-                real = os.path.join(real, os.path.basename(x))
-                if not new and x in folders and os.path.islink(real):
+                real = at = os.path.join(real, os.path.basename(x))
+                if not new and x in folders and os.path.islink(at) and at not in keep:
                     new = True          # nothing of what the link leads to is reached
                     if replaced is not None:
                         replaced.append(x)
                 real = real if new else os.path.realpath(real)
-                part = x if x in links or any(policy.is_under(real, o) for o in own) else None
+                part = x if x in links or (at in keep and x in folders) or any(policy.is_under(real, o) for o in own) else None
             seen[x] = real, part, new
         return seen[d] if not todo else seen[todo[0]]
 
     mine, outside = {}, []
     for n in names:
-        n = n.rstrip("/")
+        n = os.path.normpath(n)          # './a', 'a//b' and 'a/.' are the same places as 'a' and 'a/b'
+        if n == ".":
+            continue
         real, part, new = look(os.path.dirname(n))
         if part is None:
             p = os.path.join(real, os.path.basename(n))
             # a link that is there is followed, unless the archive has a link or (tar) a folder of that name: those take its place
             follow = not new and n not in links and n not in folders and os.path.islink(p)
-            if any(policy.is_under(x, o) for x in ([p, os.path.realpath(p)] if follow else [p]) for o in own):
+            if (not new and p in keep) or any(policy.is_under(x, o) for x in ([p, os.path.realpath(p)] if follow else [p]) for o in own):
                 part = n
             elif not policy.is_under(real, root):
                 outside.append(n)
         if part is not None:
             mine[part] = True
     return list(mine), outside
+
+
+LINKS = ("symlink", "hardlink")          # a hard link to a link is that link too
 
 
 def _some(names, n=5) -> str:
@@ -159,7 +176,7 @@ if zipfile.is_zipfile(p):
   for i in zipfile.ZipFile(p).infolist():out({"name":i.filename,"size":i.file_size,"compressed":i.compress_size,"dir":i.is_dir(),"encrypted":bool(i.flag_bits&1),"method":"AES" if i.compress_type==99 else ("ZipCrypto" if i.flag_bits&1 else "")})
 else:
   with tarfile.open(p) as t:
-    for m in t.getmembers():out({"name":m.name,"size":m.size,"dir":m.isdir(),"encrypted":False,"method":"symlink" if m.issym() else ""})'''
+    for m in t.getmembers():out({"name":m.name,"size":m.size,"dir":m.isdir(),"encrypted":False,"method":"symlink" if m.issym() else "hardlink" if m.islnk() else ""})'''
 
 
 ENC_REMOTE = "this archive is encrypted; extracting it needs the password, which LAC does not send to a remote server"
@@ -491,7 +508,7 @@ def _extract_guards(a, ctx):
     except Exception:  # noqa: BLE001
         ms = []
     replaced, is_tar = [], (A.detect(a["archive"]) or "").startswith("tar")
-    mine, outside = landing(ctx, a["dest_dir"], [m["name"] for m in ms], [m["name"] for m in ms if m.get("method") == "symlink"],
+    mine, outside = landing(ctx, a["dest_dir"], [m["name"] for m in ms], [m["name"] for m in ms if m.get("method") in LINKS],
                             made_first((m["name"], m.get("dir")) for m in ms) if is_tar else (), replaced)
     if mine:
         return [lac_data_guard(mine)]

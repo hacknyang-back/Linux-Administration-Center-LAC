@@ -111,7 +111,7 @@ def list_members(path: str, password: str | None = None) -> list[dict]:
         with tarfile.open(path) as tf:
             for m in tf.getmembers():
                 res.append({"name": m.name, "size": m.size, "dir": m.isdir(), "encrypted": False,
-                            "method": "symlink" if m.issym() else ""})
+                            "method": "symlink" if m.issym() else "hardlink" if m.islnk() else ""})
     elif fmt == "7z":
         import py7zr
         with py7zr.SevenZipFile(path, password=password or None) as z:
