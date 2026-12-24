@@ -33,7 +33,7 @@ from ..core.queries import ops as QO
 from ..core.queries import topology as QT
 from ..core.queries import system as QS
 from ..core.rollback import RollbackManager
-from ..core.runner import Runner
+from ..core.runner import Runner, restore_ran
 from .auth import AuthStore, Busy, PasswordGate, password_problem
 from .bodylimit import BodyLimit
 from .compress import SafeGZip
@@ -45,6 +45,7 @@ from . import infra_api, terminal
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 COOKIE = "lac_session"
+PREVIEW_SECONDS = 45          # how long one preview may go on asking a managed server
 TARGET_HEADER = "x-lac-target"
 NO_TOKEN = ("/api/session", "/api/login", "/api/setup")        # everything else under /api/ needs the session's token as well
 # With a remote target selected, only these API paths may run; they read through ex_for()/runner_for().
@@ -308,6 +309,8 @@ def create_app(s: Settings | None = None) -> FastAPI:
 
     @app.post("/api/actions/{action_id}/preview")
     def preview(action_id: str, body: dict, request: Request, sess=Depends(require)):
+        if request.state.server:        # it only reads, and the dialog asks for it at every key press: less time than a page
+            request.state.budget = RM.Budget(seconds=PREVIEW_SECONDS)
         try:
             out = runner_for(request).preview(action_id, body.get("args") or {}, lang_of(request), rollback_seconds=s.rollback_seconds)
             srv = getattr(request.state, "server", None)      # the machine the dialog names, the manager included
@@ -321,8 +324,10 @@ def create_app(s: Settings | None = None) -> FastAPI:
             R.get(action_id)
         except V.ValidationError as e:
             raise HTTPException(404, e.message)
+        # `seen`: the ids of the warnings in the preview that the dialog showed. A yes counts for those only.
+        seen = body.get("seen") if isinstance(body.get("seen"), list) else []
         res = runner_for(request).run(action_id, body.get("args") or {}, lang=lang_of(request), confirm=bool(body.get("confirm")),
-                            confirm_text=body.get("confirm_text"), actor=sess["username"], source="web",
+                            confirm_text=body.get("confirm_text"), actor=sess["username"], source="web", seen=[str(x) for x in seen],
                             rollback_seconds=s.rollback_seconds if body.get("rollback", True) else None)
         return res.to_dict()
 
@@ -339,18 +344,23 @@ def create_app(s: Settings | None = None) -> FastAPI:
             raise HTTPException(404, "unknown target")
         run = Runner(RM.SSHExecutor(srv, st.inventory, st.executor), audit, s.app_user, str(s.state_dir), None, manager=st.executor)
         r = run.remote_timer(item["unit"], op)
-        ok = r.returncode == 0
-        if ok:
-            st.rollbacks.forget(rid, "kept" if op == "confirm" else "reverted_on_target")
-        return {"ok": ok, "command": r.display, "output": (r.stdout + r.stderr)[-500:], "history": st.rollbacks.history[-1:]}
+        ok, late = r.returncode == 0, restore_ran(r)
+        if ok or late:
+            st.rollbacks.forget(rid, "fired_on_target" if late else "kept" if op == "confirm" else "reverted_on_target")
+        return {"ok": ok, "late": late, "command": r.display, "output": (r.stdout + r.stderr)[-500:], "history": st.rollbacks.history[-1:]}
 
     @app.post("/api/rollbacks/{rid}/confirm")
     def rollback_confirm(rid: str, sess=Depends(require)):
-        return _remote_rollback(rid, "confirm") or {"ok": st.rollbacks.confirm(rid)}
+        out = _remote_rollback(rid, "confirm")
+        if out is None:
+            kept = st.rollbacks.confirm(rid)
+            out = {"ok": kept, "late": not kept}
+        return out
 
     @app.post("/api/rollbacks/{rid}/revert")
     def rollback_revert(rid: str, sess=Depends(require)):
-        return _remote_rollback(rid, "revert") or {"ok": st.rollbacks.rollback_now(rid), "history": st.rollbacks.history[-1:]}
+        late = st.rollbacks.get(rid) is None         # it has run by itself
+        return _remote_rollback(rid, "revert") or {"ok": st.rollbacks.rollback_now(rid), "late": late, "history": st.rollbacks.history[-1:]}
 
     # ------------------------------------------------------------------ dashboard
     @app.get("/api/dashboard")

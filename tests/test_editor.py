@@ -330,7 +330,9 @@ def test_other_accounts_and_system_files_are_not_written(client, tmp_path):
     assert r["status"] == "failed" and "read-only" in r["message"]
     if os.path.exists("/etc/ssh/sshd_config") and op(client, "/etc/ssh/sshd_config").get("content") is not None:
         d = op(client, "/etc/ssh/sshd_config")
-        r = save(client, d, d["content"] + "# x\n", confirm=True, confirm_text="sshd_config")
+        new = d["content"] + "# x\n"
+        shown = client.post("/api/actions/file.save_text/preview", json={"args": {"path": d["path"], "content": new, "expect": d["version"], "host": d["node"]}}).json()
+        r = save(client, d, new, confirm=True, confirm_text="sshd_config", seen=[g["id"] for g in shown["guards"]])
         assert r["status"] == "permission_required"          # needs the root helper; never written as the LAC account
 
 

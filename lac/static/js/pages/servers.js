@@ -3,7 +3,7 @@
 import { api } from '../api.js';
 import { t, addStrings } from '../i18n.js';
 import { h, clear, icon, pageHead, card, kv, bar, fmt, modal, toast, cmdLine, copyText, confirmBox, loading, statusBadge } from '../ui.js';
-import { buildForm, renderResult, history } from '../actions.js';
+import { buildForm, renderResult, history, seen } from '../actions.js';
 import { selectTarget } from '../app.js';
 
 addStrings({
@@ -229,7 +229,7 @@ export async function render(root, ctx) {
       if (!v) return;
       runBtn.disabled = true; clear(runBtn, h('span.spinner'), ' ', t('running'));
       const results = await Promise.all(servers.map((s, i) => previews[i].ok
-        ? api.run(`service.${v.verb}`, { unit: v.unit }, { confirm: true, confirm_text: retypeInp && retypeInp.value.trim() ? retypeInp.value.trim() : null }, String(s.id)).catch(e => ({ status: 'failed', target: s.name, message: e.detail, steps: [], checks: [] }))
+        ? api.run(`service.${v.verb}`, { unit: v.unit }, { confirm: true, seen: seen(previews[i].guards), confirm_text: retypeInp && retypeInp.value.trim() ? retypeInp.value.trim() : null }, String(s.id)).catch(e => ({ status: 'failed', target: s.name, message: e.detail, steps: [], checks: [] }))
         : Promise.resolve({ status: 'invalid', target: s.name, message: previews[i].error, steps: [], checks: [] })));
       m.close(); showResults(t('srv.bulk'), results); load();
     };

@@ -65,6 +65,9 @@ def add_server(name, user):
 
 def do(target, action, args, want, confirm=False, confirm_text=None, label=""):
     body = {"args": args, "confirm": confirm or bool(confirm_text), "confirm_text": confirm_text}
+    if body["confirm"]:       # as the dialog does: say which warnings the yes is for
+        shown = c.post(f"/api/actions/{action}/preview", json={"args": args}, headers={"X-LAC-Target": str(target)}).json()
+        body["seen"] = [g["id"] for g in shown.get("guards", [])]
     r = c.post(f"/api/actions/{action}/run", json=body, headers={"X-LAC-Target": str(target)}).json()
     st = r.get("status")
     ok = st in (want if isinstance(want, tuple) else (want,)) and (st not in ("success", "no_change") or r.get("verified") is not False)

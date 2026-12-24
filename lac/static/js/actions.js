@@ -2,9 +2,18 @@
 //   1. will run (live preview from the registry)   2. what really ran   3. output + exit code
 //   4. success/failure   5. verification commands + results   6. copy buttons
 import { api, getTarget } from './api.js';
-import { t } from './i18n.js';
+import { t, addStrings } from './i18n.js';
 import { h, clear, icon, modal, cmdLine, debounce, toast, statusBadge, fmt } from './ui.js';
 import { pickPath } from './files.js';
+
+addStrings({
+  'guard.changed': ['The situation has changed: read the warnings and confirm again', '상황이 바뀌었습니다. 경고를 읽고 다시 확인하세요'],
+  'rollback_late': ['Too late to keep: the server has already put the old state back', '유지하기에 늦었습니다. 서버가 이미 이전 상태로 되돌렸습니다'],
+  'rollback_failed': ['The old state could not be put back completely: check it', '이전 상태로 모두 되돌리지 못했습니다. 상태를 확인하세요'],
+});
+
+// the warnings a yes was given to: the server compares them with those it finds when it runs the action
+export const seen = guards => (guards || []).filter(g => g.level === 'confirm' || g.level === 'retype').map(g => g.id);
 
 export const history = [];   // this browser session's results (CLI History drawer)
 
@@ -211,14 +220,14 @@ export function runAction(opts) {
       renderGuards();
     }, 280);
 
-    let confirmChk = null, retypeInp = null;
+    let boxes = [], words = [];      // every warning has its own answer, and all of them are needed
     function renderGuards() {
       const g = (preview && preview.guards) || [];
-      confirmChk = null; retypeInp = null;
+      boxes = []; words = [];
       clear(confirmBox, g.map(x => {
         const box = h('div.guard', { class: x.level }, icon(x.level === 'warn' ? 'info' : 'alert'), h('div', { style: { flex: 1 } }, x.message));
-        if (x.level === 'confirm') { confirmChk = h('input', { type: 'checkbox', onchange: upd }); box.lastChild.append(h('label.row', { style: { marginTop: '8px', gap: '8px' } }, confirmChk, t('i_understand'))); }
-        if (x.level === 'retype') { retypeInp = h('input', { type: 'text', placeholder: x.retype, oninput: upd }); box.lastChild.append(h('div.small', { style: { marginTop: '8px' } }, t('retype_to_confirm', { name: x.retype })), retypeInp); retypeInp.dataset.want = x.retype; }
+        if (x.level === 'confirm') { const confirmChk = h('input', { type: 'checkbox', onchange: upd }); boxes.push(confirmChk); box.lastChild.append(h('label.row', { style: { marginTop: '8px', gap: '8px' } }, confirmChk, t('i_understand'))); }
+        if (x.level === 'retype') { const retypeInp = h('input', { type: 'text', placeholder: x.retype, oninput: upd }); words.push(retypeInp); box.lastChild.append(h('div.small', { style: { marginTop: '8px' } }, t('retype_to_confirm', { name: x.retype })), retypeInp); retypeInp.dataset.want = x.retype; }
         return box;
       }));
       upd();
@@ -226,8 +235,8 @@ export function runAction(opts) {
     function upd() {
       const g = (preview && preview.guards) || [];
       const deny = g.some(x => x.level === 'deny');
-      const okConfirm = !confirmChk || confirmChk.checked;
-      const okRetype = !retypeInp || retypeInp.value.trim() === retypeInp.dataset.want;
+      const okConfirm = boxes.every(b => b.checked);
+      const okRetype = words.every(w => w.value.trim() === w.dataset.want);
       runBtn.disabled = running || !preview || !preview.ok || deny || !okConfirm || !okRetype;
       runBtn.classList.toggle('danger', g.some(x => x.level === 'retype'));
       runBtn.classList.toggle('solid', g.some(x => x.level === 'retype'));
@@ -240,9 +249,17 @@ export function runAction(opts) {
       clear(runBtn, h('span.spinner'), ' ', t('running'));
       const g = (preview && preview.guards) || [];
       try {
-        result = await api.run(action, args(), { confirm: g.some(x => x.level === 'confirm' || x.level === 'retype'), confirm_text: retypeInp ? retypeInp.value.trim() : null }, target);
+        result = await api.run(action, args(), { confirm: seen(g).length > 0, seen: seen(g), confirm_text: words.length ? words.map(w => w.value.trim()) : null }, target);
       } catch (e) {
         result = { status: 'failed', action, title, message: e.detail || String(e), steps: [], checks: [] };
+      }
+      if (result.status === 'confirmation_required' && seen(result.guards).some(id => !seen(g).includes(id))) {
+        // nothing ran: show the warnings as they are now, and ask again
+        preview = { ...preview, guards: result.guards || [] };
+        clear(runBtn, icon('play', 'sm'), submitLabel || t('run')); running = false; result = null;
+        renderGuards();
+        toast(t('status.confirmation_required'), t('guard.changed'), 'warn');
+        return;
       }
       if (result.status === 'invalid') {
         form.setError(result.data && result.data.field, result.message);
@@ -273,7 +290,13 @@ export function rollbackControls(rb, after) {
   const tick = () => { const s = Math.max(0, Math.round(rb.deadline - Date.now() / 1000)); count.textContent = `${s}s`; if (s <= 0) clearInterval(iv); };
   const iv = setInterval(tick, 500); tick();
   // remote: the timer lives on the target (systemd); a failed keep (e.g. SSH cut) means the target WILL revert
-  const failed = r => { if (r.ok) return false; toast(t('rollback_cmd_failed'), r.command || '', 'error'); return true; };
+  const failed = r => {
+    if (r.ok) return false;
+    const h1 = r.late ? 'rollback_late' : rb.remote ? 'rollback_cmd_failed' : 'rollback_failed';
+    toast(t(h1), r.late ? '' : r.command || r.history?.at(-1)?.message || '', 'error');
+    if (r.late || !rb.remote) { clearInterval(iv); window.dispatchEvent(new CustomEvent('lac:rollback-cleared')); window.dispatchEvent(new CustomEvent('lac:action-done', { detail: {} })); after && after(); }
+    return true;
+  };
   return h('div.row', { style: { gap: '6px' } }, h('span.small', rb.remote ? `${rb.remote} · ${t('auto_rollback_on_target')}` : `${t('rb_manager')} · ${t('auto_rollback_in')}`), count,   // which machine reverts, on every page
     h('button.btn.ok.sm', { onclick: async () => { const r = await api.post(`/api/rollbacks/${rb.id}/confirm`); if (failed(r)) return; clearInterval(iv); toast(t('change_kept'), r.command || '', 'success'); window.dispatchEvent(new CustomEvent('lac:rollback-cleared')); after && after(); } }, icon('check', 'sm'), t('keep_changes')),
     h('button.btn.danger.sm', { onclick: async () => { const r = await api.post(`/api/rollbacks/${rb.id}/revert`); if (failed(r)) return; clearInterval(iv); toast(t('rolled_back'), r.command || '', 'warn'); window.dispatchEvent(new CustomEvent('lac:rollback-cleared')); window.dispatchEvent(new CustomEvent('lac:action-done', { detail: {} })); after && after(); } }, icon('undo', 'sm'), t('revert_now')));
@@ -319,7 +342,7 @@ export async function runBatch(title, items, target = getTarget()) {
     const row = h('div.step', h('div.step-head', h('span.spinner'), h('b', it.label)));
     list.append(row);
     let res;
-    try { res = await api.run(it.action, it.args, { confirm: g.some(x => x.level === 'confirm') && ok.checked }, target); }
+    try { res = await api.run(it.action, it.args, { confirm: g.some(x => x.level === 'confirm') && ok.checked, seen: seen(g) }, target); }
     catch (e) { res = { status: 'failed', message: e.detail, steps: [], checks: [] }; }
     history.unshift({ ...res, at: Date.now() });
     clear(row, h('div.step-head', statusBadge(res.status), h('b', it.label), res.message ? h('span.muted.small', res.message) : null),

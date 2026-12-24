@@ -11,6 +11,8 @@ From each Action definition we derive:
 """
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -122,7 +124,12 @@ class Guard:
     retype: str | None = None
 
     def to_dict(self, lang: str) -> dict:
-        return {"level": self.level, "message": tr(self.message, lang)[:3000], "retype": self.retype}
+        return {"level": self.level, "message": tr(self.message, lang)[:3000], "retype": self.retype, "id": self.id}
+
+    @property
+    def id(self) -> str:
+        """What this warning says, in one short value: the answer to a warning counts only for the same warning."""
+        return hashlib.sha256(json.dumps([self.level, tr(self.message, "en"), self.retype]).encode()).hexdigest()[:16]
 
 
 @dataclass
@@ -209,7 +216,6 @@ class Action:
         for p in self.params:
             if p.name in args:
                 if p.kind == "content" and isinstance(args[p.name], str):
-                    import hashlib
                     data = args[p.name].encode()
                     res[p.name] = f"<{len(data)} bytes, sha256 {hashlib.sha256(data).hexdigest()[:12]} — content not recorded>"
                     continue

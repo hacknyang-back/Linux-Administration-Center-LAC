@@ -170,8 +170,9 @@ def test_remote_flow_over_real_ssh(client, sshd, tmp_path):
     # kill a process the SSH account owns: ansible.builtin.command argv (no shell), verified via /proc on the target
     pid = int(subprocess.run(["sh", "-c", "sleep 300 >/dev/null 2>&1 & echo $!"], capture_output=True, text=True).stdout)
     try:      # orphaned (re-parented), so it is reaped and really leaves /proc
-        r = c.post("/api/actions/process.kill/run", json={"args": {"pid": pid, "signal": "TERM"}, "confirm": True},
-                   headers=h).json()
+        body = {"args": {"pid": pid, "signal": "TERM"}}
+        shown = c.post("/api/actions/process.kill/preview", json=body, headers=h).json()["guards"]
+        r = c.post("/api/actions/process.kill/run", json={**body, "confirm": True, "seen": [g["id"] for g in shown]}, headers=h).json()
         assert r["status"] == "success" and r["verified"] and "ansible.builtin.command" in r["steps"][0]["display"], r
         assert not os.path.exists(f"/proc/{pid}")
     finally:

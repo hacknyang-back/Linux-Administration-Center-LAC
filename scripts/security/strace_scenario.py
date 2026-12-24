@@ -51,7 +51,8 @@ def main():
         results = {}
 
         def run(aid, args, **kw):
-            r = c.post(f"/api/actions/{aid}/run", json={"args": args, "confirm": True, **kw}).json()
+            shown = c.post(f"/api/actions/{aid}/preview", json={"args": args}).json()          # as the dialog does: say which warnings the yes is for
+            r = c.post(f"/api/actions/{aid}/run", json={"args": args, "confirm": True, "seen": [g["id"] for g in shown.get("guards", [])], **kw}).json()
             results[aid + (f"#{len(results)}")] = r.get("status")
             return r
         src, o = str(work / "src"), str(work / "out")
