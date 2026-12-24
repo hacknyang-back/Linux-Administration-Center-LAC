@@ -220,11 +220,12 @@ class _FakeEx:
 def test_remote_crontab_empty_content_removes_instead_of_hanging():
     from types import SimpleNamespace
     from lac.core.actions.scheduler import _remote_write
-    ctx = SimpleNamespace(executor=_FakeEx(), app_user="u")
+    ctx = SimpleNamespace(executor=_FakeEx(), app_user="u", state_dir="/x/state")
     steps = _remote_write({"user": "u"}, ctx, "")           # Ansible sends no stdin for "" -> `crontab -` would wait forever
     assert '"-r"' in steps[0].display and "stdin" not in steps[0].display
-    steps = _remote_write({"user": "other"}, ctx, "* * * * * /bin/true\n")
-    assert '"stdin": {"__ansible_unsafe": "* * * * * /bin/true\\n"}' in steps[0].display and "--become" in steps[0].argv
+    steps = _remote_write({"user": "other"}, ctx, "* * * * * /bin/true\n")         # its lines may hold a password: sent as a 0600 file
+    assert not any("/bin/true" in s.display for s in steps) and "--become" in steps[2].argv
+    assert '{"__ansible_unsafe": "crontab"}, {"__ansible_unsafe": "-u"}, {"__ansible_unsafe": "other"}, {"__ansible_unsafe": "/root/lac-secret-crontab-' in steps[2].display
 
 
 def test_remote_rollback_items_are_not_timed_locally(tmp_path):

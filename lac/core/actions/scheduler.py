@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 import hashlib
+import secrets
+from shlex import quote as q
 
 from .. import cronexpr
 from .. import validators as V
 from ..executor import few
 from ..queries import accounts as Q
 from ..registry import Action, Check, Guard, Param, Step, T, register
-from ..remote import command_step
+from ..remote import command_step, secret_file
 
 
 def _user(v, ctx):
@@ -49,11 +51,31 @@ def read_crontab(ctx, user: str) -> str:
     return ""
 
 
+WORK = "/var/tmp"            # on the server; sticky: nobody can replace a private folder there
+
+
+def _send(a, ctx, content, tag, become):
+    """-> (steps that bring `content` to the target, steps that remove it again, its path there). Crontab lines and at commands often hold
+    passwords, and every account of the manager can read the command line of ansible, the audit log keeps it: so it goes as a 0600 file."""
+    folder = "/root" if become else a.setdefault("_tmpdir", f"{WORK}/.lac-tmp-{secrets.token_hex(6)}")
+    send, cleanup, path = secret_file(ctx, a, content, tag, folder=folder, become=become)
+    if become:
+        return send, cleanup, path
+    return ([command_step(ctx, ["mkdir", "-m", "700", "--", folder]), *send],
+            [command_step(ctx, ["rm", "-rf", "--", folder]), cleanup[-1]], path)
+
+
+def _unsend(tag, become):
+    """Undo of a remote run that failed: neither machine keeps the file."""
+    return lambda a, ctx: _send(a, ctx, "", tag, become(a, ctx))[1] if _remote(ctx) and "_secret_name" in a else []
+
+
 def _remote_write(a, ctx, content):
-    """Whole-crontab replace on the target: the same `crontab -u USER -` fed through ansible.builtin.command stdin."""
+    """Whole-crontab replace on the target: `crontab -u USER FILE`."""
     if not content.strip():   # Ansible sends no stdin for "" and `crontab -` would wait forever: remove the crontab instead
         return [command_step(ctx, ["crontab", "-u", a["user"], "-r"], become=_priv(a, ctx))]
-    return [command_step(ctx, ["crontab", "-u", a["user"], "-"], become=_priv(a, ctx), stdin=content)]
+    send, cleanup, path = _send(a, ctx, content, "crontab", _priv(a, ctx))
+    return [*send, command_step(ctx, ["crontab", "-u", a["user"], path], become=_priv(a, ctx)), *cleanup]
 
 
 def _priv(a, ctx):
@@ -101,7 +123,7 @@ def _percent_guard(a, ctx):
     return []
 
 
-COMMON = dict(area="scheduler", privileged=_priv, helper=True, commands=["crontab"])
+COMMON = dict(area="scheduler", privileged=_priv, helper=True, commands=["crontab"], undo=_unsend("crontab", _priv))
 
 register(Action(
     id="cron.add", title=T("Add cron job", "cron 작업 추가"), risk="low",
@@ -231,15 +253,20 @@ def _at_listed(cmd):
                  ["sh", "-c", 'for j in $(atq | cut -f1); do at -c "$j" | sed "/^$/d" | tail -n 1; done'], lambda r: cmd in r.stdout.splitlines())
 
 
+def _at_remote(a, ctx):
+    send, cleanup, path = _send(a, ctx, a["command"] + "\n", "at", False)
+    return [*send, command_step(ctx, ["at", "-f", path, *a["when"].split()]), *cleanup]
+
+
 register(Action(
     id="at.add", area="scheduler", title=T("One-off job (at)", "한 번 실행 작업 (at)"), risk="low", privileged=False, commands=["at", "atq"],
     summary=T("echo COMMAND | at TIME queues a job that runs once (atd), as the user who queued it. atq lists, atrm removes.",
               "echo 명령 | at 시각 은 한 번 실행할 작업을 등록합니다 (atd, 등록한 사용자 권한으로 실행). atq 로 목록, atrm 으로 삭제."),
     params=[Param("when", required=True, validate=_at_installed), Param("command", required=True, validate=_at_command)],
     plan=lambda a, ctx: [Step(["at", *a["when"].split()], stdin=a["command"] + "\n", stdin_display=a["command"])],
-    remote=lambda a, ctx: [command_step(ctx, ["at", *a["when"].split()], stdin=a["command"] + "\n")],
+    remote=_at_remote, undo=_unsend("at", lambda a, ctx: False),
     verify=lambda a, ctx: [_at_listed(a["command"])],
-    cli=lambda a: [f"echo '{a['command']}' | at {a['when']}", "atq"],
+    cli=lambda a: [f"echo {q(a['command'])} | at {a['when']}", "atq"],
 ))
 
 
