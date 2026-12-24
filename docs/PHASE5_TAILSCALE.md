@@ -24,7 +24,7 @@ login, CSRF, Host checks or the terminal re-authentication. **Funnel (public int
      "allowed_hosts": ["dev-linux-01.TAILNET.ts.net"]
    }
    ```
-   `127.0.0.1[:18710]` and `localhost[:18710]` are always allowed in code; nothing else is. No wildcard: another name in
+   `127.0.0.1[:18710]` is always allowed in code; nothing else is (`localhost:18710` is only sent on to `127.0.0.1:18710`). No wildcard: another name in
    the same tailnet (`x.TAILNET.ts.net`) is still refused with 421.
 4. Restart LAC (`./run.sh`; stop the old process with `kill -INT PID`). The bind stays `127.0.0.1:18710`.
 5. Open `https://dev-linux-01.TAILNET.ts.net` on the phone and log in with the normal LAC admin account.
@@ -39,7 +39,7 @@ check. The config file did not exist yet on dev-linux-01.
 - **Session cookie**: `HttpOnly`, `SameSite=Strict`, and now `Secure` when the request arrived over HTTPS
   (`X-Forwarded-Proto: https` from Serve). Plain `http://127.0.0.1:18710` still gets a non-Secure cookie so local use
   keeps working. The header is trusted only because LAC listens on 127.0.0.1 — only local processes can send it.
-- **CSRF** header on every mutating call (unchanged).
+- **Session token** (`X-CSRF-Token`) on every API call, reading included: the page gets it with the login and keeps it in its own origin's storage.
 - **Web terminal**: `wss://<host>/ws/terminal`; the Origin must be `https://<allowed host>`, a valid session is
   required, plus the one-time ticket from re-entering the password (unchanged).
 

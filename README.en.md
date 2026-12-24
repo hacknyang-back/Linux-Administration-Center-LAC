@@ -172,7 +172,7 @@ sudo loginctl enable-linger $USER
 ./run.sh status
 ```
 
-Then open **http://127.0.0.1:18710** and create the administrator (there is no default password). LAC listens on `127.0.0.1` only, so the server's IP address does not answer (by design; no firewall port to open). From another computer, keep `ssh -N -L 18710:127.0.0.1:18710 USER@HOST` running (same port on both sides; the server needs `openssh-server`) and open the same address there. Up to v1.1.0 the default port is 8000.
+Then open **http://127.0.0.1:18710** and create the administrator (there is no default password). The set-up code it asks for once is shown by `./run.sh setup-code` in the LAC folder; it keeps other accounts of the server from becoming the administrator first. LAC listens on `127.0.0.1` only, so the server's IP address does not answer (by design; no firewall port to open). From another computer, keep `ssh -N -L 18710:127.0.0.1:18710 USER@HOST` running (same port on both sides; the server needs `openssh-server`) and open the same address there. Up to v1.1.0 the default port is 8000.
 
 - **Upgrading from v1.2.0 or newer**: run `./run.sh update` in the folder you use now (it installs the latest release). Then run the `setup-privileged.sh` command it prints at the end.
 - **Upgrading from v1.1.0 or older**: `LAC_PORT=18710 ./run.sh update`. The default port moved from 8000 to 18710; without `LAC_PORT` the health check fails and the update rolls itself back (the database is restored). Then reinstall the helper as it tells you, and point SSH tunnels and Tailscale Serve at 18710 — [upgrade guide](docs/UPGRADE.md)

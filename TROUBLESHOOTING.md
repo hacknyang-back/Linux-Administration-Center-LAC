@@ -4,9 +4,16 @@
 - **"권한 필요 / Permission required" everywhere** — the root helper is not installed or the sudo rule is missing:
   `sudo bash scripts/setup-privileged.sh`, then `./run.sh status`.
 - **"Helper outdated"** — the core code changed after installing the helper; re-run the setup script.
-- **Forgot the LAC password** — `.venv/bin/python -m lac set-admin`.
+- **Forgot the LAC password** — in the LAC folder on the server: `./run.sh set-admin admin`.
+- **The first set-up asks for a code** — in the LAC folder on the server: `./run.sh setup-code` (`./run.sh start` and `status` show it
+  too). Only the account that installed LAC can read it, so nobody else on the machine can become the administrator first.
 - **Locked out after failed logins** — wait 5 minutes (5 failures / 15 min).
-- **"host not allowed" (421)** — open LAC as `http://127.0.0.1:18710` or `http://localhost:18710`
+- **"다른 계정의 프로그램이 쓰고 있습니다" (another account holds the port)** — what answers on the port is not LAC: do not sign in there. Find out what
+  it is with that account's owner, or run LAC on another port: `LAC_PORT=18720 ./run.sh start`.
+- **"Too many sign-ins at this moment"** — only a few passwords are checked at the same time; try again after some seconds.
+- **Signed out after an update, a restart or a restore** — by design: sessions do not outlive the process that made them.
+- **"host not allowed" (421)** — open LAC as `http://127.0.0.1:18710`. `http://localhost:18710` only leads there: `localhost` can also mean `::1`,
+  where LAC does not listen and another program may
   (other Host headers are rejected against DNS rebinding). From another PC use an SSH tunnel with **the same port on both
   sides**: `ssh -N -L 18710:127.0.0.1:18710 USER@HOST`. With another local port (`-L 9000:127.0.0.1:18710`) the browser sends
   `Host: 127.0.0.1:9000`, which is refused with 421.

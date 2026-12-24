@@ -114,7 +114,7 @@ LAC 안의 **웹 터미널** 은 선택한 서버의 실제 셸입니다(로컬�
 | **서버** 화면 연결 테스트 | 원격 연결 상태(키 거부·연결 불가·호스트 키 미신뢰/변경·sudo 여부·Ansible) |
 | [TROUBLESHOOTING.md](../TROUBLESHOOTING.md) | 알려진 문제와 해결 방법 |
 
-로그인 정보를 잊었으면 서버를 끄고 `.venv/bin/python -m lac set-admin admin` 으로 다시 정합니다.
+로그인 정보를 잊었으면 LAC 폴더에서 `./run.sh set-admin admin` 으로 다시 정합니다.
 
 ## 9. 알려진 제한 (v1.0.0)
 

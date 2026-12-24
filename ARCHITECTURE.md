@@ -2,7 +2,7 @@
 
 ```
  Browser (vanilla JS SPA, xterm.js)          Terminal (Textual TUI)
-        │ HTTPS-less localhost, cookie+CSRF          │
+        │ HTTPS-less localhost, cookie+token         │
         ▼                                            ▼
  lac.web (FastAPI/uvicorn, runs as the app user)      lac.tui (runs as the app user)
         │   reads: lac.core.queries ─────┐           │
@@ -49,8 +49,18 @@
   stdin (several steps are joined into one `sh -c "a && b"` of `shlex`-quoted argv); otherwise the action is
   `unsupported` remotely. The preview shows the arm step first.
 - **Auth**: one LAC admin (scrypt n=2^15), server-side sessions (sha256 of token), HttpOnly+SameSite=Strict
-  cookie, CSRF header on all mutating calls, 5 failures/15 min → 5 min lock, Host allow-list (DNS
-  rebinding), CSP. The web terminal needs a one-time ticket obtained by re-entering the password.
+  cookie plus the session's token (`X-CSRF-Token`) on every `/api/` call except `/api/session`, `/api/login` and `/api/setup`: a
+  browser sends the cookie to every program on 127.0.0.1, whatever its port; the token is given out once, in the answer to the
+  login, and lives in the page's localStorage, which belongs to one port. 5 failures/15 min → 5 min lock (an attempt counts before
+  it is checked), two password checks at once (`PasswordGate`), body limits (`lac/web/bodylimit.py`), silent connections closed
+  after 20 s (`lac/web/conns.py`), Host allow-list (DNS rebinding), CSP. The web terminal needs a one-time ticket obtained by
+  re-entering the password and closes at once after a logout or a password change.
+- **First set-up**: every account of the machine can reach 127.0.0.1, so `/api/setup` asks for a one-time code from a 0600 file in
+  the data directory (`./run.sh setup-code`). It is printed on a terminal only, never to the journal.
+- **Whose port is it**: `./run.sh start`, `status` and `update` accept an answer only from a listening socket of this account
+  (`lac/portcheck.py`, `/proc/net/tcp`); another account's program could show a page that looks like LAC's.
+- **Web terminal I/O**: the PTY is non-blocking; input waits in an ordered buffer (1 MiB, then the browser waits) so that a program
+  that does not read its input cannot stop the event loop that serves every page.
 - **Core is stdlib-only**, so the root helper never imports third-party code. pyzipper/py7zr are
   imported lazily and are used only by unprivileged archive actions (not allowed in the helper).
 - **Frontend**: ES modules, no build step; `h()` hyperscript; `t()` i18n with `[en, ko]` pairs per key;
