@@ -397,7 +397,7 @@ try:
             fstab0 = open("/etc/fstab").read()
             do("storage.fstab_add", {"device": dev, "mountpoint": "/mnt/lac-test-loop"}, confirm=True)
             cleanup.insert(0, ("storage.fstab_remove", {"mountpoint": "/mnt/lac-test-loop"}))
-            check("/etc/fstab: UUID=… /mnt/lac-test-loop … nofail", "/mnt/lac-test-loop  ext4  defaults,nofail  0  2" in open("/etc/fstab").read())
+            check("/etc/fstab: UUID=… /mnt/lac-test-loop … nofail", "/mnt/lac-test-loop  ext4  defaults,nosuid,nodev,nofail  0  2" in open("/etc/fstab").read())
             do("storage.fstab_remove", {"mountpoint": "/mnt/lac-test-loop"}, confirm=True)
             check("/etc/fstab back to its original content", open("/etc/fstab").read() == fstab0)
             do("storage.umount", {"mountpoint": "/mnt/lac-test-loop"}, confirm=True)   # cleanup entry stays: a re-run is no_change

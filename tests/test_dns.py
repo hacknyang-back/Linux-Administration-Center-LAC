@@ -250,7 +250,7 @@ def test_fstab_entries_and_line():
             "# BEGIN LAC mount-mnt-x\nUUID=bb  /mnt/x  ext4  defaults,nofail  0  2\n# END LAC mount-mnt-x\n")
     e = ST.fstab_entries(SimpleNamespace(read_text=lambda p: text))
     assert [(x["target"], x["lac"]) for x in e] == [("/", False), ("none", False), ("/mnt/x", True)]
-    assert ST.fstab_line({"mountpoint": "/mnt/x", "readonly": True}, "bb", "ext4") == "UUID=bb  /mnt/x  ext4  ro,defaults,nofail  0  2"
+    assert ST.fstab_line({"mountpoint": "/mnt/x", "readonly": True, "trusted": False}, "bb", "ext4") == "UUID=bb  /mnt/x  ext4  ro,defaults,nosuid,nodev,nofail  0  2"
 
 
 def test_shadow_aging_and_chage_argv():

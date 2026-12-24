@@ -12,7 +12,7 @@ from .. import managed, policy
 from .. import validators as V
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import command_step
-from .storage import FSTAB, fstab_entries
+from .storage import FSTAB, fstab_entries, fstab_mid
 
 SHOW = ["swapon", "--show=NAME,TYPE,SIZE,USED,PRIO", "--bytes", "--raw", "--noheadings"]   # -o would be --options
 
@@ -45,8 +45,8 @@ def state(ex) -> dict:
             "_note": "swapon --show (kernel), /etc/fstab (boot), /proc/meminfo, /proc/sys/vm/swappiness"}
 
 
-def _mid(path: str) -> str:
-    return "swap" + path.replace("/", "-")
+def _mid(ctx, path: str) -> str:
+    return fstab_mid(ctx, "swap", path, lambda f: f[0] == path)
 
 
 def _lac_made(ex, path) -> bool:
@@ -63,7 +63,15 @@ def _new_file(v, ctx):
     v = os.path.join(ctx.executor.realpath(parent), os.path.basename(v))      # a link on the way could be exchanged after the check
     if any(v.startswith(p) for p in ("/proc/", "/sys/", "/dev/", "/run/", "/tmp/")):
         raise V.ValidationError("path", "not on a pseudo or temporary filesystem (/proc, /sys, /dev, /run, /tmp)")
+    if _system_place(v, ctx):
+        raise V.ValidationError("path", "not among the system's own files (/etc, /usr, /boot …)")
     return v
+
+
+def _system_place(v, ctx) -> bool:
+    """/etc and the program folders: every file there can mean something to a program (/etc/cron.d, /etc/sudoers.d), whatever is in it."""
+    return policy.hard_denied(v, ctx.executor, ctx=ctx) or \
+        any(policy.is_under(p, t) for p in [v, *policy.resolved(v, ctx.executor)] for t in policy.SYSTEM_TREES)
 
 
 def _size(v, ctx):
@@ -73,13 +81,38 @@ def _size(v, ctx):
     return v
 
 
+def _shared_folder(path, ctx) -> str | None:
+    parent = os.path.dirname(path)
+    return policy.changed_by_others(ctx.executor, parent, ctx.app_user) or \
+        (parent if policy.open_to_others(ctx.executor, parent, ctx.app_user) else None)       # /var/tmp too: root opens the file by its name
+
+
+def _on_guards(a, ctx):
+    """swapon only warns about a file that others can read or own. Swap holds pages of every process, passwords included, and what
+    is read back from it becomes their memory again."""
+    p = ctx.executor.realpath(a["path"])
+    st = ctx.executor.stat(p, follow=True)
+    if st["type"] != "file":
+        return []                       # a disk or volume: its device file belongs to root:disk
+    if st["owner"] != "root" or int(st["mode_octal"], 8) & 0o077:
+        return [Guard("deny", T(f"{p} belongs to {st['owner']} with mode {st['mode_octal']}. Swap holds the memory of every program, passwords "
+                                f"included, so only root may read or change the file: sudo chown root:root {p}; sudo chmod 600 {p}. If other accounts "
+                                "could use it until now, make a new swap file instead.",
+                                f"{p} 의 소유자는 {st['owner']}, 권한은 {st['mode_octal']} 입니다. 스왑에는 비밀번호를 포함해 모든 프로그램의 메모리가 담기므로 "
+                                f"root 만 읽고 바꿀 수 있어야 합니다: sudo chown root:root {p}; sudo chmod 600 {p}. 지금까지 다른 계정이 쓸 수 있던 파일이면 "
+                                "새 스왑 파일을 만드세요."))]
+    shared = _shared_folder(p, ctx)
+    return [Guard("deny", T(f"Other accounts can change {shared}, so they could put another file in the place of {p}. Make the swap file in a folder "
+                            "that only root can change, such as /.",
+                            f"{shared} 는 다른 계정이 바꿀 수 있는 폴더라서 {p} 를 다른 파일로 바꿔 놓을 수 있습니다. / 처럼 root 만 바꿀 수 있는 폴더에 스왑 "
+                            "파일을 만드세요."))] if shared else []
+
+
 def _create_guards(a, ctx):
     free = ctx.executor.disk_usage(os.path.dirname(a["path"])).get("free", 0)
     if a["size_mb"] * 1048576 > free * 0.9:
         return [Guard("deny", T(f"Only {free // 1048576} MiB free on that filesystem.", f"그 파일시스템의 여유 공간이 {free // 1048576} MiB 뿐입니다."))]
-    parent = os.path.dirname(a["path"])
-    shared = policy.changed_by_others(ctx.executor, parent, ctx.app_user) or \
-        (parent if policy.open_to_others(ctx.executor, parent, ctx.app_user) else None)       # /var/tmp too: root opens the file by its name
+    shared = _shared_folder(a["path"], ctx)
     if shared:
         return [Guard("deny", T(f"Other accounts can change {shared}, so they could put a file of their own in the place of the swap file, now or "
                                 "before the next boot. Choose a folder that only root can change, such as /.",
@@ -94,8 +127,8 @@ def _fstab_step(ctx, path, present: bool):
     blk = f"{path}  none  swap  sw  0  0" if present else None
     check = ["findmnt", "--verify", "--tab-file", "%s"]
     if getattr(ctx.executor, "remote", False):
-        return managed.remote_step(ctx, FSTAB, _mid(path), blk, validate=check, backup=False)
-    return managed.step(ctx, FSTAB, _mid(path), blk, validate=check)
+        return managed.remote_step(ctx, FSTAB, _mid(ctx, path), blk, validate=check, backup=False)
+    return managed.step(ctx, FSTAB, _mid(ctx, path), blk, validate=check)
 
 
 def _create_plan(a, ctx):
@@ -158,6 +191,7 @@ register(Action(
     id="swap.on", area="storage", title=T("Turn swap on", "스왑 켜기"), risk="low", privileged=True, helper=True, commands=["swapon"],
     summary=T("swapon FILE|DEVICE starts using a prepared swap area (made by mkswap).", "swapon 파일|장치 는 mkswap 으로 준비된 스왑 영역을 사용하기 시작합니다."),
     params=[Param("path", kind="path", required=True, validate=_swap_target(False))],
+    guards=_on_guards,
     plan=lambda a, ctx: [Step(["swapon", "--", a["path"]])],
     remote=lambda a, ctx: [command_step(ctx, ["swapon", "--", a["path"]], become=True)],
     verify=lambda a, ctx: [_listed(a["path"])],
@@ -184,6 +218,8 @@ def _rm_file(v, ctx):
         raise V.ValidationError("path", "only swap files created by LAC (lac-… name or a LAC /etc/fstab line) can be removed here")
     if ctx.executor.stat(v).get("type") != "file":
         raise V.ValidationError("path", f"{v} is not a file")
+    if _system_place(v, ctx) and not any(e["lac"] and e["source"] == v and e["fstype"] == "swap" for e in fstab_entries(ctx.executor)):
+        raise V.ValidationError("path", f"{v} is among the system's own files and LAC's part of /etc/fstab does not name it as swap")
     return v
 
 
