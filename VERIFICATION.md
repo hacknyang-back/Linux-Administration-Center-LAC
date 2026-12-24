@@ -1405,3 +1405,24 @@ Update on Ubuntu 22.04 (V), from the release archives, with a real root helper:
 The archive was built from the tree before the release commit and given with `--from`; the download from GitHub was not used. The helper belongs to one account per machine: with two LAC accounts on the test machine, the helper answered only the account that installed it last. This is how it was before.
 
 **NOT RUN:** a second real machine as managed server, a browser on Ubuntu 22.04, the consoles with running services (`e2e_*.py`), `verify_privileged.py`, `verify_remote.py`. The 10 security areas were not assessed again. The list: [docs/TO_VERIFY.md](docs/TO_VERIFY.md).
+
+## Unreleased: security review and shared designs (2026-12-25)
+
+The change that [CHANGELOG.md](CHANGELOG.md) lists under [Unreleased], on top of v1.2.4. `lac/core` changed, so the root helper must be reinstalled. The dependencies are those of v1.2.4; `install.sh` changed in its closing text only.
+One environment: a container with Ubuntu 24.04, Python 3.10, ansible-core 2.17.14, an ordinary account, the root helper installed from this code, and no systemd. **This is not the supported Ubuntu 22.04.** No real server was contacted; the "managed server" of the SSH tests is a throwaway sshd on 127.0.0.1.
+
+| What | v1.2.4 | This change |
+|---|---|---|
+| `pytest` over all of `tests/`, once at the end, each test file in a process of its own | 792: 783 passed, **6 failed**, 3 skipped (recorded at its release; the same 6 fail in this container) | 1,316: 1,307 passed, **the same 6 failed**, 3 skipped |
+| New tests of the corrections, run on the code before them | web 63 of 65 fail, root actions 96 of 114, archives and backups 62 of 80, configuration and rollback 108 of 139 (the others check that what worked still works) | all pass |
+| `scripts/verify_privileged.py --only users` and `--only acl`, with the real root helper | not run | 29/29 and 18/18. `--only storage` and `quota` cannot finish in this container (no block devices from the kernel, no `/proc/mdstat`) |
+| `check_i18n.py`, `check_designs.py`, `build_design_package.py --check`, HSF `tools/vendor.py --check` | | 0 missing; contrast of 5 designs in light and dark OK; in sync; 8 files unchanged |
+| The real `app.js` started in a DOM (jsdom) for every stored choice of design, brightness and menu | | included in the tests above (`tests/test_design_dom.py`, needs `LAC_JSDOM`) |
+
+**The 6 failures are not counted as passed.** They are those of v1.2.4 in such a container, listed with their reasons in [docs/TO_VERIFY.md](docs/TO_VERIFY.md): 4 need systemd, one fails on the `zip` of Ubuntu 24.04, and one expects a machine without BIND.
+
+- **Assertions of older tests that changed**, because the behaviour did: `localhost` leads to 127.0.0.1 (was served), reading without a token is 403, the first set-up sends the code, a crontab for a server is read from a file, folders of GPG ask for confirmation, new mounts carry `nosuid,nodev`, the run route needs `seen`, route metrics up to 4294967295 are accepted, and the names of the page's parts drawn by HSF.
+- **Independent review**: three AI reviewers that had not written the code each read a third of the change and tried to break it (15 findings); a fourth read the corrections of those (5 findings). What was learnt: [docs/SECURITY_LESSONS.md](docs/SECURITY_LESSONS.md).
+- **Size and time of the first load**: [docs/DESIGNS.md](docs/DESIGNS.md) §5. More is loaded than in v1.2.4 (gzip 126 to 131 KB instead of 107 KB).
+
+**NOT RUN:** Ubuntu 22.04 (installation, update, helper, reboot), any browser (`e2e_*.py`, `ui_audit.py`, `screenshots.py`; layout, colours, caching, the move from `localhost`), a real systemd, NetworkManager and a switched-on firewall on a real network, a second real machine, `verify_remote.py`, the other areas of `verify_privileged.py`. The 10 security areas were not assessed again. The list: [docs/TO_VERIFY.md](docs/TO_VERIFY.md).
