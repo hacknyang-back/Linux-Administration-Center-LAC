@@ -170,7 +170,7 @@ def run(out: Path, tmp: Path, sshd_port: int):
         settled(pg)
         check("local only: one row", len(pg.query_selector_all("tr.fleet-row")) == 1)
         check("local only: add-server hint", "지금은 이 서버만" in pg.inner_text(".main"))
-        check("header shows all-servers scope", "전체 서버" in pg.inner_text(".tgt-chip"))
+        check("header shows all-servers scope", "전체 서버" in pg.inner_text(".tgt-chip, .hn-target"))
         pg.screenshot(path=out / "real-local-only.png")
         pg.close()
 
@@ -207,10 +207,10 @@ def run(out: Path, tmp: Path, sshd_port: int):
         # ---- 3. open a server: same selection state as the header selector, kept across reload and back
         rows(pg)["lac-test-up"].query_selector(".fleet-actions .btn").click()
         pg.wait_for_selector(".live-badge")
-        check("opens that server's dashboard", pg.url.endswith("#/dashboard") and "lac-test-up" in pg.inner_text(".tgt-chip"), pg.inner_text(".tgt-chip"))
+        check("opens that server's dashboard", pg.url.endswith("#/dashboard") and "lac-test-up" in pg.inner_text(".tgt-chip, .hn-target"), pg.inner_text(".tgt-chip, .hn-target"))
         pg.reload()
         pg.wait_for_selector(".live-badge")
-        check("reload keeps the target", "lac-test-up" in pg.inner_text(".tgt-chip"))
+        check("reload keeps the target", "lac-test-up" in pg.inner_text(".tgt-chip, .hn-target"))
         pg.go_back()
         settled(pg)
         check("back returns to the overview", pg.url.endswith("#/fleet") and len(rows(pg)) == 4, pg.url)
@@ -227,7 +227,7 @@ def run(out: Path, tmp: Path, sshd_port: int):
         sent.clear()
         pg.evaluate("location.hash = '#/services'")
         pg.wait_for_selector("tr.clickable")
-        check("tab A still targets its server after tab B switched", sent and set(sent) <= {str(up["id"])} and "lac-test-up" in pg.inner_text(".tgt-chip"), sent)
+        check("tab A still targets its server after tab B switched", sent and set(sent) <= {str(up["id"])} and "lac-test-up" in pg.inner_text(".tgt-chip, .hn-target"), sent)
         with pg.expect_request("**/api/actions/**") as q:
             pg.locator("tr.clickable .btn.icon").first.click()      # restart button -> preview only, nothing is confirmed
         check("tab A's action request carries its own server", q.value.headers.get("x-lac-target") == str(up["id"]), q.value.headers)
@@ -244,7 +244,7 @@ def run(out: Path, tmp: Path, sshd_port: int):
         pg.screenshot(path=out / "real-unreachable-dashboard.png")
         pg.locator(".empty button", has_text="로컬").click()
         pg.wait_for_selector(".live-badge")
-        check("way back to local", "lac-test" not in pg.inner_text(".tgt-chip"))
+        check("way back to local", "lac-test" not in pg.inner_text(".tgt-chip, .hn-target"))
 
         # ---- 6. manage shortcuts open the existing page on the chosen server
         pg.goto(URL + "/#/fleet")
@@ -253,7 +253,7 @@ def run(out: Path, tmp: Path, sshd_port: int):
         pg.locator(".drawer .fleet-go button", has_text="사용자").first.click()
         pg.wait_for_selector(".fleet-sum", state="detached")
         pg.wait_for_selector("table.t tbody tr.clickable")
-        check("shortcut: users page of the chosen server", pg.url.endswith("#/users") and "lac-test-up" in pg.inner_text(".tgt-chip"), pg.url)
+        check("shortcut: users page of the chosen server", pg.url.endswith("#/users") and "lac-test-up" in pg.inner_text(".tgt-chip, .hn-target"), pg.url)
         pg.goto(URL + "/#/fleet")
         settled(pg)
         polls: list[str] = []

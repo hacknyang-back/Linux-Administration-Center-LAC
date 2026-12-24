@@ -605,4 +605,4 @@ def test_settings_page_lets_go_of_its_window_listener():
 
 def test_an_address_change_before_the_frame_exists_is_ignored():
     """Found while taking the v1.2.0 screenshots: a hashchange during boot threw in paintHeader()."""
-    assert "window.addEventListener('hashchange', () => { if (navEl) route(); });" in (JS / "app.js").read_text()
+    assert "window.addEventListener('hashchange', () => { if (frame) route(); });" in (JS / "app.js").read_text()

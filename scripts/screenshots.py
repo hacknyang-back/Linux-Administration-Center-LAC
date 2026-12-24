@@ -3,7 +3,7 @@
 
 usage: LAC_URL=http://127.0.0.1:18710 LAC_USER=admin LAC_PASS=... .venv/bin/python scripts/screenshots.py OUTDIR [page ...]
 Default variants: ko-light-1440, en-dark-1440 (NARROW=1 adds ko-light-390). Full matrix (light/dark = classic design):
-  MODES=light,dark,ember,ember-dark,orbit,orbit-dark LANGS=ko,en WIDTHS=1440,820,390   (any of the three; missing ones default to light / ko / 1440)
+  MODES=light,dark,ember,ember-dark,arena,arena-dark,dense,dense-dark,orbit,orbit-dark LANGS=ko,en WIDTHS=1440,820,390   (any of the three; missing ones default to light / ko / 1440)
 The page name `login` is the signed-out screen. FULL=1 = whole page, WAIT=ms per page.
 """
 import os
@@ -25,9 +25,9 @@ HEIGHTS = {1440: 900, 820: 1180, 390: 844}
 
 
 def split_mode(mode):
-    """light | dark = the classic design; ember, ember-dark, orbit, orbit-dark = the new designs -> (design, brightness)"""
+    """light | dark = the classic design; ember, arena, dense, orbit, each also with -dark -> (design, brightness)"""
     name, _, dark = mode.partition("-")
-    return (name, "dark" if dark else "light") if name in ("ember", "orbit") else ("classic", mode)
+    return (name, "dark" if dark else "light") if name in ("ember", "classic", "arena", "dense", "orbit") else ("classic", mode)
 
 
 def set_mode(page, lang, mode):
