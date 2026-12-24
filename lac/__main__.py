@@ -30,7 +30,10 @@ def main(argv=None):
         sys.exit(f"LAC 설정 또는 데이터 디렉터리를 확인하세요 ({exc}).")
     if a.cmd in (None, "serve"):
         import uvicorn
+        from . import portcheck
         from .web.app import create_app
+        from .web.auth import AuthStore
+        from .web.conns import Protocol, raise_file_limit
         if getattr(a, "host", None):
             s.host = a.host
         if getattr(a, "port", None) is not None:
@@ -43,13 +46,20 @@ def main(argv=None):
                 sock.bind((s.host, s.port))
                 sock.listen()
             except OSError as exc:
+                if exc.errno == errno.EADDRINUSE and portcheck.owner(s.port) == "foreign":
+                    sys.exit(portcheck.warning(s.port))
                 if exc.errno == errno.EADDRINUSE:
                     sys.exit(f"{s.port} 포트를 사용 중입니다. LAC_PORT=<다른 포트> ./run.sh 로 실행하세요.")
                 sys.exit(f"{s.host}:{s.port} 연결 준비 실패 ({exc}).")
-            config = uvicorn.Config(create_app(s), host=s.host, port=s.port, proxy_headers=False,
+            raise_file_limit()
+            config = uvicorn.Config(create_app(s), http=Protocol, host=s.host, port=s.port, proxy_headers=False,
                                     server_header=False, ws="websockets")
             server = uvicorn.Server(config)
             print(f"브라우저 접속 주소 http://{s.host}:{s.port}  (종료 Ctrl+C)", flush=True)
+            code = AuthStore(s.db_path).setup_code()
+            if code:      # to a terminal only: a log file or the journal can be readable for others
+                print(f"최초 설정 코드  {code}  (브라우저의 최초 설정 화면에 입력)" if sys.stdout.isatty() else
+                      "최초 설정이 아직입니다. 설정 코드 보기: ./run.sh setup-code", flush=True)
             try:
                 server.run(sockets=[sock])
             except KeyboardInterrupt:

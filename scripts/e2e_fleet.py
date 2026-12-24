@@ -22,6 +22,8 @@ from pathlib import Path
 import httpx
 from playwright.sync_api import sync_playwright
 
+from first_setup import first_admin
+
 ROOT = Path(__file__).resolve().parent.parent
 PORT = 8012
 URL = f"http://127.0.0.1:{PORT}"
@@ -132,7 +134,7 @@ def main():
 
 def run(out: Path, tmp: Path, sshd_port: int):
     api = httpx.Client(base_url=URL, timeout=60)
-    api.headers["X-CSRF-Token"] = api.post("/api/setup", json={"username": "admin", "password": PASS}).json()["csrf"]
+    first_admin(api, PASS, tmp / "data").raise_for_status()
     with sync_playwright() as p:
         browser = p.chromium.launch()
         ctx = browser.new_context(viewport={"width": 1366, "height": 768})

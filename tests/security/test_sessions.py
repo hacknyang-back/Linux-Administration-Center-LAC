@@ -2,6 +2,7 @@
 open browser tab sends; a session must not outlive the process that issued it."""
 import pytest
 from fastapi.testclient import TestClient
+from scripts.first_setup import first_admin, sign_in
 
 PW = "Test-Password-1"
 
@@ -21,17 +22,17 @@ def start(tmp_data, monkeypatch):
 
 def test_a_cookie_from_before_a_restart_is_refused(start):
     a = start()
-    assert a.post("/api/setup", json={"username": "admin", "password": PW}).status_code == 200
+    assert first_admin(a, PW).status_code == 200
     assert a.get("/api/users").status_code == 200
     b = start()
     b.cookies.update(a.cookies)
     assert b.get("/api/users").status_code == 401
-    assert b.post("/api/login", json={"username": "admin", "password": PW}).status_code == 200
+    assert sign_in(b, PW).status_code == 200
 
 
 def test_current_password_cannot_be_guessed_without_limit(start):
     c = start()
-    h = {"X-CSRF-Token": c.post("/api/setup", json={"username": "admin", "password": PW}).json()["csrf"]}
-    codes = [c.post("/api/password", json={"current": f"wrong-{i}", "new": "Another-Pass-2"}, headers=h).status_code for i in range(6)]
+    first_admin(c, PW)
+    codes = [c.post("/api/password", json={"current": f"wrong-{i}", "new": "Another-Pass-2"}).status_code for i in range(6)]
     assert codes[:4] == [403] * 4 and codes[4:] == [429, 429]
-    assert c.post("/api/password", json={"current": PW, "new": "Another-Pass-2"}, headers=h).status_code == 429
+    assert c.post("/api/password", json={"current": PW, "new": "Another-Pass-2"}).status_code == 429

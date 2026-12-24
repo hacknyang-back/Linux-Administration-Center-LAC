@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from lac.config import settings  # noqa: E402
 from lac.core.inventory import Inventory, parse_keyscan  # noqa: E402
+from scripts.first_setup import first_admin  # noqa: E402
 
 
 def split_mode(mode):
@@ -116,7 +117,7 @@ def start_instance(remote=True):
         except httpx.HTTPError:
             time.sleep(0.5)
     c = httpx.Client(base_url=URL, timeout=120)
-    c.headers["X-CSRF-Token"] = c.post("/api/setup", json={"username": "admin", "password": PASS}).json()["csrf"]
+    first_admin(c, PASS, d).raise_for_status()
     if not remote:
         return proc, d, None
     s = c.post("/api/servers", json={"name": SERVER, "host": srv["host"], "port": srv["port"], "user": srv["user"], "role": "DB"}).json()

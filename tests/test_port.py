@@ -86,7 +86,7 @@ def test_host_header_follows_the_port(env):
     s = load_settings()
     s.helper_path = "/nonexistent/lac-helper"
     c = TestClient(create_app(s), base_url="http://127.0.0.1:18710")
-    for host, code in (("127.0.0.1:18710", 200), ("localhost:18710", 200), ("127.0.0.1:8000", 421), ("evil.example:18710", 421)):
+    for host, code in (("127.0.0.1:18710", 200), ("localhost:18710", 421), ("127.0.0.1:8000", 421), ("evil.example:18710", 421)):
         assert c.get("/api/session", headers={"Host": host}).status_code == code, host
 
 

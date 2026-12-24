@@ -62,7 +62,7 @@ def login(page, theme, lang):
 
 
 def select_target(page, name):
-    tid = page.evaluate("async n => { const d = await (await fetch('/api/servers')).json(); return (d.servers || d.items || d).find(s => s.name === n)?.id; }", name)
+    tid = page.evaluate("async n => { const d = await (await fetch('/api/servers', { headers: { 'X-CSRF-Token': localStorage.getItem('lac.csrf') } })).json(); return (d.servers || d.items || d).find(s => s.name === n)?.id; }", name)
     assert tid, f"{name} is not registered"
     page.evaluate(f"sessionStorage.setItem('lac.target','{tid}'); localStorage.setItem('lac.target','{tid}')")
     page.reload()

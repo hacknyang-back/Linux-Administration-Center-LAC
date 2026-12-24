@@ -10,6 +10,7 @@ from lac.core.models import ExecResult
 from lac.core.remote import RemoteError
 from lac.web import fleet as F
 from test_remote import sshd  # noqa: F401 — fixture: a throwaway non-root sshd on 127.0.0.1
+from scripts.first_setup import first_admin
 
 ROOT = Path(__file__).resolve().parent.parent
 GB = 1024 ** 3
@@ -255,8 +256,7 @@ def client(tmp_data):
     s = load_settings()
     s.helper_path = "/nonexistent/lac-helper"
     c = TestClient(create_app(s), base_url=f"http://127.0.0.1:{s.port}")
-    r = c.post("/api/setup", json={"username": "admin", "password": "Test-Password-1"})
-    c.headers["X-CSRF-Token"] = r.json()["csrf"]
+    assert first_admin(c, "Test-Password-1").status_code == 200
     return c
 
 

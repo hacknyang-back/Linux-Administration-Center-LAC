@@ -22,6 +22,7 @@ import httpx
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from scripts.first_setup import first_admin  # noqa: E402
 PORT = 8013
 URL = f"http://127.0.0.1:{PORT}"
 PW = "Dast-Only-Pass-7"
@@ -68,7 +69,7 @@ def main():
             except httpx.HTTPError:
                 time.sleep(0.5)
         c = httpx.Client(base_url=URL, timeout=30)
-        csrf = c.post("/api/setup", json={"username": "admin", "password": PW}).json()["csrf"]
+        csrf = first_admin(c, PW, data).json()["csrf"]
         cookie = "; ".join(f"{k}={v}" for k, v in c.cookies.items())
         urls = seed_urls()
         plan = {

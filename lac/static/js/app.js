@@ -17,6 +17,8 @@ addStrings({
   'login.p': ['Administer this Ubuntu machine from the browser — and see exactly which command runs, what it printed and how the result was verified.',
     '브라우저에서 이 Ubuntu 컴퓨터를 관리하세요. 어떤 명령이 실행되고, 무엇을 출력했고, 결과를 어떻게 검증했는지 그대로 보여 줍니다.'],
   'login.f1': ['Runs as a normal account', '일반 계정으로 실행'], 'login.f2': ['Root only through a verified helper', 'root 는 검증된 헬퍼로만'], 'login.f3': ['Every action audited', '모든 작업 감사 기록'],
+  'login.code': ['Set-up code', '설정 코드'], 'login.code_hint': ['Shows that you own this LAC. Run this in the LAC folder on the server (./run.sh start shows it too):', 'LAC 를 설치한 사람인지 확인합니다. 서버의 LAC 폴더에서 아래 명령으로 볼 수 있습니다 (./run.sh start 도 보여 줍니다).'],
+  'login.code_wrong': ['The set-up code is not right. Look it up again with ./run.sh setup-code.', '설정 코드가 맞지 않습니다. ./run.sh setup-code 로 다시 확인하세요.'], 'login.busy': ['Too many sign-ins at this moment. Try again in a few seconds.', '지금 로그인 요청이 많습니다. 몇 초 뒤 다시 시도하세요.'],
   'login.welcome': ['Welcome back', '다시 오신 것을 환영합니다'], 'lt.will': ['will run', '실행 예정'], 'lt.verify': ['verified', '검증'],
   'tg.title': ['Managed server', '관리 대상 서버'], 'tg.local': ['This server (local)', '이 서버 (로컬)'], 'tg.remote': ['Remote · SSH/Ansible', '원격 · SSH/Ansible'], 'tg.remote_short': ['remote', '원격'], 'tg.local_short': ['local', '로컬'],
   'tg.desc': ['Pages read and change the selected server. Remote servers are reached over SSH with LAC\'s key; changes run as Ansible modules.',
@@ -60,6 +62,7 @@ function authScreen(setup) {
   const user = h('input', { type: 'text', autocomplete: 'username', value: setup ? 'admin' : '' });
   const pw = h('input', { type: 'password', autocomplete: setup ? 'new-password' : 'current-password' });
   const pw2 = h('input', { type: 'password', autocomplete: 'new-password' });
+  const code = h('input.mono', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'XXXX-XXXX-XXXX', 'aria-describedby': 'setup-code-hint' });
   const err = h('div.err.small', { style: { color: 'var(--err)', minHeight: '20px' } });
   const btn = h('button.btn.primary', { type: 'submit' }, setup ? t('create_admin') : t('login'), icon('arrowright', 'sm'));
   const form = h('form', { onsubmit: async e => {
@@ -69,16 +72,17 @@ function authScreen(setup) {
     if (setup && (Array.from(pw.value).length < 8 || Array.from(pw.value).length > 256)) { err.textContent = t('setup_pw_hint'); return; }
     btn.disabled = true;
     try {
-      const r = await api.post(setup ? '/api/setup' : '/api/login', { username: user.value.trim(), password: pw.value });
+      const r = await api.post(setup ? '/api/setup' : '/api/login', { username: user.value.trim(), password: pw.value, ...(setup ? { code: code.value.trim() } : {}) });
       setCsrf(r.csrf); state.user = r.user; boot();
     } catch (ex) {
       const d = String(ex.detail || '');
-      err.textContent = d.startsWith('locked:') ? t('login_locked', { s: d.split(':')[1] }) : setup ? d : t('login_failed');
+      err.textContent = d.startsWith('locked:') ? t('login_locked', { s: d.split(':')[1] }) : d === 'busy' ? t('login.busy') : d === 'setup_code' ? t('login.code_wrong') : setup ? d : t('login_failed');
       btn.disabled = false;
     }
   } },
   h('div.field', h('label', t('username')), user), h('div.field', h('label', t('password')), pw),
   setup ? h('div.field', h('label', t('password_repeat')), pw2) : null,
+  setup ? h('div.field', h('label', t('login.code')), code, h('p.small.muted', { id: 'setup-code-hint' }, t('login.code_hint'), h('br'), h('code', './run.sh setup-code'))) : null,
   setup ? h('p.small.muted', t('setup_hint')) : null, err, btn);
   const term = h('div.login-term', h('div.lt-head', h('i'), h('i'), h('i')), h('div.lt-body',
     h('div', h('span.c', `# ${t('lt.will')}`)), h('div', h('span.p', '$ '), 'sudo useradd -m -s /bin/bash alice'),
@@ -349,7 +353,7 @@ async function boot(next = getTarget()) {
   try { s = await api.get('/api/session', undefined, 'local'); } catch (e) { unreachable(); return; }
   if (s.setup_required) return authScreen(true);
   if (!s.authenticated) return authScreen(false);
-  setCsrf(s.csrf); state.user = s.user;
+  state.user = s.user;
   const first = location.hash.slice(2).split(/[/?]/)[0] || 'dashboard';
   if (PAGE[first]) import(`./pages/${first}.js`).catch(() => {});      // fetch the page's code while /api/meta is read; route() imports it again and reports errors
   try {

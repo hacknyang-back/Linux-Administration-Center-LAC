@@ -25,6 +25,7 @@ from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import e2e_fleet as F  # noqa: E402 — shared helpers: temp sshd, overflow measure, result list
 import svc_fixtures as X  # noqa: E402
+from first_setup import first_admin  # noqa: E402
 
 ROOT = F.ROOT
 PORT = 8013
@@ -66,7 +67,7 @@ def main():
 
 def run(out: Path, tmp: Path, sshd_port: int):
     api = httpx.Client(base_url=URL, timeout=60)
-    api.headers["X-CSRF-Token"] = api.post("/api/setup", json={"username": "admin", "password": PASS}).json()["csrf"]
+    first_admin(api, PASS, tmp / "data").raise_for_status()
     with sync_playwright() as p:
         browser = p.chromium.launch()
         ctx = browser.new_context(viewport={"width": 1366, "height": 768})

@@ -17,6 +17,7 @@ from lac.core.models import ExecResult
 from lac.web import helperstate as HS
 from lac.web import unitcache as UC
 from lac.web import aptcache as AC
+from scripts.first_setup import first_admin
 
 ROOT = Path(__file__).resolve().parent.parent
 JS = ROOT / "lac" / "static" / "js"
@@ -30,7 +31,7 @@ def client(tmp_data):
     s = load_settings()
     s.helper_path = "/nonexistent/lac-helper"
     c = TestClient(create_app(s), base_url=f"http://127.0.0.1:{s.port}")
-    assert c.post("/api/setup", json={"username": "admin", "password": "Test-Password-1"}).status_code == 200
+    assert first_admin(c, "Test-Password-1").status_code == 200
     return c
 
 

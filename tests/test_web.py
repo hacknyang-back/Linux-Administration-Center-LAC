@@ -1,6 +1,7 @@
 """Web layer: auth, CSRF, Host allow-list, security headers, no secrets in audit."""
 import pytest
 from fastapi.testclient import TestClient
+from scripts.first_setup import first_admin
 
 
 @pytest.fixture
@@ -13,9 +14,9 @@ def client(tmp_data):
 
 
 def login(c):
-    r = c.post("/api/setup", json={"username": "admin", "password": "Test-Password-1"})
+    r = first_admin(c, "Test-Password-1")
     assert r.status_code == 200, r.text
-    return c.get("/api/session").json()["csrf"]
+    return r.json()["csrf"]
 
 
 def test_requires_login(client):
@@ -25,6 +26,7 @@ def test_requires_login(client):
 def test_setup_login_and_csrf(client):
     csrf = login(client)
     assert client.get("/api/users").status_code == 200
+    del client.headers["X-CSRF-Token"]
     r = client.post("/api/actions/file.mkdir/preview", json={"args": {"path": "/tmp/lac-test-csrf"}})
     assert r.status_code == 403                                     # no CSRF header
     r = client.post("/api/actions/file.mkdir/preview", json={"args": {"path": "/tmp/lac-test-csrf"}}, headers={"X-CSRF-Token": csrf})
@@ -44,7 +46,7 @@ def test_security_headers(client):
 
 def test_login_throttle(client):
     login(client)
-    client.post("/api/logout", headers={"X-CSRF-Token": client.get("/api/session").json()["csrf"]})
+    client.post("/api/logout")
     codes = [client.post("/api/login", json={"username": "admin", "password": "wrong"}).status_code for _ in range(7)]
     assert 429 in codes
 
@@ -87,7 +89,7 @@ def test_tailscale_host_allowed_only_when_configured_and_secure_cookie(tmp_data)
     c = TestClient(create_app(s), base_url="https://node.tailnet-x.ts.net")
     for host, code in (("node.tailnet-x.ts.net", 200), (f"127.0.0.1:{s.port}", 200), ("other.tailnet-x.ts.net", 421), ("evil.example", 421)):
         assert c.get("/api/session", headers={"Host": host}).status_code == code, host
-    r = c.post("/api/setup", json={"username": "admin", "password": "Test-Password-1"}, headers={"X-Forwarded-Proto": "https"})
+    r = first_admin(c, "Test-Password-1", headers={"X-Forwarded-Proto": "https"})
     assert r.status_code == 200 and "secure" in r.headers["set-cookie"].lower()
     c2 = TestClient(create_app(s), base_url=f"http://127.0.0.1:{s.port}")
     r = c2.post("/api/login", json={"username": "admin", "password": "Test-Password-1"})
