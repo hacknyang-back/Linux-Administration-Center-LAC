@@ -8,8 +8,11 @@ ansible.builtin.blockinfile (same markers, `validate`, `backup`), so both paths 
 from __future__ import annotations
 
 import bisect
+import contextlib
+import errno
 import os
 import re
+import stat
 
 from .registry import Step, T
 from .remote import ansible_step, command_step
@@ -48,47 +51,136 @@ def blocks(text: str, c: str = "#") -> dict[str, str]:
     return out
 
 
-def write_beside(path: str, suffix: str, data: bytes, like: os.stat_result | None, mode: int = 0o644, keep_times: bool = False) -> str:
-    """Write <path><suffix> as a NEW file with the owner and mode of `like`, and return its name.
+def _trusted_folder(fd: int) -> bool:
+    """Nobody but root (or this account itself) can put a link into the folder."""
+    st = os.fstat(fd)
+    return st.st_uid in (0, os.geteuid()) and not st.st_mode & 0o022
 
-    Root does this in folders that a service account may write to (/var/lib/bind is root:bind 0775). A symlink planted at
-    that name must not be followed: the old name is removed, the file is created with O_EXCL|O_NOFOLLOW, and owner and mode
-    are set on the open descriptor, never through the name."""
-    tmp = path + suffix
+
+def open_folder(path: str) -> int:
+    """The folder `path`, opened one name at a time from "/" (O_PATH). A link on the way is followed only where nobody but root
+    could have put it: in a folder that a service account may write to, it can change between two looks at the same name."""
+    fd = os.open("/", os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC)
+    todo, links = [p for p in path.split("/") if p], 0
     try:
-        os.unlink(tmp)
-    except FileNotFoundError:
-        pass
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "wb") as f:
-        f.write(data)
-        f.flush()
-        if like:
-            os.fchown(f.fileno(), like.st_uid, like.st_gid)
-        os.fchmod(f.fileno(), like.st_mode & 0o7777 if like else mode)
-        if like and keep_times:
-            os.utime(f.fileno(), ns=(like.st_atime_ns, like.st_mtime_ns))
-    return tmp
+        while todo:
+            name = todo.pop(0)
+            try:
+                nfd = os.open(name, os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
+            except OSError as e:
+                if e.errno not in (errno.ELOOP, errno.ENOTDIR) or not stat.S_ISLNK(os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode):
+                    raise
+                target, links = os.readlink(name, dir_fd=fd), links + 1
+                if links > 20 or not _trusted_folder(fd):
+                    raise RuntimeError(f"{path}: '{name}' is a symbolic link (-> {target}) in a folder that other accounts can write to; "
+                                       "not followed, nothing was changed") from None
+                todo = [p for p in target.split("/") if p] + todo
+                nfd = os.open("/" if target.startswith("/") else ".", os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC, dir_fd=fd)
+            os.close(fd)
+            fd = nfd
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+class Original:
+    """The file that root is about to replace. It is opened once, never through a link, and content, owner and mode are all taken
+    from that open file: root edits files in folders that a service account may write to (/var/lib/bind is root:bind 0775), and
+    there the name can become a link to /usr/bin/su between two looks. New files are created in the same open folder."""
+
+    def __init__(self, path: str):
+        self.path, self.name = path, os.path.basename(path)
+        self.data: bytes | None = None          # None = there is no such file yet
+        self.st: os.stat_result | None = None
+        self.dir = open_folder(os.path.dirname(path))
+        try:
+            self._read()
+        except BaseException:
+            os.close(self.dir)
+            raise
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        os.close(self.dir)
+
+    def _read(self) -> None:
+        try:
+            fd = os.open(self.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY | os.O_CLOEXEC, dir_fd=self.dir)
+        except FileNotFoundError:
+            return
+        except OSError as e:
+            if e.errno == errno.ELOOP:
+                try:
+                    target = os.readlink(self.name, dir_fd=self.dir)
+                except OSError:
+                    target = "changed meanwhile"
+                raise RuntimeError(f"{self.path} is a symbolic link (-> {target}). LAC does not edit through links: edit the real "
+                                   "file, or put a regular file here. Nothing was changed") from None
+            raise
+        with os.fdopen(fd, "rb") as f:
+            self.st = os.fstat(f.fileno())
+            if not stat.S_ISREG(self.st.st_mode):
+                raise RuntimeError(f"{self.path} is not a regular file; nothing was changed")
+            self.data = f.read()
+
+    def text(self) -> str:
+        return (self.data or b"").decode(errors="surrogateescape")
+
+    def beside(self, suffix: str, data: bytes, mode: int = 0o644, keep_times: bool = False) -> str:
+        """Write <path><suffix> as a NEW file with the owner and permissions of the original, and return its path.
+
+        A link planted at that name is not followed: the old name is removed, the file is created with O_EXCL|O_NOFOLLOW, and owner
+        and mode are set on the open file. Only rwx permissions are taken over: a configuration file is never setuid."""
+        name = self.name + suffix
+        self.remove(suffix)
+        fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=self.dir)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            if self.st:
+                os.fchown(f.fileno(), self.st.st_uid, self.st.st_gid)
+            os.fchmod(f.fileno(), self.st.st_mode & 0o777 if self.st else mode)
+            if self.st and keep_times:
+                os.utime(f.fileno(), ns=(self.st.st_atime_ns, self.st.st_mtime_ns))
+        return self.path + suffix
+
+    def remove(self, suffix: str) -> None:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(self.name + suffix, dir_fd=self.dir)
+
+    def replace_with(self, suffix: str) -> None:
+        """Move <path><suffix> into place, unless the original has become another file or was written to meanwhile."""
+        try:
+            now = os.stat(self.name, dir_fd=self.dir, follow_symlinks=False)
+        except FileNotFoundError:
+            now = None
+        same = lambda s: s and (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns)  # noqa: E731
+        if same(now) != same(self.st):
+            self.remove(suffix)
+            raise RuntimeError(f"{self.path} changed while LAC was editing it; nothing was replaced. Try again")
+        os.replace(self.name + suffix, self.name, src_dir_fd=self.dir, dst_dir_fd=self.dir)
 
 
 def apply_local(ex, path: str, mid: str, block: str | None, validate: list[str] | None = None, mode: int = 0o644, c: str = "#") -> str:
     """Write the block into `path` (validated candidate -> rename). Raises RuntimeError with the validator output."""
-    old = open(path).read() if os.path.exists(path) else ""
-    new = replace_block(old, mid, block, c)
-    if new == old:
-        return f"{path}: block '{mid}' already as requested (unchanged)"
-    st = os.stat(path) if os.path.exists(path) else None
-    tmp = write_beside(path, ".lac-new", new.encode(errors="surrogateescape"), st, mode)
-    if validate:
-        r = ex.run([a.replace("%s", tmp) for a in validate])
-        if r.returncode != 0:
-            os.unlink(tmp)
-            raise RuntimeError(f"validation failed ({' '.join(validate)}), file not changed:\n{(r.stdout + r.stderr).strip()}")
-    if st:
-        with open(path, "rb") as f:
-            write_beside(path, ".lac-bak", f.read(), st, keep_times=True)
-    os.replace(tmp, path)
-    return f"{path}: block '{mid}' {'removed' if block is None else 'written'}" + (" (backup .lac-bak)" if st else " (new file)")
+    with Original(path) as orig:
+        old = orig.text()
+        new = replace_block(old, mid, block, c)
+        if new == old:
+            return f"{path}: block '{mid}' already as requested (unchanged)"
+        tmp = orig.beside(".lac-new", new.encode(errors="surrogateescape"), mode)
+        if validate:
+            r = ex.run([a.replace("%s", tmp) for a in validate])
+            if r.returncode != 0:
+                orig.remove(".lac-new")
+                raise RuntimeError(f"validation failed ({' '.join(validate)}), file not changed:\n{(r.stdout + r.stderr).strip()}")
+        if orig.st:
+            orig.beside(".lac-bak", orig.data, keep_times=True)
+        orig.replace_with(".lac-new")
+        return f"{path}: block '{mid}' {'removed' if block is None else 'written'}" + (" (backup .lac-bak)" if orig.st else " (new file)")
 
 
 def root_api(fn):

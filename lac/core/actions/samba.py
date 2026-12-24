@@ -16,6 +16,7 @@ from ..models import MASK
 from ..queries import accounts as Q
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import command_step, same_argv, secret_file
+from .common import config_path
 from .nfs import SYSTEM
 
 CONF = "/etc/samba/smb.conf"
@@ -108,13 +109,13 @@ def _share(v, ctx):
 
 
 def _dir(v, ctx):
-    v = V.abs_path(v, "path").rstrip("/") or "/"
+    v = config_path(v, "path").rstrip("/") or "/"
     try:
         ok = ctx.executor.stat(v)["type"] == "dir"
     except OSError:
         ok = False
-    if not ok or " " in v:
-        raise V.ValidationError("path", f"{v} is not an existing directory (no spaces)")
+    if not ok:
+        raise V.ValidationError("path", f"{v} is not an existing directory")
     return v
 
 

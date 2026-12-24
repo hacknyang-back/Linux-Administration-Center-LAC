@@ -6,9 +6,11 @@ The background check runs every ~10 s, so verification waits for the folder and 
 """
 from __future__ import annotations
 
+import inspect
 import json
 import re
 
+from .. import managed
 from .. import validators as V
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import same_argv
@@ -60,10 +62,55 @@ def _deploy_guards(a, ctx):
     return []
 
 
+# `install` follows links in both names, and runs as root: a .war in a shared folder could be swapped for a link to /etc/shadow after
+# LAC looked at it, and Tomcat's folder belongs to the tomcat account. The same program runs here and on a remote server.
+DEPLOY = "import contextlib, errno, os, pwd, secrets, shutil, stat, sys\n" + "\n".join(
+    inspect.getsource(f) for f in (managed._trusted_folder, managed.open_folder)) + r'''
+def deploy(account, src, dst):
+    who = pwd.getpwnam(account)
+    folder, name = os.path.split(src)
+    sdir = open_folder(folder)
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=sdir)
+    except OSError as e:
+        if e.errno == errno.ELOOP:
+            sys.exit(f"{src} is a symbolic link: give the path of the real file. Nothing was deployed")
+        raise
+    with os.fdopen(fd, "rb") as war:
+        if not stat.S_ISREG(os.fstat(war.fileno()).st_mode):
+            sys.exit(f"{src} is not a regular file. Nothing was deployed")
+        folder, name = os.path.split(dst)
+        ddir = open_folder(folder)
+        with contextlib.suppress(FileNotFoundError):
+            if not stat.S_ISREG(os.stat(name, dir_fd=ddir, follow_symlinks=False).st_mode):
+                sys.exit(f"{dst} is a link or not a file: remove it first. Nothing was deployed")
+        tmp = f".{name}.lac-{secrets.token_hex(4)}"          # not *.war: Tomcat must not unpack half a file
+        out = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=ddir)
+        try:
+            with os.fdopen(out, "wb") as f:
+                shutil.copyfileobj(war, f, 1 << 20)
+                f.flush()
+                os.fchown(f.fileno(), who.pw_uid, who.pw_gid)
+                os.fchmod(f.fileno(), 0o640)
+            os.rename(tmp, name, src_dir_fd=ddir, dst_dir_fd=ddir)
+        except BaseException:
+            os.unlink(tmp, dir_fd=ddir)
+            raise
+if __name__ == "__main__":
+    try:
+        deploy(*sys.argv[1:4])
+    except (OSError, KeyError, RuntimeError) as e:
+        sys.exit(f"{type(e).__name__}: {e}")
+'''
+
+
 def _deploy_plan(a, ctx):
     _installed(a, ctx)
-    return [Step(["install", "-o", "tomcat", "-g", "tomcat", "-m", "0644", "--", a["war"], f"{WEBAPPS}/{a['app']}.war"],
-                 note=T("autoDeploy unpacks it within ~10 s", "autoDeploy 가 약 10초 안에 압축을 풉니다"))]
+    return [Step(["python3", "-I", "-c", DEPLOY, "tomcat", a["war"], f"{WEBAPPS}/{a['app']}.war"],
+                 note=T("Copies the .war as tomcat:tomcat 0640 under a temporary name, then renames it in one step; links are refused. "
+                        "autoDeploy unpacks it within ~10 s",
+                        ".war 를 임시 이름으로 tomcat:tomcat 0640 으로 복사한 뒤 한 번에 이름을 바꿉니다. 링크는 거부합니다. "
+                        "autoDeploy 가 약 10초 안에 압축을 풉니다"))]
 
 
 SERVER_XML = "/etc/tomcat9/server.xml"
@@ -108,7 +155,7 @@ register(Action(
 
 register(Action(
     id="tomcat.deploy", area="services", title=T("Deploy a web application (.war)", "웹 애플리케이션 배포 (.war)"), risk="medium",
-    privileged=True, helper=True, commands=["install", "curl"],
+    privileged=True, helper=True, commands=["python3", "curl"],
     summary=T("Copies the .war into /var/lib/tomcat9/webapps as NAME.war; Tomcat (autoDeploy) unpacks it and serves /NAME/.",
               ".war 를 /var/lib/tomcat9/webapps 에 NAME.war 로 복사하면 Tomcat(autoDeploy)이 압축을 풀어 /NAME/ 으로 제공합니다."),
     params=[Param("war", required=True, validate=_war, label=T(".war file on the server", "서버의 .war 파일")),
@@ -120,7 +167,7 @@ register(Action(
               ["find", f"{WEBAPPS}/{a['app']}/WEB-INF", "-maxdepth", "0", "-newer", f"{WEBAPPS}/{a['app']}.war"],
               lambda r: r.returncode == 0 and bool(r.stdout.strip()), privileged=True, retries=WAIT),
         http_code(a["app"], True)],
-    cli=lambda a: [f"sudo install -o tomcat -g tomcat -m 0644 {a['war']} {WEBAPPS}/{a['app']}.war", f"curl -I {url(a['app'])}"],
+    cli=lambda a: [f"sudo install -o tomcat -g tomcat -m 0640 {a['war']} {WEBAPPS}/{a['app']}.war", f"curl -I {url(a['app'])}"],
 ))
 
 

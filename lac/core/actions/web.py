@@ -17,6 +17,7 @@ from .. import confblocks, managed
 from .. import validators as V
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import ansible_step, command_step, root_argv, same_argv
+from .common import config_path
 from .nfs import SYSTEM
 
 AVAIL, ENABLED = "/etc/nginx/sites-available", "/etc/nginx/sites-enabled"
@@ -102,13 +103,13 @@ def _server_names(v, ctx):
 def _root(v, ctx):
     if not v:
         return ""
-    v = V.abs_path(v, "root").rstrip("/")
+    v = config_path(v, "root").rstrip("/")
     try:
         ok = ctx.executor.stat(v)["type"] == "dir"
     except OSError:
         ok = False
-    if not ok or v in SYSTEM or " " in v:
-        raise V.ValidationError("root", f"{v}: an existing, non-system directory without spaces")
+    if not ok or v in SYSTEM:
+        raise V.ValidationError("root", f"{v}: an existing, non-system directory")
     return v
 
 

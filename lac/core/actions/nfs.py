@@ -12,6 +12,7 @@ from .. import managed
 from .. import validators as V
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import same_argv
+from .common import config_path
 
 LAC_FILE = "/etc/exports.d/lac.exports"
 CLIENT_RE = re.compile(r"^(\*|[A-Za-z0-9*?.][A-Za-z0-9*?.-]{0,252}|[0-9.]{7,15}(/\d{1,2})?|[0-9a-fA-F:]{2,39}(/\d{1,3})?|@[A-Za-z0-9_-]+)$")
@@ -19,13 +20,13 @@ SYSTEM = {"/", "/etc", "/boot", "/root", "/usr", "/var", "/bin", "/sbin", "/lib"
 
 
 def _dir(v, ctx):
-    v = V.abs_path(v, "path").rstrip("/") or "/"
+    v = config_path(v, "path").rstrip("/") or "/"
     try:
         is_dir = ctx.executor.stat(v)["type"] == "dir"
     except OSError:
         is_dir = False
-    if " " in v or not is_dir:
-        raise V.ValidationError("path", f"{v} is not an existing directory (no spaces)")
+    if not is_dir:
+        raise V.ValidationError("path", f"{v} is not an existing directory")
     return v
 
 
