@@ -80,6 +80,11 @@ def test_every_tool_works_in_every_design(page, design):
     page("tools", design=design)
 
 
+@pytest.mark.parametrize("design", ["classic", "orbit"])
+def test_keeping_one_change_shows_the_next_that_waits(page, design):
+    page("waiting", design=design)
+
+
 def test_the_folded_menu_is_one_choice_for_every_design_that_folds(page):
     page("folding")
 

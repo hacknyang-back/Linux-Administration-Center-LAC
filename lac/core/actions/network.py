@@ -110,7 +110,7 @@ def _routes(v, ctx):
         if len(f) > 1:
             parts.append(V.ip(f[1], "routes"))
         if len(f) > 2:
-            parts.append(str(V.int_range(f[2], 0, 65535, "routes")))
+            parts.append(str(V.int_range(f[2], 0, 2**32 - 1, "routes")))
         out.append(" ".join(parts))
     return out
 
@@ -249,12 +249,12 @@ register(Action(
               "nmcli connection modify 로 프로필을 저장하고 nmcli connection up 으로 적용합니다. "
               "확인하지 않으면 이전 값으로 자동 롤백됩니다."),
     params=[Param("connection", required=True, validate=_conn),
-            Param("method", kind="choice", choices=["auto", "manual", "disabled", "link-local"]),
+            Param("method", kind="choice", choices=["auto", "manual", "disabled", "link-local", "shared"]),
             Param("addresses", kind="list", validate=_cidrs),
             Param("gateway", validate=_gw),
             Param("dns", kind="list", validate=_ips),
             Param("routes", kind="list", validate=_routes),
-            Param("mtu", kind="int", validate=lambda v, c: 0 if int(v) == 0 else V.int_range(v, 576, 9000, "mtu")),
+            Param("mtu", kind="int", validate=lambda v, c: 0 if int(v) == 0 else V.int_range(v, 576, 65535, "mtu")),
             Param("autoconnect", kind="bool"),
             Param("apply", kind="bool", default=True)],
     plan=_modify_plan, verify=_modify_verify, rollback=_modify_rollback, remote=same_argv(_modify_plan),

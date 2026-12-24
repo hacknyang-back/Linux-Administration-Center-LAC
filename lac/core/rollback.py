@@ -96,7 +96,8 @@ class RollbackManager:
         ctx = self.runner.ctx()
         try:
             args = action.validate(item["args"], ctx)
-            return [g.retype for g in action.all_guards(args, ctx) if g.level == "retype"]
+            words = {g.retype for g in action.all_guards(args, ctx) if g.level == "retype"}
+            return list(words) if len(words) > 1 else next(iter(words), None)       # one word as text: a helper of 1.2.4 reads no list
         except Exception:  # noqa: BLE001
             pass
         return None
@@ -105,11 +106,21 @@ class RollbackManager:
         with self._lock:
             t = self.timers.pop(rid, None)
             f = self.dir / f"{rid}.json"
-            existed = f.exists()
+            item = json.loads(f.read_text()) if f.exists() else None
             f.unlink(missing_ok=True)
         if t:
             t.cancel()
-        return existed
+        if item:
+            self.history.append({"id": rid, "title": item["title"], "time": time.time(), "status": "kept", "audit_id": None, "message": ""})
+        return item is not None
+
+    def outcome(self, rid: str) -> dict:
+        """For an answer that nothing waits for any more. state: "kept" | "restored" | "failed" (the way back ran, not completely) |
+        "unknown" (it is running now, or LAC was started again since)."""
+        done = next((h for h in reversed(self.history) if h["id"] == rid), None)
+        state = {"kept": "kept", "success": "restored", "no_change": "restored", "fired_on_target": "restored",
+                 "reverted_on_target": "restored"}.get(done["status"], "failed") if done else "unknown"
+        return {"ok": False, "state": state, "late": state == "restored", "history": [done] if done else []}
 
     def rollback_now(self, rid: str) -> bool:
         with self._lock:

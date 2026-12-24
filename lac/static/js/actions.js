@@ -5,15 +5,20 @@ import { api, getTarget } from './api.js';
 import { t, addStrings } from './i18n.js';
 import { h, clear, icon, modal, cmdLine, debounce, toast, statusBadge, fmt } from './ui.js';
 // The file browser is loaded by the first Browse button; when it cannot be loaded the path is typed instead.
+let opening = false;            // a second click before the code is here opens no second one
 async function pickPath(opts) {
+  if (opening) return null;
+  opening = true;
   let files;
-  try { files = await import('./files.js'); } catch { toast(t('server_unreachable'), '', 'error'); return null; }
+  try { files = await import('./files.js'); } catch { toast(t('server_unreachable'), '', 'error'); return null; } finally { opening = false; }
   return files.pickPath(opts);
 }
 
 addStrings({
   'guard.changed': ['The situation has changed: read the warnings and confirm again', '상황이 바뀌었습니다. 경고를 읽고 다시 확인하세요'],
   'rollback_late': ['Too late to keep: the server has already put the old state back', '유지하기에 늦었습니다. 서버가 이미 이전 상태로 되돌렸습니다'],
+  'rollback_unknown': ['This change is no longer waiting for an answer, and LAC cannot tell what became of it: check the present state', '이 변경은 더 이상 답을 기다리지 않으며 결과를 알 수 없습니다. 현재 상태를 확인하세요'],
+  'rollback_was_kept': ['The change was already kept', '이미 유지하기로 한 변경입니다'],
   'rollback_failed': ['The old state could not be put back completely: check it', '이전 상태로 모두 되돌리지 못했습니다. 상태를 확인하세요'],
 });
 
@@ -297,9 +302,9 @@ export function rollbackControls(rb, after) {
   // remote: the timer lives on the target (systemd); a failed keep (e.g. SSH cut) means the target WILL revert
   const failed = r => {
     if (r.ok) return false;
-    const h1 = r.late ? 'rollback_late' : rb.remote ? 'rollback_cmd_failed' : 'rollback_failed';
-    toast(t(h1), r.late ? '' : r.command || r.history?.at(-1)?.message || '', 'error');
-    if (r.late || !rb.remote) { clearInterval(iv); window.dispatchEvent(new CustomEvent('lac:rollback-cleared')); window.dispatchEvent(new CustomEvent('lac:action-done', { detail: {} })); after && after(); }
+    const over = { restored: 'rollback_late', kept: 'rollback_was_kept', failed: 'rollback_failed', unknown: 'rollback_unknown' }[r.state];
+    toast(t(over || (rb.remote ? 'rollback_cmd_failed' : 'rollback_failed')), r.late ? '' : over ? r.history?.at(-1)?.message || '' : r.command || r.history?.at(-1)?.message || '', 'error');
+    if (over || !rb.remote) { clearInterval(iv); window.dispatchEvent(new CustomEvent('lac:rollback-cleared')); window.dispatchEvent(new CustomEvent('lac:action-done', { detail: {} })); after && after(); }
     return true;
   };
   return h('div.row', { style: { gap: '6px' } }, h('span.small', rb.remote ? `${rb.remote} · ${t('auto_rollback_on_target')}` : `${t('rb_manager')} · ${t('auto_rollback_in')}`), count,   // which machine reverts, on every page

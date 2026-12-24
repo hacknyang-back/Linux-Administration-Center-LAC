@@ -132,8 +132,36 @@ def test_delete_by_definition_too():
 def test_a_firewall_that_was_on_is_never_switched_off_by_the_way_back():
     act = R.get("firewall.enable")
     assert act.precheck({}, fw(remote=True)) and act.rollback({}, fw(remote=True)) is None
-    assert act.rollback({}, fw()) is None                                                                # LAC's own account can read ufw.conf only
-    assert act.rollback({}, fw(remote=True, active=False, conf="ENABLED=no")) == ("firewall.disable", {})
+    # off now but on at boot (`systemctl stop ufw`): switching it on is a change like any other
+    for conf in ("ENABLED=no", "ENABLED=yes"):
+        assert act.rollback({}, fw(remote=True, active=False, conf=conf)) == ("firewall.disable", {})
+        assert [s.argv for s in act.plan({}, fw(active=False, conf=conf, in_helper=True))] == [["ufw", "--force", "enable"]]
+    # this machine: only the helper sees that it is on already. It then runs nothing, and without a step that ran no way back is armed
+    assert act.rollback({}, fw()) == ("firewall.disable", {}) and act.plan({}, fw(in_helper=True)) == []
+
+
+def test_no_way_back_when_the_helper_ran_nothing(tmp_path, monkeypatch):
+    from lac.core.executor import LocalExecutor
+    act = R.Action(id="t.x", area="firewall", title=R.T("t", "t"), params=[], privileged=True, helper=True, plan=lambda a, c: [R.Step(["true"])],
+                   rollback=lambda a, c: ("firewall.disable", {}))
+    monkeypatch.setitem(R.REGISTRY, "t.x", act)
+    ex = LocalExecutor("/x")
+    step = {"kind": "exec", "display": "true", "argv": ["true"], "returncode": 0}
+    for steps in ([], [step]):
+        rb = RollbackManager(tmp_path)
+        rb.runner = r = Runner(ex, None, "u", str(tmp_path), rb)
+        monkeypatch.setattr(ex, "helper_available", lambda: True)
+        monkeypatch.setattr(r, "helper_status", lambda **k: {"usable": True, "current": True})
+        monkeypatch.setattr(ex, "helper", lambda *a, **k: {"ok": True, "steps_ok": True, "steps": steps, "checks": []})
+        res = r.run("t.x", {}, rollback_seconds=60)
+        for t in rb.timers.values():
+            t.cancel()
+        assert res.status == "success" and ("rollback" in res.data) is bool(steps)
+
+
+@pytest.mark.parametrize("typed,written", [("0022", "22"), ("22", "22"), ("0020-0030", "20-30"), ("20:30", "20-30")])
+def test_an_nft_port_is_the_number_that_was_meant(typed, written):
+    assert R.get("firewall.nft_rule_add").validate({"port": typed}, fw())["port"] == written          # nft reads 0022 as octal: 18
 
 
 def test_an_added_nft_rule_is_taken_out_alone(tmp_path):
@@ -194,7 +222,7 @@ def test_revert_now_does_not_run_a_second_time_later(target):
 def test_keep_says_so_when_the_restore_has_already_run(target, timer, service, kept):
     from lac.core import runner
     r, _ = target("confirm", timer, service)
-    assert (r.returncode == 0) is kept and runner.restore_ran(r) is not kept
+    assert (r.returncode == 0) is kept and (runner.restore_state(r) is None) is kept
 
 
 # ------------------------------------------------------------------ when is the way back armed
@@ -224,7 +252,14 @@ def test_a_change_done_halfway_keeps_its_way_back(tmp_path, monkeypatch):
 def test_no_change_without_a_way_back_that_works(tmp_path, monkeypatch):
     ran = tmp_path / "ran"
     res, _ = arm(tmp_path, monkeypatch, lambda a, c: [R.Step(["touch", str(ran)])], rollback=("file.touch", {"path": "not absolute"}))
-    assert res.status == "invalid" and not ran.exists()
+    assert res.status == "failed" and "field" not in res.data and not ran.exists()                      # nothing that was typed is wrong
+
+
+@pytest.mark.parametrize("old,change", [({"ipv4.method": "shared"}, {"method": "auto"}), ({"802-3-ethernet.mtu": "9216"}, {"mtu": 1500}),
+                                        ({"ipv4.routes": "10.0.0.0/8 192.168.56.1 100000"}, {"routes": ["none"]})])
+def test_values_that_networkmanager_accepts_can_be_changed_and_come_back(old, change):
+    ex = Nmcli({**OLD, **old})
+    assert there_and_back(ex, change) != {**OLD, **old} and ex.prof == {**OLD, **old}
 
 
 def test_a_revert_that_fails_is_not_reported_as_done(tmp_path, monkeypatch):
@@ -233,3 +268,28 @@ def test_a_revert_that_fails_is_not_reported_as_done(tmp_path, monkeypatch):
     assert rb.rollback_now(res.data["rollback"]["id"]) is False
     res, rb = arm(tmp_path, monkeypatch, lambda a, c: [R.Step(["true"])], rollback=("file.touch", {"path": str(tmp_path / "x")}))
     assert rb.rollback_now(res.data["rollback"]["id"]) is True and os.path.exists(tmp_path / "x")
+
+
+def test_an_answer_that_comes_too_late_says_what_really_happened(tmp_path, monkeypatch):
+    monkeypatch.setitem(R.REGISTRY, "t.back", R.Action(id="t.back", area="network", title=R.T("b", "b"), params=[], plan=lambda a, c: [R.Step(["false"])]))
+    go = lambda back: (lambda res, rb: (rb, res.data["rollback"]["id"]))(*arm(tmp_path, monkeypatch, lambda a, c: [R.Step(["true"])], rollback=back))
+    rb, rid = go(("file.touch", {"path": str(tmp_path / "x")}))
+    assert rb.confirm(rid) and not rb.confirm(rid) and rb.outcome(rid)["state"] == "kept"
+    rb, rid = go(("file.touch", {"path": str(tmp_path / "x")}))
+    rb._fire(rid)
+    assert (rb.outcome(rid)["state"], rb.outcome(rid)["late"]) == ("restored", True)
+    rb, rid = go(("t.back", {}))
+    rb._fire(rid)
+    assert (rb.outcome(rid)["state"], rb.outcome(rid)["late"]) == ("failed", False)
+    assert rb.outcome("ffffffffffff")["state"] == "unknown"
+
+
+def test_one_word_goes_to_the_helper_as_text(tmp_path, monkeypatch):
+    """A way back that was armed before an update still meets the old helper, which knows one text and no list."""
+    rb = RollbackManager(tmp_path)
+    rb.runner = N(ctx=lambda: None)
+    for words, sent in ((["enp1"], "enp1"), (["enp1", "enp1"], "enp1"), ([], None), (["a", "b"], ["a", "b"])):
+        monkeypatch.setitem(R.REGISTRY, "t.w", R.Action(id="t.w", area="network", title=R.T("t", "t"), params=[], plan=lambda a, c: [],
+                                                        guards=lambda a, c, words=words: [R.Guard("retype", R.T("x", "x"), retype=w) for w in words]))
+        got = rb._retype_value({"action": "t.w", "args": {}})
+        assert (sorted(got) if isinstance(got, list) else got) == sent

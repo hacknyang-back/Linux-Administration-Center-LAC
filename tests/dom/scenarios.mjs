@@ -90,7 +90,7 @@ const S = {
     p.$(orbit ? '.search-trigger' : '.hn-search').click(); await until(() => p.$('.palette')); p.key('Escape');
     // Browse next to a path: the file browser comes with the first use too, and what is chosen lands in the field
     const { buildForm } = await import(new URL('file://' + statics + '/js/actions.js')), form = buildForm([{ name: 'path', type: 'path', label: 'x', mode: 'dir', start: '/srv/' }]); p.d.body.append(form.el);
-    form.el.querySelector('button').click(); const pick = await until(() => p.$$('.modal button').find(b => /현재 폴더 사용/.test(b.textContent)), 'the file browser');
+    form.el.querySelector('button').click(); form.el.querySelector('button').click(); const pick = await until(() => p.$$('.modal button').find(b => /현재 폴더 사용/.test(b.textContent)), 'the file browser'); assert.equal(p.$$('.modal').length, 1, 'two quick clicks open one');
     pick.click(); await until(() => form.values().path); assert.equal(form.values().path, '/srv/'); form.el.remove(); p.errors.length = 0;   // the listing itself is not prepared here
     p.$('.act-btn').click(); assert.match((await until(() => p.$('.drawer'))).textContent, /활동/);
     for (const b of [orbit ? '.tgt-chip' : '.hn-target', orbit ? '.host-card' : '.hn-server-card']) { p.$(b).click(); await until(() => /관리 대상 서버/.test(p.$('.drawer')?.textContent), b); }
@@ -103,6 +103,13 @@ const S = {
     p.errors.length = 0;                // that page asks for things this test does not hold
     p.w.location.hash = '#/settings'; await until(() => p.$('.main .settings')); whole(p, arg.design, { page: 'settings' });
     p.$(orbit ? '.side-foot button' : '.hn-side-foot button').click(); assert.equal(p.asked.at(-1), 'POST /api/logout');
+  },
+  async waiting() {                     // two changes wait for an answer: keeping one brings the other one back, so that it is not undone unseen
+    const pending = [{ id: 'aaaaaaaaaaaa', title: 'first', deadline: Date.now() / 1000 + 90, remaining: 90, remote: null }];
+    const p = await start({ store: { 'lac.design': arg.design }, answers: { '/api/rollbacks': { pending }, '/api/rollbacks/bbbbbbbbbbbb/confirm': { ok: true, late: false } } }); await settled(p, arg.design);
+    p.w.dispatchEvent(new p.w.CustomEvent('lac:rollback', { detail: { id: 'bbbbbbbbbbbb', deadline: Date.now() / 1000 + 60 } }));
+    assert.ok(!/first/.test(p.$('.rollback-bar').textContent)); p.$('.rollback-bar .btn.ok').click();
+    await until(() => /first/.test(p.$('.rollback-bar')?.textContent), 'the one that still waits'); assert.equal(p.$$('.rollback-bar').length, 1);
   },
   async folding() {                     // the folded menu is one choice for Classic, One screen and Orbit, in the word LAC has always stored
     const p = await start({ store: { 'lac.design': 'classic', 'lac.nav': 'rail' } }); await settled(p, 'classic');

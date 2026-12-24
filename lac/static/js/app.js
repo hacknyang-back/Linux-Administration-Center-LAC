@@ -243,7 +243,7 @@ function showRollbackBar(rb) {
   rbTimer = setTimeout(refreshRollbacks, Math.max(1000, (rb.deadline - Date.now() / 1000 + 2) * 1000));
 }
 window.addEventListener('lac:rollback', e => showRollbackBar({ ...e.detail, title: '' }));
-window.addEventListener('lac:rollback-cleared', () => showRollbackBar(null));
+window.addEventListener('lac:rollback-cleared', () => { showRollbackBar(null); refreshRollbacks(); });      // the next one that waits for an answer
 
 // ---------------------------------------------------------------- router
 let lastHash = location.hash;

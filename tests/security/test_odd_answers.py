@@ -115,15 +115,18 @@ def test_one_odd_server_does_not_take_the_others_with_it(client, monkeypatch):  
     assert (inv.get(a["id"])["status"], inv.get(b["id"])["status"]) == ("ssh_error", "ok") and json.dumps(fine["data"]["facts"]) == '{"info": {}}'
 
 
-@pytest.mark.parametrize("rc,ok,late,status", [(0, True, False, "kept"), (3, False, True, "fired_on_target"), (1, False, False, None)])
-def test_keep_reports_what_the_server_says(client, monkeypatch, rc, ok, late, status):  # noqa: F811
+@pytest.mark.parametrize("rc,word,age,ok,late,status", [(0, "", 0, True, False, "kept"), (3, "RESTORE_RAN", 60, False, True, "fired_on_target"),
+                                                       (3, "RESTORE_FAILED", 60, False, False, "failed_on_target"),
+                                                       (3, "RESTORE_RAN", 5, False, False, "unknown"),          # gone long before its time: started again?
+                                                       (1, "", 0, False, False, None)])
+def test_keep_reports_what_the_server_says(client, monkeypatch, rc, word, age, ok, late, status):  # noqa: F811
     from lac.core import runner
     st = client.app.state.lac
     srv = st.inventory.add({"name": "s1", "host": "10.0.0.1", "user": "lac"})
-    st.rollbacks.arm_remote("abc123abc123", srv, "lac-rollback-abc123abc123", 60, "t", "a", "firewall.disable")
-    out = f"s1 | {'FAILED' if rc else 'CHANGED'} | rc={rc} >>\n" + (runner.RESTORE_RAN if rc == 3 else "")
+    st.rollbacks.arm_remote("abc123abc123", srv, "lac-rollback-abc123abc123", 60, "t", "a", "firewall.disable", armed_at=time.time() - age)
+    out = f"s1 | {'FAILED' if rc else 'CHANGED'} | rc={rc} >>\n" + (getattr(runner, word) if word else "")
     monkeypatch.setattr(Runner, "remote_timer", lambda self, unit, op: ExecResult("exec", "", [], 2 if rc else 0, out))
     r = client.post("/api/rollbacks/abc123abc123/confirm").json()
     assert (r["ok"], r["late"]) == (ok, late) and [h["status"] for h in st.rollbacks.history] == ([status] if status else [])
     assert len(st.rollbacks.pending()) == (0 if status else 1)
-    assert client.post("/api/rollbacks/ffffffffffff/confirm").json() == {"ok": False, "late": True}
+    assert client.post("/api/rollbacks/ffffffffffff/confirm").json() == {"ok": False, "state": "unknown", "late": False, "history": []}

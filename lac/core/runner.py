@@ -51,18 +51,20 @@ MAY_RUN = R.T("LAC has no report about how this ended. It may have been done, or
 
 # On the target. The order matters: systemd forgets the restore service together with its stopped timer, so "start" comes first. And the
 # timer is gone by itself once it has fired, so a "stop" that finds none, or a restore that is running, means: too late to keep.
-RESTORE_RAN = "lac-restore-ran"
+RESTORE_RAN, RESTORE_FAILED = "lac-restore-ran", "lac-restore-failed"
 KEEP = f"""if systemctl stop "$0.timer"; then
-  case "$(systemctl is-active "$0.service")" in active|activating|deactivating|reloading|failed) echo {RESTORE_RAN}; exit 3;; esac
+  case "$(systemctl is-active "$0.service")" in failed) echo {RESTORE_FAILED}; exit 3;; active|activating|deactivating|reloading) echo {RESTORE_RAN}; exit 3;; esac
 else
+  [ "$(systemctl is-active "$0.service")" = failed ] && {{ echo {RESTORE_FAILED}; exit 3; }}
   case "$(systemctl is-active "$0.timer")" in inactive|unknown|failed) echo {RESTORE_RAN}; exit 3;; *) exit 1;; esac
 fi"""
 REVERT = 'systemctl start "$0.service" || exit 1; systemctl stop "$0.timer" || echo "the timer could not be stopped" >&2; exit 0'
 
 
-def restore_ran(r: ExecResult) -> bool:
-    """KEEP came too late: the target has put the old state back, or is doing it now."""
-    return ansible_outcome(r.stdout)["msg"].startswith(RESTORE_RAN)
+def restore_state(r: ExecResult) -> str | None:
+    """KEEP came too late: "ran" (the target has put the old state back, or is doing it now, or its timer is gone), "failed", or None."""
+    said = ansible_outcome(r.stdout)["msg"]
+    return "failed" if said.startswith(RESTORE_FAILED) else "ran" if said.startswith(RESTORE_RAN) else None
 
 
 def short(text: str, limit: int) -> str:
@@ -318,8 +320,15 @@ class Runner:
                 res.status, res.message = "no_change", tr(R.T("Nothing to change.", "변경할 내용이 없습니다."), lang)
                 return self._finish(res, action, t0, actor, source, secrets, audit=True)
             rollback_spec = action.rollback(args, ctx) if action.rollback else None
-            if rollback_spec:       # a way back that would be refused when it is needed is found out before the change
-                R.get(rollback_spec[0]).validate(rollback_spec[1], ctx)
+            if rollback_spec and source != "auto-rollback" and (self.remote or rollback_seconds):
+                try:                # a way back that would be refused when it is needed is found out before the change
+                    R.get(rollback_spec[0]).validate(rollback_spec[1], ctx)
+                except V.ValidationError as e:      # about the value that is there now, not about what was typed: no field to correct
+                    res.message = tr(R.T(f"Nothing was done: LAC could not put the present setting back by itself ({e.field}: {e.message}). "
+                                         "Make this change with the system's own tool.",
+                                         f"아무것도 실행하지 않았습니다. 지금 설정은 LAC 가 자동으로 되돌릴 수 없는 형태입니다 ({e.field}: {e.message}). "
+                                         "이 변경은 시스템 명령으로 직접 하세요."), lang)
+                    return self._finish(res, action, t0, actor, source, secrets, audit=True)
             res.privileged = self._privileged(action, args, ctx, steps)
             changed = started = True
             if self.remote and rollback_spec:

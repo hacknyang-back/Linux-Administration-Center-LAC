@@ -46,27 +46,21 @@ def _active(ctx) -> bool:
     return "Status: active" in ctx.executor.run(root_argv(ctx, ["ufw", "status"])).stdout
 
 
-def _on_at_boot(ctx) -> bool:
-    try:
-        return bool(re.search(r"^ENABLED=yes", ctx.executor.read_text("/etc/ufw/ufw.conf"), re.M))
-    except OSError:
-        return False
-
-
 register(Action(
     id="firewall.enable", area="firewall", title=T("Enable UFW", "UFW 활성화"), risk="high", privileged=True,
     commands=["ufw", "systemctl"],
     summary=T("ufw --force enable loads the rules and enables UFW at boot.", "ufw --force enable 은 규칙을 적용하고 부팅 시 활성화합니다."),
     params=[], precheck=lambda a, ctx: T("UFW is already active.", "UFW 가 이미 활성화되어 있습니다.") if _active(ctx) else None,
-    plan=lambda a, ctx: [Step(["ufw", "--force", "enable"])],
+    # LAC's own account cannot see whether UFW is on (/etc/ufw/ufw.conf only says what happens at boot); the helper can, and then runs nothing.
+    # Without a step that ran, the runner arms no way back: "back to how it was" would switch a protection off that was on before.
+    plan=lambda a, ctx: [] if ctx.in_helper and _active(ctx) else [Step(["ufw", "--force", "enable"])],
     remote=same_argv(lambda a, ctx: [Step(["ufw", "--force", "enable"])]),
     verify=lambda a, ctx: [_ufw_on_check(True)],
     guards=lambda a, ctx: [Guard("confirm", T("Default incoming policy applies immediately. Existing SSH sessions keep working only if allowed. "
                                               "Auto-rollback disables UFW again unless you confirm.",
                                               "기본 수신 정책이 즉시 적용됩니다. SSH 가 허용되지 않으면 접속이 막힐 수 있습니다. "
                                               "확인하지 않으면 UFW 가 자동으로 다시 비활성화됩니다."))],
-    # never for a firewall that was on already: "back to how it was" would switch the protection off
-    rollback=lambda a, ctx: None if _active(ctx) or _on_at_boot(ctx) else ("firewall.disable", {}),
+    rollback=lambda a, ctx: None if _active(ctx) else ("firewall.disable", {}),
 ))
 register(Action(
     id="firewall.disable", area="firewall", title=T("Disable UFW", "UFW 비활성화"), risk="medium", privileged=True,
@@ -428,8 +422,13 @@ def _nft_undo_plan(a, ctx):
                               '[ -n "$1" ] && nft delete rule inet lac_filter input handle "$1"', find])]
 
 
+def _nft_port(v, ctx):
+    """'0022' is 18 for nft (octal): plain numbers only."""
+    return "-".join(str(int(x)) for x in V.port_spec(str(v).replace("-", ":")).split(":") if x)
+
+
 NFT_PARAMS = [Param("proto", kind="choice", choices=["tcp", "udp"], default="tcp"),
-              Param("port", required=True, validate=lambda v, c: V.port_spec(str(v).replace("-", ":")).replace(":", "-")),
+              Param("port", required=True, validate=_nft_port),
               Param("source", default="any", validate=_addr),
               Param("verdict", kind="choice", choices=["accept", "drop"], default="accept")]
 

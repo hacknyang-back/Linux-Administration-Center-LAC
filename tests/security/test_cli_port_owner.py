@@ -143,7 +143,9 @@ def test_a_restored_database_brings_no_logins_back(setup, tmp_data):
         c.execute("CREATE TABLE admin (username TEXT)")
         c.execute("INSERT INTO sessions VALUES ('stolen')")
         c.execute("INSERT INTO admin VALUES ('admin')")
+    lacctl.put_back(src / "lac.db", tmp_data / "other.db")            # what update and rollback --restore-db use
     lacctl.restore(src)
     count = lambda db, t: sqlite3.connect(db).execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-    assert (count(s.db_path, "sessions"), count(s.db_path, "admin")) == (0, 1)
+    for db in (s.db_path, tmp_data / "other.db"):
+        assert (count(db, "sessions"), count(db, "admin")) == (0, 1)
     assert count(src / "lac.db", "sessions") == 1                                                # the backup itself is left as it is

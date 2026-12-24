@@ -179,6 +179,20 @@ def backup(label: str = "") -> Path:
     return dest
 
 
+def without_logins(db: Path):
+    """Logins of the time of a backup must not come back, also under a server that keeps running or an older version."""
+    with contextlib.closing(sqlite3.connect(db)) as c, c:
+        if c.execute("SELECT 1 FROM sqlite_master WHERE name = 'sessions'").fetchone():
+            c.execute("DELETE FROM sessions")
+
+
+def put_back(db: Path, to: Path):
+    tmp = to.with_suffix(".restore")
+    shutil.copy2(db, tmp)
+    without_logins(tmp)
+    os.replace(tmp, to)
+
+
 def restore(src: Path):
     s = load_settings()
     if not (src / "lac.db").is_file():
@@ -187,12 +201,7 @@ def restore(src: Path):
     if was:
         systemctl("stop", UNIT)
     backup("before-restore")
-    tmp = s.db_path.with_suffix(".restore")
-    shutil.copy2(src / "lac.db", tmp)
-    with contextlib.closing(sqlite3.connect(tmp)) as c, c:      # logins of that time must not come back, also under a server that keeps running
-        if c.execute("SELECT 1 FROM sqlite_master WHERE name = 'sessions'").fetchone():
-            c.execute("DELETE FROM sessions")
-    os.replace(tmp, s.db_path)
+    put_back(src / "lac.db", s.db_path)
     for d in ("ssh", "state", "ansible"):
         if (src / d).is_dir():
             shutil.rmtree(s.data_dir / d, ignore_errors=True)
@@ -319,7 +328,7 @@ def update(a):
         return
     print(f"health check failed (running={ok}, data preserved={same}) — rolling back to {cur}")
     systemctl("stop", UNIT, check=False)
-    shutil.copy2(bk / "lac.db", s.db_path)
+    put_back(bk / "lac.db", s.db_path)
     save_state(current=str(ROOT), previous=str(new), backup=str(bk), at=time.time(), failed=ver)
     start(ROOT)
     die(f"update to {ver} failed and was rolled back to {cur} (DB restored from {bk}); {new} kept for inspection")
@@ -335,7 +344,7 @@ def rollback(a):
     systemctl("stop", UNIT, check=False)
     backup("before-rollback")
     if a.restore_db:
-        shutil.copy2(Path(st["backup"]) / "lac.db", load_settings().db_path)
+        put_back(Path(st["backup"]) / "lac.db", load_settings().db_path)
         print(f"DB restored from {st['backup']} (changes made after the update are in the before-rollback backup)")
     save_state(current=str(prev), previous=str(cur), backup=st["backup"], at=time.time())
     ok = start(prev)
