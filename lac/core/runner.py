@@ -49,6 +49,22 @@ MAY_RUN = R.T("LAC has no report about how this ended. It may have been done, or
               "이 작업이 어떻게 끝났는지 결과를 받지 못했습니다. 이미 실행됐거나 아직 실행 중일 수 있으니, 다시 실행하기 전에 현재 상태를 확인하세요.")
 
 
+# On the target. The order matters: systemd forgets the restore service together with its stopped timer, so "start" comes first. And the
+# timer is gone by itself once it has fired, so a "stop" that finds none, or a restore that is running, means: too late to keep.
+RESTORE_RAN = "lac-restore-ran"
+KEEP = f"""if systemctl stop "$0.timer"; then
+  case "$(systemctl is-active "$0.service")" in active|activating|deactivating|reloading|failed) echo {RESTORE_RAN}; exit 3;; esac
+else
+  case "$(systemctl is-active "$0.timer")" in inactive|unknown|failed) echo {RESTORE_RAN}; exit 3;; *) exit 1;; esac
+fi"""
+REVERT = 'systemctl start "$0.service" || exit 1; systemctl stop "$0.timer" || echo "the timer could not be stopped" >&2; exit 0'
+
+
+def restore_ran(r: ExecResult) -> bool:
+    """KEEP came too late: the target has put the old state back, or is doing it now."""
+    return ansible_outcome(r.stdout)["msg"].startswith(RESTORE_RAN)
+
+
 def short(text: str, limit: int) -> str:
     """Messages are shown whole and stored in the audit log, and parts of them can come from a managed server."""
     return text if len(text) <= limit else text[:limit] + " …"
@@ -119,11 +135,15 @@ def run_checks(checks, executor, lang: str, privileged_only: bool | None = None)
             for attempt in range(c.retries + 1):
                 r = executor.run(c.argv, timeout=60, cwd=c.cwd, keep_running=True)
                 # half an output proves nothing: neither one that was cut nor one that LAC stopped waiting for
-                passed = (c.expect(r) and not r.truncated and r.returncode != 124) if c.expect else r.returncode == 0
+                odd = ""
+                try:
+                    passed = (c.expect(r) and not r.truncated and r.returncode != 124) if c.expect else r.returncode == 0
+                except Exception as e:  # noqa: BLE001  (an answer in another form than expected proves nothing either)
+                    passed, odd = False, f"\n(this answer could not be read: {type(e).__name__}: {e})"
                 if passed or attempt == c.retries:
                     break
                 time.sleep(0.5)
-            text = (r.stdout + (("\n" + r.stderr) if r.stderr.strip() else "")).strip()
+            text = (r.stdout + (("\n" + r.stderr) if r.stderr.strip() else "")).strip() + short(odd, 500)
             out.append(CheckResult(tr(c.description, lang), c.display, bool(passed), text, r.returncode))
         else:
             try:
@@ -134,8 +154,11 @@ def run_checks(checks, executor, lang: str, privileged_only: bool | None = None)
     return out
 
 
-def evaluate_guards(guards, confirm: bool, confirm_text: str | None) -> tuple[str | None, list]:
-    """Return (blocking_status, guards). blocking_status: 'deny' | 'confirm' | None"""
+def evaluate_guards(guards, confirm: bool, confirm_text: str | list | None, seen: list | None = None) -> tuple[str | None, list]:
+    """Return (blocking_status, guards). blocking_status: 'deny' | 'confirm' | None
+    confirm_text: the word that was typed, or all of them when several warnings ask for one each.
+    seen: the ids of the warnings that the answer was given to. None = not compared (the terminal UI, the helper, an auto-rollback)."""
+    typed = {str(x).strip() for x in (confirm_text if isinstance(confirm_text, list) else [confirm_text or ""])}
     for g in guards:
         if g.level == "deny":
             return "deny", guards
@@ -143,8 +166,10 @@ def evaluate_guards(guards, confirm: bool, confirm_text: str | None) -> tuple[st
     if need_confirm and not confirm:
         return "confirm", guards
     for g in guards:
-        if g.level == "retype" and (confirm_text or "").strip() != g.retype:
+        if g.level == "retype" and g.retype not in typed:
             return "confirm", guards
+        if g.level in ("confirm", "retype") and seen is not None and g.id not in seen:
+            return "confirm", guards          # the situation has changed since the preview: nobody has agreed to this one
     return None, guards
 
 
@@ -228,6 +253,9 @@ class Runner:
             return {"ok": False, "field": None, "error": tr(UNSUPPORTED_REMOTE, lang)}
         except RemoteError as e:
             return {"ok": False, "field": None, "error": f"{self.executor.target}: {e}"}
+        except Exception as e:  # noqa: BLE001  (a server's answer in a form nobody expected)
+            return {"ok": False, "field": None, "error": short(tr(R.T(
+                f"LAC could not work with what it read ({type(e).__name__}: {e}).", f"읽은 내용을 처리할 수 없습니다 ({type(e).__name__}: {e})."), lang), 1000)}
         return {
             "ok": True, "action": action.id, "title": tr(action.title, lang), "risk": action.risk,
             "privileged": self._privileged(action, args, ctx, steps), "target": self.executor.target,
@@ -242,20 +270,22 @@ class Runner:
 
     # ------------------------------------------------------------------ run
     def run(self, action_id: str, raw: dict, lang: str = "en", confirm: bool = False,
-            confirm_text: str | None = None, actor: str = "", source: str = "web",
-            rollback_seconds: int | None = None) -> ActionResult:
+            confirm_text: str | list | None = None, actor: str = "", source: str = "web",
+            rollback_seconds: int | None = None, seen: list | None = None) -> ActionResult:
+        """seen: see evaluate_guards()."""
         t0 = time.monotonic()
         action = R.get(action_id)
         ctx = self.ctx(lang)
         res = ActionResult(action=action.id, status="failed", target=self.executor.target, title=tr(action.title, lang))
         secrets: list[str] = []
         remote_rb = rollback_spec = None
+        started = False
         try:
             args = action.validate(raw, ctx)
             secrets = action.secrets(args)
             res.args = action.masked(args)
             guards = action.all_guards(args, ctx)
-            blocking, guards = evaluate_guards(guards, confirm, confirm_text)
+            blocking, guards = evaluate_guards(guards, confirm, confirm_text, seen)
             res.guards = [g.to_dict(lang) for g in guards]
             if blocking == "deny":
                 res.status = "failed"
@@ -263,7 +293,11 @@ class Runner:
                 return self._finish(res, action, t0, actor, source, secrets, audit=True)
             if blocking == "confirm":
                 res.status = "confirmation_required"
-                res.message = tr(R.T("Explicit confirmation required.", "명시적 확인이 필요합니다."), lang)
+                asked = [g for g in guards if g.level in ("confirm", "retype")]
+                res.message = tr(R.T("The situation has changed since the preview: read the warnings below and confirm again. Nothing was done.",
+                                     "미리보기 뒤에 상황이 바뀌었습니다. 아래 경고를 읽고 다시 확인하세요. 아직 아무것도 실행하지 않았습니다.")
+                                 if confirm and seen and any(g.id not in seen for g in asked) else
+                                 R.T("Explicit confirmation required.", "명시적 확인이 필요합니다."), lang)
                 return self._finish(res, action, t0, actor, source, secrets, audit=False)
             if action.precheck:
                 pre = action.precheck(args, ctx)
@@ -284,8 +318,10 @@ class Runner:
                 res.status, res.message = "no_change", tr(R.T("Nothing to change.", "변경할 내용이 없습니다."), lang)
                 return self._finish(res, action, t0, actor, source, secrets, audit=True)
             rollback_spec = action.rollback(args, ctx) if action.rollback else None
+            if rollback_spec:       # a way back that would be refused when it is needed is found out before the change
+                R.get(rollback_spec[0]).validate(rollback_spec[1], ctx)
             res.privileged = self._privileged(action, args, ctx, steps)
-            changed = True
+            changed = started = True
             if self.remote and rollback_spec:
                 remote_rb = self._arm_step(rollback_spec, rollback_seconds or 120, res.title, ctx, lang)
                 steps = [remote_rb["step"]] + steps
@@ -313,12 +349,17 @@ class Runner:
             elif res.privileged:
                 ok = self._run_via_helper(res, action, raw, lang, confirm, confirm_text, allow_outdated=source == "auto-rollback")
                 if ok is None:
+                    if res.data.get("no_report"):        # it may have run, so the way back is armed as well
+                        self._arm_local(res, rollback_spec, rollback_seconds, actor)
                     return self._finish(res, action, t0, actor, source, secrets, audit=True)
             else:
                 results, ok = execute_steps(steps, self.executor, readonly=action.readonly)
                 res.steps = results
                 if not ok and undo_steps:
                     res.steps += run_undo(undo_steps, self.executor)
+            if not self.remote and any(r.returncode == 0 for r in res.steps if not r.display.startswith("[undo]")):
+                # not only after a success: a change that was done halfway, or that broke what the check looks at, needs the way back most
+                self._arm_local(res, rollback_spec, rollback_seconds, actor)
             # privileged run: helper already ran the privileged checks, the rest run here.
             # local run: every check runs here.
             res.checks += run_checks(checks, self.executor, lang,
@@ -338,13 +379,8 @@ class Runner:
                                      "Ansible 결과 변경 없음 (이미 요청한 상태) — 서버에서 검증했습니다."), lang)
             else:
                 res.status = "success"
-                if rollback_spec and self.rollbacks is not None and rollback_seconds and not self.remote:
-                    res.data["rollback"] = self.rollbacks.arm(rollback_spec, rollback_seconds, res.title, actor)
-            if remote_rb and self.rollbacks is not None:
-                # also on failure: a change that cut SSH looks like a failure, and the armed timer is then the only way back
-                res.data["rollback"] = self.rollbacks.arm_remote(remote_rb["id"], self.executor.server, remote_rb["unit"],
-                                                                 remote_rb["seconds"], res.title, actor, rollback_spec[0],
-                                                                 armed_at=remote_rb["armed_at"])
+            if remote_rb:           # also on failure: a change that cut SSH looks like a failure, and the armed timer is then the only way back
+                self._armed_remote(res, remote_rb, rollback_spec, actor)
             if action.result and (res.status == "success" or res.verified is False):   # commands ran, verification failed: show what they found
                 res.data.update(action.result(args, ctx, res.steps) or {})
         except V.ValidationError as e:
@@ -361,13 +397,28 @@ class Runner:
             res.status, res.message = "failed", f"{self.executor.target}: {e}"
             if e.result not in res.steps:
                 res.steps.append(e.result)
-            if remote_rb and self.rollbacks is not None and "rollback" not in res.data:
-                res.data["rollback"] = self.rollbacks.arm_remote(remote_rb["id"], self.executor.server, remote_rb["unit"],
-                                                                 remote_rb["seconds"], res.title, actor, rollback_spec[0],
-                                                                 armed_at=remote_rb["armed_at"])
+            if remote_rb:
+                self._armed_remote(res, remote_rb, rollback_spec, actor)
+        except Exception as e:  # noqa: BLE001  (a server's answer in a form nobody expected, or a fault in LAC)
+            # what was begun is always reported and recorded, with its way back
+            why = f"{type(e).__name__}: {e}"
+            res.status = "failed"
+            res.message = f"{tr(MAY_RUN, lang)} ({why})" if started else tr(R.T(
+                f"LAC could not work with what it read, so nothing was done ({why}).", f"읽은 내용을 처리할 수 없어 아무것도 실행하지 않았습니다 ({why})."), lang)
+            if remote_rb and started:
+                self._armed_remote(res, remote_rb, rollback_spec, actor)
         if self.remote:
             res.data["remote"] = {"server": self.executor.target, "address": self.executor.address, "via": "ssh" if action.readonly else "ansible+ssh"}
         return self._finish(res, action, t0, actor, source, secrets, audit=True)
+
+    def _arm_local(self, res, spec, seconds: int | None, actor: str) -> None:
+        if spec and seconds and self.rollbacks is not None:
+            res.data["rollback"] = self.rollbacks.arm(spec, seconds, res.title, actor)
+
+    def _armed_remote(self, res, rb: dict, spec, actor: str) -> None:
+        if self.rollbacks is not None and "rollback" not in res.data:
+            res.data["rollback"] = self.rollbacks.arm_remote(rb["id"], self.executor.server, rb["unit"], rb["seconds"], res.title, actor, spec[0],
+                                                             armed_at=rb["armed_at"])
 
     def _arm_step(self, spec, seconds: int, title: str, ctx, lang) -> dict:
         """On-target auto-rollback: `systemd-run --on-active=N` runs the restore command ON THE SERVER unless LAC
@@ -390,9 +441,10 @@ class Runner:
         return {"id": rid, "unit": unit, "seconds": int(seconds), "step": step, "armed_at": time.time()}
 
     def remote_timer(self, unit: str, op: str, lang: str = "en") -> ExecResult:
-        """keep (confirm) = stop the target's timer; revert = start the restore service now."""
-        argv = ["systemctl", "stop", f"{unit}.timer"] if op == "confirm" else ["systemctl", "start", f"{unit}.service"]
-        results, _ = execute_steps([command_step(self.ctx(lang), argv, become=True)], self.manager)
+        """keep (confirm) = stop the target's timer; revert = start the restore service now, and stop the timer so that it does not
+        run a second time later. The exit code is 0 only if that is what happened: "keep" answers RESTORE_RAN when it came too late.
+        One command for both parts, because the restore itself may cut the connection."""
+        results, _ = execute_steps([command_step(self.ctx(lang), ["sh", "-c", KEEP if op == "confirm" else REVERT, unit], become=True)], self.manager)
         return results[0]
 
     def _run_remote(self, res, steps, lang) -> tuple[bool, bool]:
@@ -454,6 +506,7 @@ class Runner:
             return None
         if resp.get("error") == "helper_no_report":
             res.message = f"{tr(MAY_RUN, lang)} ({resp.get('detail', '')})"
+            res.data["no_report"] = True
             return None
         if resp.get("error"):
             res.status = resp.get("status", "failed")

@@ -1,0 +1,235 @@
+"""The way back from a network or firewall change: it must really lead to the old state, exactly once, and never be a surprise."""
+import json
+import os
+import subprocess
+from types import SimpleNamespace as N
+
+import pytest
+
+from lac.core import registry as R
+from lac.core.actions import firewall as F
+from lac.core.models import ExecResult
+from lac.core.rollback import RollbackManager
+from lac.core.runner import Runner
+
+R.load_all()
+UUID = "11111111-2222-3333-4444-555555555555"
+OLD = {"ipv4.method": "manual", "ipv4.addresses": "192.168.56.10/24", "ipv4.gateway": "", "ipv4.dns": "", "ipv4.routes": "",
+       "connection.autoconnect": "yes", "802-3-ethernet.mtu": "auto"}
+
+
+class Nmcli:
+    """A connection profile that `nmcli connection modify` really changes."""
+    remote = False
+
+    def __init__(self, prof, ctype="802-3-ethernet", default="ens33"): self.prof, self.type, self.default = dict(prof), ctype, default
+
+    def run(self, argv, **k):
+        out = ""
+        if argv[0] == "ip":
+            out = json.dumps([{"dst": "default", "dev": self.default}])
+        elif argv[:3] == ["nmcli", "-t", "-f"]:
+            out = f"lab:{UUID}:{self.type}:ens37:yes\n"
+        elif argv[:2] == ["nmcli", "-g"]:
+            out = "\n".join(self.prof.get(p, "") for p in argv[2].split(",")) + "\n"
+        elif argv[:3] == ["nmcli", "connection", "modify"]:
+            self.prof.update(zip(argv[4::2], argv[5::2]))
+        return ExecResult("exec", " ".join(argv), argv, 0, out)
+
+
+def there_and_back(ex, change):
+    ctx, act = N(executor=ex, in_helper=False, app_user="u"), R.get("network.modify")
+    a = act.validate({"connection": UUID, **change}, ctx)
+    aid, raw = act.rollback(a, ctx)
+    for st in act.plan(a, ctx):
+        ex.run(st.argv)
+    changed = dict(ex.prof)
+    back = R.get(aid).validate(json.loads(json.dumps(raw)), ctx)
+    for st in R.get(aid).plan(back, ctx):
+        ex.run(st.argv)
+    return changed
+
+
+@pytest.mark.parametrize("change", [{"gateway": "192.168.56.99"}, {"routes": ["10.0.0.0/8 192.168.56.99 1"]}, {"dns": ["10.9.9.9"]},
+                                    {"gateway": "192.168.56.99", "routes": ["10.0.0.0/8"], "dns": ["1.1.1.1"], "mtu": 1400, "autoconnect": False}])
+def test_what_was_added_to_an_empty_field_is_removed_again(change):
+    ex = Nmcli(OLD)
+    assert there_and_back(ex, change) != OLD and ex.prof == OLD
+
+
+@pytest.mark.parametrize("old,change", [
+    ({"ipv4.method": "auto", "ipv4.addresses": ""}, {"method": "manual", "addresses": ["10.0.0.5/24"], "gateway": "10.0.0.1"}),
+    ({"ipv4.gateway": "192.168.56.1", "ipv4.dns": "1.1.1.1,8.8.8.8", "ipv4.routes": "10.0.0.0/8 192.168.56.1"}, {"method": "auto"}),
+    ({"ipv4.gateway": "192.168.56.1", "ipv4.dns": "1.1.1.1", "802-3-ethernet.mtu": "9000"},
+     {"addresses": ["192.168.56.77/24"], "gateway": "192.168.56.2", "dns": ["9.9.9.9"], "mtu": 1500})])
+def test_old_values_come_back(old, change):
+    ex = Nmcli({**OLD, **old})
+    assert there_and_back(ex, change) != {**OLD, **old} and ex.prof == {**OLD, **old}
+
+
+@pytest.mark.parametrize("ctype,default,level", [("802-3-ethernet", "ens33", "retype"), ("dummy", "ens33", "confirm"), ("802-3-ethernet", "ens37", "deny")])
+def test_deleting_a_connection_in_use_asks_for_its_name(ctype, default, level):
+    ctx = N(executor=Nmcli(OLD, ctype, default), in_helper=False, app_user="u")
+    assert [g.level for g in R.get("network.delete").guards({"connection": UUID}, ctx)] == [level]
+
+
+# ------------------------------------------------------------------ firewall
+def fw(remote=False, active=True, port=22, in_helper=False, conf="ENABLED=yes"):
+    numbered = "Status: active\n\n[ 1] 22/tcp                     ALLOW IN    Anywhere\n[ 2] 2222                       LIMIT IN    Anywhere\n"
+    ex = N(remote=remote, server={"port": port}, read_text=lambda p: conf + "\n",
+           run=lambda argv, **k: ExecResult("exec", "", argv, 0, numbered if "numbered" in argv else "Status: active\n" if active else "Status: inactive\n"))
+    return N(executor=ex, in_helper=in_helper, app_user="u")
+
+
+RULES = {"22/tcp ALLOW IN Anywhere": "allow in proto tcp from any to 0.0.0.0/0 port 22",
+         "22/tcp (v6) ALLOW IN Anywhere (v6)": "allow in proto tcp from any to ::/0 port 22",
+         "20:30/tcp ALLOW IN 10.0.0.0/8 # my net": "allow in proto tcp from 10.0.0.0/8 to any port 20:30 comment 'my net'",
+         "OpenSSH on eth0 LIMIT IN Anywhere": "limit in on eth0 from any to 0.0.0.0/0 app OpenSSH",
+         "80,18710/tcp ALLOW IN Anywhere (log)": "allow in log proto tcp from any to 0.0.0.0/0 port 80,18710",
+         "Anywhere ALLOW IN 10.1.1.1": "allow in from 10.1.1.1 to any",
+         "10.3.3.3 22/tcp ALLOW IN 10.2.2.2 99/tcp": "allow in proto tcp from 10.2.2.2 port 99 to 10.3.3.3 port 22"}
+
+
+@pytest.mark.parametrize("text", RULES)
+def test_deleting_the_rule_that_lets_ssh_in_asks_for_a_word_and_comes_back(text):
+    act, ctx = R.get("firewall.rule_delete"), fw()
+    a = act.validate({"number": 3, "expect": text}, ctx)
+    assert [g.level for g in act.guards(a, ctx)] == ["retype"]
+    aid, raw = act.rollback(a, ctx)
+    back = R.get(aid)
+    argv = back.plan(back.validate(raw, ctx), ctx)[0].argv
+    assert argv == ["sh", "-c", f"ufw insert 3 {RULES[text]} || ufw {RULES[text]}"]
+
+
+@pytest.mark.parametrize("text", ["9999 ALLOW IN Anywhere", "22/tcp DENY IN Anywhere", "25/tcp ALLOW OUT Anywhere (out)"])
+def test_other_rules_are_deleted_as_before(text):
+    act, ctx = R.get("firewall.rule_delete"), fw()
+    a = act.validate({"number": 1, "expect": text}, ctx)
+    assert [g.level for g in act.guards(a, ctx)] == ["confirm"] and act.rollback(a, ctx) is None
+
+
+def test_a_rule_that_cannot_be_read_is_not_called_reversible():
+    act, ctx = R.get("firewall.rule_delete"), fw()
+    a = act.validate({"number": 1, "expect": "Anywhere on eth1 ALLOW FWD Anywhere on eth0"}, ctx)
+    g = act.guards(a, ctx)
+    assert g[0].level == "retype" and "no auto-rollback" in g[0].message["en"] and act.rollback(a, ctx) is None
+
+
+def test_the_ssh_port_of_the_server_counts():
+    act, ctx = R.get("firewall.rule_delete"), fw(remote=True, port=2222)
+    a = act.validate({"number": 2, "expect": "2222 LIMIT IN Anywhere"}, ctx)
+    assert [g.level for g in act.guards(a, ctx)] == ["retype"] and act.rollback(a, ctx)
+
+
+def test_delete_by_definition_too():
+    act, ctx = R.get("firewall.rule_delete_spec"), fw()
+    a = act.validate({"rule": "allow", "port": "22"}, ctx)
+    assert [g.level for g in act.all_guards(a, ctx)] == ["retype"]
+    aid, raw = act.rollback(a, ctx)
+    assert F._rule_argv(R.get(aid).validate(raw, ctx)) == ["ufw", "allow", "in", "proto", "tcp", "from", "any", "to", "any", "port", "22"]
+
+
+def test_a_firewall_that_was_on_is_never_switched_off_by_the_way_back():
+    act = R.get("firewall.enable")
+    assert act.precheck({}, fw(remote=True)) and act.rollback({}, fw(remote=True)) is None
+    assert act.rollback({}, fw()) is None                                                                # LAC's own account can read ufw.conf only
+    assert act.rollback({}, fw(remote=True, active=False, conf="ENABLED=no")) == ("firewall.disable", {})
+
+
+def test_an_added_nft_rule_is_taken_out_alone(tmp_path):
+    """The restore looks for the text of the rule as nft prints it, and deletes the newest one."""
+    act, ctx = R.get("firewall.nft_rule_add"), fw()
+    a = act.validate({"port": "20:30", "verdict": "drop", "source": "10.0.0.5"}, ctx)
+    aid, raw = act.rollback(a, ctx)
+    argv = R.get(aid).plan(R.get(aid).validate(raw, ctx), ctx)[0].argv
+    rows = ["tcp dport 20-30 counter packets 1 bytes 2 drop # handle 4", "ip saddr 10.0.0.5 tcp dport 20-30 counter packets 1 bytes 2 drop # handle 5",
+            "ip saddr 10.0.0.5 tcp dport 20-30 counter packets 0 bytes 0 drop # handle 7", "ip saddr 10.0.0.5 tcp dport 20-30 counter packets 0 bytes 0 accept # handle 9"]
+    (tmp_path / "list").write_text("table inet lac_filter {\n\tchain input {\n" + "".join(f"\t\t{r}\n" for r in rows) + "\t}\n}\n")
+    (tmp_path / "nft").write_text(f'#!/bin/sh\nif [ "$1" = -a ]; then cat {tmp_path}/list; else echo "$*" >> {tmp_path}/log; fi\n')
+    (tmp_path / "nft").chmod(0o755)
+    subprocess.run(argv, env={"PATH": f"{tmp_path}:/usr/bin:/bin"}, check=True)
+    assert (tmp_path / "log").read_text() == "delete rule inet lac_filter input handle 7\n"
+
+
+# ------------------------------------------------------------------ keep / revert on the server itself
+SYSTEMCTL = """#!/bin/sh
+echo "$*" >> "$LOG"
+case "$1" in
+  stop) [ "$TIMER" = active ];;
+  is-active) case "$2" in *.timer) echo "$TIMER";; *) echo "$SERVICE";; esac; [ "$SERVICE" = active ];;
+esac
+"""
+
+
+@pytest.fixture
+def target(tmp_path):
+    """remote_timer() with the command it would send to the server, run here with a stand-in for systemctl."""
+    (tmp_path / "systemctl").write_text(SYSTEMCTL)
+    (tmp_path / "systemctl").chmod(0o755)
+
+    def go(op, timer="active", service="inactive"):
+        log = tmp_path / "log"
+        log.unlink(missing_ok=True)
+
+        def ansible(argv, **k):
+            text = lambda x: x["__ansible_unsafe"] if isinstance(x, dict) else x  # noqa: E731
+            cmd = [text(x) for x in json.loads(argv[argv.index("-a") + 1])["argv"]]
+            p = subprocess.run(cmd, env={"PATH": f"{tmp_path}:/usr/bin:/bin", "LOG": str(log), "TIMER": timer, "SERVICE": service}, capture_output=True, text=True)
+            return ExecResult("exec", "", argv, 2 if p.returncode else 0, f"n | {'FAILED' if p.returncode else 'CHANGED'} | rc={p.returncode} >>\n{p.stdout}")
+        ex = N(remote=True, target="n", address="u@h", user="u", server={"id": 1, "name": "n", "port": 22},
+               inv=N(ansible_bin="ansible", inventory_file="i", ansible_cfg="c"))
+        return Runner(ex, manager=N(run=ansible)).remote_timer("lac-rollback-0", op), log.read_text().splitlines()
+    return go
+
+
+def test_revert_now_does_not_run_a_second_time_later(target):
+    r, log = target("revert")
+    assert r.returncode == 0 and log == ["start lac-rollback-0.service", "stop lac-rollback-0.timer"]
+    r, log = target("revert", timer="inactive")
+    assert r.returncode == 0, "the old state is back: a timer that could not be stopped does not make that an error"
+
+
+@pytest.mark.parametrize("timer,service,kept", [("active", "inactive", True), ("active", "active", False), ("active", "activating", False),
+                                                ("active", "failed", False), ("inactive", "inactive", False)])
+def test_keep_says_so_when_the_restore_has_already_run(target, timer, service, kept):
+    from lac.core import runner
+    r, _ = target("confirm", timer, service)
+    assert (r.returncode == 0) is kept and runner.restore_ran(r) is not kept
+
+
+# ------------------------------------------------------------------ when is the way back armed
+def arm(tmp_path, monkeypatch, plan, verify=None, rollback=("file.touch", {"path": "/tmp/lac-test-x"})):
+    act = R.Action(id="t.x", area="network", title=R.T("t", "t"), params=[], plan=plan, verify=verify, rollback=lambda a, c: rollback)
+    monkeypatch.setitem(R.REGISTRY, "t.x", act)
+    from lac.core.executor import LocalExecutor
+    rb = RollbackManager(tmp_path)
+    r = Runner(LocalExecutor("/x"), None, "u", str(tmp_path), rb)
+    rb.runner = r
+    res = r.run("t.x", {}, rollback_seconds=60)
+    for t in rb.timers.values():
+        t.cancel()
+    return res, rb
+
+
+def test_a_change_done_halfway_keeps_its_way_back(tmp_path, monkeypatch):
+    done, fails = R.Step(["true"]), R.Step(["false"])
+    assert "rollback" in arm(tmp_path, monkeypatch, lambda a, c: [done])[0].data
+    res, _ = arm(tmp_path, monkeypatch, lambda a, c: [done, fails])
+    assert res.status == "failed" and "rollback" in res.data
+    res, _ = arm(tmp_path, monkeypatch, lambda a, c: [done], lambda a, c: [R.Check("x", ["false"])])
+    assert res.status == "failed" and "rollback" in res.data
+    assert "rollback" not in arm(tmp_path, monkeypatch, lambda a, c: [fails])[0].data      # nothing was changed
+
+
+def test_no_change_without_a_way_back_that_works(tmp_path, monkeypatch):
+    ran = tmp_path / "ran"
+    res, _ = arm(tmp_path, monkeypatch, lambda a, c: [R.Step(["touch", str(ran)])], rollback=("file.touch", {"path": "not absolute"}))
+    assert res.status == "invalid" and not ran.exists()
+
+
+def test_a_revert_that_fails_is_not_reported_as_done(tmp_path, monkeypatch):
+    monkeypatch.setitem(R.REGISTRY, "t.back", R.Action(id="t.back", area="network", title=R.T("b", "b"), params=[], plan=lambda a, c: [R.Step(["false"])]))
+    res, rb = arm(tmp_path, monkeypatch, lambda a, c: [R.Step(["true"])], rollback=("t.back", {}))
+    assert rb.rollback_now(res.data["rollback"]["id"]) is False
+    res, rb = arm(tmp_path, monkeypatch, lambda a, c: [R.Step(["true"])], rollback=("file.touch", {"path": str(tmp_path / "x")}))
+    assert rb.rollback_now(res.data["rollback"]["id"]) is True and os.path.exists(tmp_path / "x")

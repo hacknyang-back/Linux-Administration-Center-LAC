@@ -90,15 +90,13 @@ class RollbackManager:
                              "audit_id": res.audit_id, "message": res.message})
 
     def _retype_value(self, item):
-        """Rollback restores a previous state the user already had; satisfy its re-type guard automatically."""
+        """Rollback restores a previous state the user already had; satisfy its re-type guards automatically."""
         from . import registry as R
         action = R.get(item["action"])
         ctx = self.runner.ctx()
         try:
             args = action.validate(item["args"], ctx)
-            for g in action.all_guards(args, ctx):
-                if g.level == "retype":
-                    return g.retype
+            return [g.retype for g in action.all_guards(args, ctx) if g.level == "retype"]
         except Exception:  # noqa: BLE001
             pass
         return None
@@ -120,7 +118,8 @@ class RollbackManager:
             return False
         t.cancel()
         self._fire(rid)
-        return True
+        done = next((h for h in reversed(self.history) if h["id"] == rid), None)
+        return bool(done) and done["status"] in ("success", "no_change")
 
     def pending(self) -> list[dict]:
         out = []
