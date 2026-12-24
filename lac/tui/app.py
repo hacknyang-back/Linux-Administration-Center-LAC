@@ -5,6 +5,7 @@ from __future__ import annotations
 import getpass
 import os
 
+from rich.text import Text
 from textual import on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -31,6 +32,14 @@ def L(en: str, ko: str) -> str:
     return ko if LANG == "ko" else en
 
 
+def E(value) -> str:
+    """Data inside a text with markup. A process name, a file name or a command's output is shown as it is: "[red]" in it
+    must not colour the line, "[@click=...]" not become something to click, and "[/x]" not end the program. (textual.markup.escape
+    leaves "[$x]", "[b" and a backslash at the end, which would then hide the bracket of our own next tag.)"""
+    text = str(value).replace("[", "\\[")
+    return text + "\u2060" if text.endswith("\\") else text       # word joiner: takes no room on the screen
+
+
 class ActionScreen(ModalScreen):
     """Form → live command preview → guards → run → result (steps, exit codes, verification)."""
     CSS = """
@@ -52,7 +61,7 @@ class ActionScreen(ModalScreen):
 
     def compose(self) -> ComposeResult:
         with VerticalScroll(id="box"):
-            yield Label(f"[b]{self.title_text}[/b]  [dim]{self.action_id}[/dim]")
+            yield Label(f"[b]{E(self.title_text)}[/b]  [dim]{E(self.action_id)}[/dim]")
             for name, label, kind in self.fields:
                 if kind == "bool":
                     yield Checkbox(label, id=f"f_{name}")
@@ -96,21 +105,21 @@ class ActionScreen(ModalScreen):
         p = self.runner.preview(self.action_id, self.args(), LANG)
         lines = []
         if not p.get("ok"):
-            lines.append(f"[red]{p.get('field', '')}: {p.get('error', '')}[/red]")
+            lines.append(f"[red]{E(p.get('field', ''))}: {E(p.get('error', ''))}[/red]")
         else:
             lines.append(f"[b]{L('Will run', '실행 예정')}[/b] " + (L("(root via LAC helper)", "(LAC 헬퍼로 root 실행)") if p.get("privileged") else ""))
             for s in p.get("planned", []):
                 prompt = "API" if s.get("kind") == "api" else ("#" if p.get("privileged") else "$")
-                lines.append(f"  [{'yellow' if prompt == 'API' else 'green'}]{prompt} {s['display']}[/]" + (f"  [dim](stdin: {s['stdin']})[/dim]" if s.get("stdin") else ""))
+                lines.append(f"  [{'yellow' if prompt == 'API' else 'green'}]{prompt} {E(s['display'])}[/]" + (f"  [dim](stdin: {E(s['stdin'])})[/dim]" if s.get("stdin") else ""))
             if p.get("checks"):
                 lines.append(f"[b]{L('Will verify with', '검증 명령')}[/b]")
-                lines += [f"  [dim]{c['display']}[/dim]" for c in p["checks"]]
+                lines += [f"  [dim]{E(c['display'])}[/dim]" for c in p["checks"]]
             if p.get("cli_equivalent"):
                 lines.append(f"[b]{L('Educational CLI equivalent (not executed)', '교육용 CLI 대응 (실행되지 않음)')}[/b]")
-                lines += [f"  [dim]$ {c}[/dim]" for c in p["cli_equivalent"]]
+                lines += [f"  [dim]$ {E(c)}[/dim]" for c in p["cli_equivalent"]]
         self.query_one("#preview", Static).update("\n".join(lines))
         self.guards = p.get("guards", []) if p.get("ok") else []
-        g_lines = [f"[{'red' if g['level'] in ('deny', 'retype') else 'yellow'}]⚠ {g['level']}: {g['message']}[/]" for g in self.guards]
+        g_lines = [f"[{'red' if g['level'] in ('deny', 'retype') else 'yellow'}]⚠ {g['level']}: {E(g['message'])}[/]" for g in self.guards]
         self.query_one("#guards", Static).update("\n".join(g_lines))
         retype = next((g for g in self.guards if g["level"] == "retype"), None)
         self.query_one("#retype").display = bool(retype)
@@ -139,19 +148,19 @@ class ActionScreen(ModalScreen):
 
     def show_result(self, res) -> None:
         color = {"success": "green", "no_change": "cyan"}.get(res.status, "red")
-        out = [f"[b {color}]{res.status.upper()}[/]  {res.message or ''}  [dim]{res.duration_ms} ms"
+        out = [f"[b {color}]{res.status.upper()}[/]  {E(res.message or '')}  [dim]{res.duration_ms} ms"
                + (f" · audit #{res.audit_id}" if res.audit_id else "") + "[/dim]"]
         if res.steps:
             out.append(f"[b]{L('Actually executed', '실제 실행됨')}[/b]")
             for s in res.steps:
                 tag = L("internal API", "내부 API") if s.kind == "api" else f"exit {s.returncode}"
-                out.append(f"  [{'green' if s.ok else 'red'}]{tag}[/] {'#' if s.privileged else '$'} {s.display}")
+                out.append(f"  [{'green' if s.ok else 'red'}]{tag}[/] {'#' if s.privileged else '$'} {E(s.display)}")
                 body = (s.stdout or s.stderr or "").strip()
                 if body:
-                    out += [f"    [dim]{line}[/dim]" for line in body.splitlines()[:12]]
+                    out += [f"    [dim]{E(line)}[/dim]" for line in body.splitlines()[:12]]
         if res.checks:
             out.append(f"[b]{L('Verification', '검증 결과')}[/b]")
-            out += [f"  [{'green' if c.passed else 'red'}]{'✔' if c.passed else '✘'}[/] {c.description}  [dim]{c.display}[/dim]" for c in res.checks]
+            out += [f"  [{'green' if c.passed else 'red'}]{'✔' if c.passed else '✘'}[/] {E(c.description)}  [dim]{E(c.display)}[/dim]" for c in res.checks]
         self.query_one("#result", Static).update("\n".join(out))
         self.query_one("#cancel", Button).label = L("Close", "닫기")
 
@@ -224,11 +233,11 @@ class LacTUI(App):
             p = max(0.0, min(100.0, float(p or 0)))
             n = int(p / 5)
             return f"[{'red' if p > 85 else 'green'}]{'█' * n}[/][dim]{'░' * (20 - n)}[/dim] {p:5.1f}%"
-        lines = [f"[b]{i['hostname']}[/b]  {i['os']}  ·  {i['kernel']}  ·  {i['cores']} cores  ·  up {int(d['uptime'] // 3600)} h",
+        lines = [f"[b]{E(i['hostname'])}[/b]  {E(i['os'])}  ·  {E(i['kernel'])}  ·  {i['cores']} cores  ·  up {int(d['uptime'] // 3600)} h",
                  "", f"CPU     {bar(last.get('cpu'))}", f"Memory  {bar(last.get('mem'))}", f"Swap    {bar(last.get('swap'))}",
                  f"Load    {' '.join(f'{x:.2f}' for x in d['load'])}", "", "[b]Filesystems[/b]"]
-        lines += [f"  {x['target'][:28]:<28} {bar(x['percent'])}" for x in d["disks"]]
-        lines += ["", "[b]Services[/b]"] + [f"  {'[green]●[/]' if s['active'] == 'active' else '[red]●[/]'} {s['unit']:<28} {s['active']}" for s in d["services"]]
+        lines += [f"  {E(x['target'][:28].ljust(28))} {bar(x['percent'])}" for x in d["disks"]]
+        lines += ["", "[b]Services[/b]"] + [f"  {'[green]●[/]' if s['active'] == 'active' else '[red]●[/]'} {E(s['unit'].ljust(28))} {E(s['active'])}" for s in d["services"]]
         lines += ["", f"[b]Helper[/b]  {'[green]ready[/]' if hs.get('usable') else '[yellow]not installed — sudo bash scripts/setup-privileged.sh[/]'}"]
         self.query_one("#dash", Static).update("\n".join(lines))
 
@@ -237,7 +246,7 @@ class LacTUI(App):
         t.clear(columns=True)
         t.add_columns(*cols)
         for r, k in zip(rows, keys):
-            t.add_row(*[str(x) for x in r], key=k)
+            t.add_row(*[Text(str(x)) for x in r], key=k)
 
     def action_reload(self) -> None:
         self.update_dash()
