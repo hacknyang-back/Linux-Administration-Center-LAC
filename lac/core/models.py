@@ -1,6 +1,7 @@
 """Common result model shared by Web GUI, TUI, helper and audit."""
 from __future__ import annotations
 
+import json
 import shlex
 from dataclasses import asdict, dataclass, field
 from typing import Any
@@ -101,3 +102,35 @@ def _trim(s: str, limit: int = 20000) -> str:
     if s and len(s) > limit:
         return s[:limit] + f"\n… ({len(s) - limit} more characters truncated)"
     return s
+
+
+# JSON of a managed server: the only names under which a list is expected. Everything else must be plain text or a number: the browser code
+# takes an object where text belongs for properties of the element ("innerHTML"), and a list or object breaks the pages.
+_JSON_ROWS = {"blockdevices", "children", "filesystems", "loopdevices", "addr_info", "nexthops", "metrics"}      # lists of objects
+_JSON_WORDS = {"flags", "mountpoints", "fsroots"}                                                               # lists of words
+
+
+def _plain(row: dict) -> dict:
+    def value(k, v):
+        if k in _JSON_ROWS and v is not None:
+            return [_plain(x) for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+        if k in _JSON_WORDS and v is not None:
+            return [_word(x) for x in v] if isinstance(v, list) else []
+        return _word(v)
+    return {k: value(k, v) for k, v in row.items()}
+
+
+def _word(v):
+    return v if v is None or isinstance(v, (str, int, float)) else str(v)[:500]
+
+
+def plain_json(text: str, default):
+    """The JSON answer of lsblk, findmnt, losetup or ip with plain values in the places of plain values. `default` ([] or {}) when it is
+    empty, no JSON, or not the kind of thing `default` is."""
+    try:
+        data = json.loads(text) if text.strip() else default
+    except (ValueError, RecursionError):
+        return default
+    if isinstance(default, list):
+        return [_plain(x) for x in data if isinstance(x, dict)] if isinstance(data, list) else default
+    return _plain(data) if isinstance(data, dict) else default
