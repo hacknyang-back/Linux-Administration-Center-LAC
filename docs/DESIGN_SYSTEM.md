@@ -7,19 +7,22 @@ LAC v1.1 의 Juice-1 디자인 작업(2026-12-12)에서 나왔고, **외부 디�
 
 ## 0. 파일 지도
 
+> **2026-12-25 부터** LAC 의 화면은 이 HADS 1.0.0 을 이어받은 공통 기반 **HSF 1.3.0**(`lac/static/hsf/`, 고치지 않는 배포본)의 토큰, 틀, 게이지로 그린다. HADS 의 토큰 이름과 값은 HSF 에 그대로 들어 있다.
+> `lac/static/hn/` 은 이식 패키지(§10)의 원본으로 남고, 화면이 직접 받는 것은 브랜드 파일(`brands/lac.css`)뿐이다. 디자인별 설명과 결정 기록: [DESIGNS.md](DESIGNS.md).
+
 | 무엇 | 어디 | 역할 |
 |---|---|---|
 | 공통 토큰 | `lac/static/hn/hn-tokens.css` | 색·글꼴·간격·모서리·크기·모션의 `--hn-*` 변수 (라이트/다크). **제품 색·마스코트 없음** |
 | 브랜드 파일 (LAC) | `lac/static/hn/brands/lac.css` | LAC 의 포인트색(에메랄드) 5개 슬롯 |
 | 브랜드 템플릿 | `lac/static/hn/brands/_template.css` | 다른 제품이 복사해 채우는 빈 브랜드 파일 (중립 잉크) |
 | 참조 컴포넌트 | `lac/static/hn/hn-components.css` | `.hn-*` 클래스: 셸, 버튼, 패널, 지표 타일, 표, 파일 탐색기, 탭, 편집기, 상태 칩. LAC 는 로드하지 않음 |
-| 게이지 | `lac/static/hn/hn-gauge.css` + `hn-gauge.js` | 원형 사용률 게이지(76 px) + **정상/주의/위험 판단 규칙**(`usageState`, `sustained`). LAC 가 실제로 로드·실행 (ES 모듈, 의존성 없음) |
-| LAC 화면 디자인 | `lac/static/css/designs.css` | Ember·Orbit. LAC 전용이며 [DESIGNS.md](DESIGNS.md) 에 설명. 이식 패키지에는 넣지 않음 |
+| 게이지 | `lac/static/hn/hn-gauge.css` + `hn-gauge.js` | 원형 사용률 게이지(76 px) + **정상/주의/위험 판단 규칙**(`usageState`, `sustained`). LAC 는 HSF 에 들어 있는 같은 것을 쓴다 (한도가 같은지 `tests/test_designs.py` 가 비교) |
+| LAC 화면 디자인 | `lac/static/css/designs.css`, `orbit.css`, `skin-*.css` | 디자인별 컴포넌트와 Orbit. LAC 전용이며 [DESIGNS.md](DESIGNS.md) 에 설명. 이식 패키지에는 넣지 않음 |
 | 테마 스위치 | `lac/static/hn/hn-theme.js` | 라이트/다크 전환·저장·접근성 라벨 (일반 스크립트). LAC 는 자체 버튼을 쓰고 같은 `data-theme` 규칙만 공유 |
 | 참조 화면 | `docs/design-system/reference/dashboard.html`, `files.html` | 위 CSS/JS 만으로 만든 정적 페이지 (브라우저에서 바로 열기, 헤더 테마 스위치·브랜드 전환 버튼) |
 | **이식 패키지** | `packages/hacknyang-design-system/` | 위 공통 파일만 뽑아 낸 독립형 묶음 (§10). `scripts/build_design_package.py` 로 **생성** — 손으로 고치지 않음 |
 | LAC 구현 | `lac/static/css/app.css` | LAC 의 옛 클래스명(`.card`, `.btn`, `.nav`…)을 HADS 토큰에 연결해 구현. 토큰 블록은 `--hn-*` 의 별칭만 둔다 |
-| 로드 순서 | `index.html` | `hn-tokens.css` → `brands/lac.css` → `hn-gauge.css` → `app.css` |
+| 로드 순서 | `index.html` | `hsf/dist/hn-boot.js` → `hsf/dist/hn-foundation.css` → `hn/brands/lac.css` → `app.css` → `designs.css` (→ 고른 디자인의 파일) |
 
 ## 1. 출처와 원칙
 

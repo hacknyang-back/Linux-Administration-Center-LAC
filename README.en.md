@@ -31,11 +31,13 @@ Change something in a terminal with `useradd`, `mdadm` or `systemctl` and LAC sh
 
 Real LAC pages (only the host name, account and address labels were replaced with `lab-01` / `student`). The UI switches between Korean and English with one click; most screens below are in Korean. The feature screens show the Classic design (taken from v1.1.0).
 
-### Three designs × light/dark
+### Five designs × light/dark
 
-Not colour themes: **menu, header and dashboard layout differ.** Data, commands, permission checks and audit are the same code, so every design does the same. Switch with the palette button in the top bar; the open page and what you typed stay — [design guide (Korean)](docs/DESIGNS.md).
+Not colour themes: **menu, header and dashboard layout differ.** Data, commands, permission checks and audit are the same code, so every design does the same. **Ember, Classic, Arena and One screen** are shared by the HackNyang products, **Orbit** is LAC's own. Switch with the palette button in the top bar; the open page and what you typed stay — [design guide (Korean)](docs/DESIGNS.md).
 
-| | Light | Dark |
+The pictures below were **taken with v1.2.0**. Classic looks different since then, and there are no pictures of Arena and One screen yet.
+
+| v1.2.0 | Light | Dark |
 |---|---|---|
 | **Ember** (default) — large figures and one verdict | ![Ember light dashboard](docs/screenshots/v1.2.0/ember.webp) | ![Ember dark dashboard](docs/screenshots/v1.2.0/ember-dark.webp) |
 | **Orbit** — labelled menu, three columns, for moving between screens | ![Orbit light dashboard](docs/screenshots/v1.2.0/orbit.webp) | ![Orbit dark dashboard](docs/screenshots/v1.2.0/orbit-dark.webp) |
