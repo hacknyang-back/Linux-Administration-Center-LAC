@@ -56,12 +56,10 @@ def example(p):
     return "2" if p.default is None else p.default
 
 
-# quoted by another change of this review; the entry goes when that is in
-PENDING = {"storage.fstab_add", "nfs.export_add", "samba.share_add", "tomcat.deploy"}
 ACTIONS = [a.id for a in ALL.values() if a.cli and any(p.kind == "path" or p.name in FREE for p in a.params)]
 
 
-@pytest.mark.parametrize("aid", [pytest.param(x, marks=pytest.mark.xfail(strict=False)) if x in PENDING else x for x in ACTIONS])
+@pytest.mark.parametrize("aid", ACTIONS)
 def test_names_in_commands_to_copy_are_quoted(aid):
     a = R.get(aid)
     args = {p.name: example(p) for p in a.params}
@@ -90,3 +88,19 @@ def test_pages_show_quoted_commands():
     for f in ("editor.js", "pages/logs.js", "pages/backup.js", "pages/integrity.js", "pages/encryption.js"):
         assert not re.findall(r"`(?:cat|ls|tail|sha\d+sum|gpg|tar)\b[^`]*\$\{(?!shq\()[^}]*path", (js / f).read_text()), f
     assert "d.command.map(shq)" in (js / "pages/logs.js").read_text()
+
+
+@pytest.mark.parametrize("aid, args", [
+    ("sysctl.set", {"key": "kernel.core_pattern", "value": "it's $(x)", "persist": True}),
+    ("ssh.setting_set", {"key": "Banner", "value": "it's $(x)"})])
+def test_free_values_in_commands_to_copy_are_quoted(aid, args):
+    """These two take a value that is no path and no name, so the scan above does not reach them."""
+    lines = R.get(aid).cli(args)
+    assert any("$(x)" in ln for ln in lines) and not [ln for ln in lines if live(ln)]
+
+
+def test_the_share_to_type_by_hand_is_shown_as_comment_lines():
+    """The block belongs into an editor. Pasted into a shell, a line of it must not run."""
+    a = R.get("samba.share_add")
+    lines = "\n".join(a.cli({**{p.name: example(p) for p in a.params}, "name": "docs"})).splitlines()
+    assert [ln for ln in lines if "path = " in ln] and all(ln.startswith("#") for ln in lines if " = " in ln)

@@ -1,12 +1,12 @@
 """Storage actions: mount/umount, loop devices, format (guarded), LUKS open/close."""
 from __future__ import annotations
 
-import json
+import shlex
 
 from .. import managed
 from .. import validators as V
 from ..executor import small
-from ..models import MASK
+from ..models import MASK, plain_json
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import command_step, same_argv, secret_file
 
@@ -17,7 +17,7 @@ FSTYPES = ["ext4", "xfs", "vfat", "btrfs", "ntfs", "iso9660", "auto"]
 def lsblk(ex) -> list[dict]:
     r = ex.run(["lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,FSTYPE,MOUNTPOINT,LABEL,UUID,MODEL,RO,RM,PKNAME,FSUSE%,FSAVAIL,FSSIZE,PTTYPE"], **small(ex))
     try:
-        return json.loads(r.stdout).get("blockdevices", [])
+        return plain_json(r.stdout, {}).get("blockdevices", [])
     except ValueError:
         return []
 
@@ -428,8 +428,8 @@ register(Action(
     if any(e["lac"] and e["target"] == a["mountpoint"] and e["source"] == "UUID=" + ((find_dev(ctx.executor, a["device"]) or {}).get("uuid") or "?")
            and set(e["options"].split(",")) == set(_opts(a, ["defaults", "nofail"]).split(",")) for e in fstab_entries(ctx.executor)) else None,
     guards=_fstab_guards, plan=_fstab_plan, remote=_fstab_plan, verify=_fstab_check,
-    cli=lambda a: [f"sudo blkid {a['device']}   # UUID", f"echo 'UUID=…  {a['mountpoint']}  TYPE  {_opts(a, ['defaults', 'nofail'])}  0  2' | sudo tee -a /etc/fstab",
-                   "sudo findmnt --verify", "sudo systemctl daemon-reload", f"sudo mount {a['mountpoint']}   # test the line"],
+    cli=lambda a: [f"sudo blkid {a['device']}   # UUID", "echo " + shlex.quote(f"UUID=…  {a['mountpoint']}  TYPE  {_opts(a, ['defaults', 'nofail'])}  0  2") + " | sudo tee -a /etc/fstab",
+                   "sudo findmnt --verify", "sudo systemctl daemon-reload", f"sudo mount {shlex.quote(a['mountpoint'])}   # test the line"],
 ))
 
 

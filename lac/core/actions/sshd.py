@@ -7,6 +7,7 @@ whole configuration before the file is replaced; `systemctl reload ssh` keeps op
 from __future__ import annotations
 
 import re
+import shlex
 
 from .. import managed
 from .. import validators as V
@@ -269,7 +270,7 @@ register(Action(
     if managed.blocks(_snapshot(ctx) or "").get(f"set-{a['key']}", "").strip() == f"{a['key']} {a['value']}" else None,
     verify=lambda a, ctx: [effective_check(a["key"], ALIASES.get(a["value"], {a["value"]}),
                                            T(f"sshd -T: {a['key'].lower()} {a['value']}", f"sshd -T: {a['key'].lower()} {a['value']}"))],
-    cli=lambda a: [f"echo '{a['key']} {a['value']}' | sudo tee -a {DROPIN}", "sudo sshd -t && sudo systemctl reload ssh",
+    cli=lambda a: [f"echo {shlex.quote(a['key'] + ' ' + str(a['value']))} | sudo tee -a {DROPIN}", "sudo sshd -t && sudo systemctl reload ssh",
                    f"sudo sshd -T | grep -i '^{a['key'].lower()} '"],
 ))
 

@@ -11,13 +11,13 @@
 from __future__ import annotations
 
 import ipaddress
-import json
 import re
 from datetime import datetime, timezone
 
 from .. import confblocks, managed
 from .. import validators as V
 from ..executor import small
+from ..models import plain_json
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import same_argv
 
@@ -207,18 +207,15 @@ def parse_interfaces(text: str) -> list[str]:
 def iface_net(ex, iface: str) -> ipaddress.IPv4Interface | None:
     r = ex.run(["ip", "-j", "-4", "addr", "show", "dev", iface], **small(ex))
     try:
-        info = json.loads(r.stdout or "[]")
+        info = plain_json(r.stdout, [])
         a = info[0]["addr_info"][0]
         return ipaddress.IPv4Interface(f"{a['local']}/{a['prefixlen']}")
-    except (ValueError, IndexError, KeyError):
+    except (ValueError, IndexError, KeyError, TypeError):
         return None
 
 
 def default_ifaces(ex) -> set[str]:
-    try:
-        return {r.get("dev") for r in json.loads(ex.run(["ip", "-j", "route", "show", "default"], **small(ex)).stdout or "[]")}
-    except ValueError:
-        return set()
+    return {r.get("dev") for r in plain_json(ex.run(["ip", "-j", "route", "show", "default"], **small(ex)).stdout, [])}
 
 
 def _lac_ifaces(ex) -> list[str]:

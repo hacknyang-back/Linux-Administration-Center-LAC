@@ -174,7 +174,7 @@ register(Action(
                                                "게스트 허용: 네트워크의 누구나 비밀번호 없이 이 공유를 열 수 있습니다."))] if a["guest"] else []),
     plan=lambda a, ctx: [managed.step(ctx, CONF, _mid(a), block(a), VALIDATE), RELOAD],
     remote=lambda a, ctx: [managed.remote_step(ctx, CONF, _mid(a), block(a), VALIDATE)] + same_argv(lambda a, c: [RELOAD])(a, ctx),
-    cli=lambda a: [f"sudoedit {CONF}   # add:\n" + block(a), "testparm -s", "sudo smbcontrol smbd reload-config"],
+    cli=lambda a: [f"sudoedit {CONF}   # add:\n" + "\n".join("#   " + ln for ln in block(a).splitlines()), "testparm -s", "sudo smbcontrol smbd reload-config"],
     verify=lambda a, ctx: [_tp_check(a, True)],
 ))
 

@@ -7,6 +7,7 @@ admin wrote in /etc/exports stay untouched and are shown too. `exportfs -ra` re-
 from __future__ import annotations
 
 import re
+import shlex
 
 from .. import managed
 from .. import validators as V
@@ -121,7 +122,7 @@ register(Action(
                                                "no_root_squash 는 클라이언트의 root 가 이 파일들에 root 로 접근하게 합니다."))]
                            if a["squash"] == "no_root_squash" else []),
     plan=_add_plan, remote=_add_remote,
-    cli=lambda a: [f"echo '{line(a)}' | sudo tee -a {LAC_FILE}", "sudo exportfs -ra", "sudo exportfs -v"],
+    cli=lambda a: [f"echo {shlex.quote(line(a))} | sudo tee -a {LAC_FILE}", "sudo exportfs -ra", "sudo exportfs -v"],
     verify=lambda a, ctx: [_exportfs_check(a, True)],
 ))
 

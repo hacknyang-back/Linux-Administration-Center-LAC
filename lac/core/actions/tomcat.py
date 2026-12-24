@@ -9,6 +9,7 @@ from __future__ import annotations
 import inspect
 import json
 import re
+import shlex
 
 from .. import managed
 from .. import validators as V
@@ -167,7 +168,7 @@ register(Action(
               ["find", f"{WEBAPPS}/{a['app']}/WEB-INF", "-maxdepth", "0", "-newer", f"{WEBAPPS}/{a['app']}.war"],
               lambda r: r.returncode == 0 and bool(r.stdout.strip()), privileged=True, retries=WAIT),
         http_code(a["app"], True)],
-    cli=lambda a: [f"sudo install -o tomcat -g tomcat -m 0640 {a['war']} {WEBAPPS}/{a['app']}.war", f"curl -I {url(a['app'])}"],
+    cli=lambda a: [f"sudo install -o tomcat -g tomcat -m 0640 {shlex.quote(a['war'])} {WEBAPPS}/{a['app']}.war", f"curl -I {url(a['app'])}"],
 ))
 
 
