@@ -1,0 +1,98 @@
+"""What an action REACHES decides, not the name that was typed: a recursive change, a deletion or a move also hits what lies inside
+the folder, and a path can lead somewhere else through a link in its folders. Found and reproduced on 2026-12-25."""
+import pytest
+from fake_system import Box, ask, levels, text
+
+from lac.core import policy
+
+
+# ---- a recursive change reaches everything below
+@pytest.mark.parametrize("aid,args", [("file.chmod", {"mode": "0777"}), ("file.chown", {"owner": "alice"}), ("file.chgrp", {"group": "class"})])
+@pytest.mark.parametrize("path,inside", [("/usr/local", "/usr/local/libexec/lac"), ("/etc", "/etc/sudoers"), ("/", None)])
+def test_recursive_change_above_a_protected_path_is_refused(aid, args, path, inside):
+    g, _ = ask(aid, {"path": path, "recursive": True, **args}, Box())
+    assert "deny" in levels(g), g
+    if inside:
+        assert "protects" in text(g) and path in text(g)
+
+
+@pytest.mark.parametrize("remote", [False, True])
+def test_the_same_through_a_link_and_on_a_server(remote):
+    g, _ = ask("file.chown", {"path": "/srv/shortcut", "recursive": True, "owner": "alice"}, Box({"/srv/shortcut": "link /etc"}, remote=remote))
+    assert "deny" in levels(g)
+
+
+def test_recursive_change_of_lac_s_own_home_names_the_place():
+    box = Box({"/home/teacher/.local/share/lac": "dir teacher"})
+    g, _ = ask("file.chmod", {"path": "/home/teacher", "recursive": True, "mode": "0755"}, box)
+    assert "deny" in levels(g) and "/home/teacher/.local/share/lac" in text(g)
+    assert "deny" not in levels(ask("file.chmod", {"path": "/home/teacher/notes", "recursive": True, "mode": "0755"}, box)[0])
+    assert "deny" not in levels(ask("file.chmod", {"path": "/home/teacher", "mode": "0755"}, box)[0])          # not recursive: only the folder
+
+
+def test_a_server_without_lac_may_change_usr_local():
+    box = Box(remote=True)
+    for p in ("/usr/local/lib/lac", "/usr/local/libexec/lac"):
+        del box.files[p]
+    assert "deny" not in levels(ask("file.chgrp", {"path": "/usr/local", "recursive": True, "group": "class"}, box)[0])
+
+
+# ---- SetUID with -R
+@pytest.mark.parametrize("mode", ["4755", "2775", "u+s", "ug+s", "g=rxs"])
+def test_setid_bit_on_a_tree_with_root_files_is_refused(mode):
+    box = Box({"/srv/class/bash": "file root 0755"})
+    g, _ = ask("file.chmod", {"path": "/srv/class", "recursive": True, "mode": mode}, box)
+    assert "deny" in levels(g) and "/srv/class/bash" in text(g)
+
+
+@pytest.mark.parametrize("mode", ["2775", "g+s"])
+def test_shared_group_folder_still_works(mode):
+    g, plan = ask("file.chmod", {"path": "/srv/class", "recursive": True, "mode": mode}, Box())
+    assert set(levels(g)) == {"confirm"} and plan
+
+
+def test_ordinary_recursive_mode_does_not_search_the_tree():
+    box = Box({"/srv/class/bash": "file root 0755"})
+    assert "deny" not in levels(ask("file.chmod", {"path": "/srv/class", "recursive": True, "mode": "0755"}, box)[0])
+    assert not [c for c in box.calls if "-user" in c]
+
+
+# ---- delete and rename
+@pytest.mark.parametrize("path", ["/usr/local", "/srv/way/local", "/home/teacher/.local"])
+def test_a_folder_that_holds_protected_places_is_neither_deleted_nor_moved(path):
+    box = Box({"/srv/way": "link /usr", "/home/teacher/.local": "dir teacher", "/home/teacher/.local/share": "dir teacher",
+               "/home/teacher/.local/share/lac": "dir teacher"})
+    assert "deny" in levels(ask("file.delete", {"path": path}, box)[0])
+    assert "deny" in levels(ask("file.rename", {"path": path, "target": "/srv/other"}, box)[0])
+
+
+def test_delete_looks_at_the_real_place():
+    box = Box({"/srv/root": "link /", "/srv/homes": "link /home"})
+    assert "deny" in levels(ask("file.delete", {"path": "/srv/root/opt"}, Box({"/srv/root": "link /", "/opt": "dir"}))[0])     # a top-level folder
+    assert "deny" in levels(ask("file.delete", {"path": "/srv/homes/teacher"}, box)[0])                                        # LAC's home
+
+
+def test_a_link_warning_does_not_replace_retyping_the_name():
+    g, _ = ask("file.delete", {"path": "/srv/homes/alice"}, Box({"/srv/homes": "link /home"}))
+    assert [x.retype for x in g if x.level == "retype"] == ["alice"]
+
+
+def test_ordinary_deletes_are_as_before():
+    box = Box({"/srv/class/sub": "dir alice", "/srv/toshadow": "link /etc/shadow", "/srv/toetc": "link /etc"})
+    assert levels(ask("file.delete", {"path": "/srv/class/a.txt"}, box)[0]) == ["confirm"]
+    assert levels(ask("file.delete", {"path": "/srv/class/sub"}, box)[0]) == ["retype"]
+    for link in ("/srv/toshadow", "/srv/toetc"):          # only the link goes
+        assert "deny" not in levels(ask("file.delete", {"path": link}, box)[0])
+
+
+# ---- copies of the password files
+@pytest.mark.parametrize("path", ["/etc/shadow-", "/etc/gshadow-", "/etc/security/opasswd", "/var/backups/shadow.bak"])
+def test_copies_of_the_password_file_are_protected_like_it(path):
+    box = Box({path: "file root 0640", "/etc/security": "dir", "/var/backups": "dir"})
+    for aid, args in (("file.chmod", {"mode": "0644"}), ("file.chown", {"owner": "alice"}), ("acl.set", {"tag": "user", "name": "alice", "perms": "r"})):
+        assert "deny" in levels(ask(aid, {"path": path, **args}, box)[0]), aid
+
+
+def test_the_editor_denies_everything_the_file_actions_deny():
+    from lac.core import textfile
+    assert set(policy.HARD_DENY_PATHS) <= set(textfile.DENY_PREFIXES)

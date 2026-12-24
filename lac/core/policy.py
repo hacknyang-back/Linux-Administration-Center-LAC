@@ -7,16 +7,26 @@ HARD_DENY items are refused even with confirmation (also enforced inside the hel
 from __future__ import annotations
 
 import os
+import re
 from types import SimpleNamespace
 
 from .registry import Guard, T
 
-PRIVILEGED_GROUPS = {"root", "sudo", "adm", "wheel", "shadow", "disk", "lxd", "docker",
+# Groups that give more than ordinary rights. /etc/sudoers itself is readable by root only, so this is a list and not a question to
+# the server: `admin` has the rule `%admin ALL=(ALL) ALL` in Ubuntu's own sudoers file although the group does not exist at first
+# (whoever creates it creates administrators); `google-sudoers` is the same on Google Cloud images; the members of `incus-admin` and
+# `microk8s` can start a container with the host's / in it, like those of `lxd` and `docker`.
+PRIVILEGED_GROUPS = {"root", "sudo", "admin", "adm", "wheel", "shadow", "disk", "lxd", "docker", "incus-admin", "microk8s", "google-sudoers",
                      "libvirt", "kvm", "systemd-journal", "netdev", "staff"}
 
-# Never touched through LAC (protects the helper itself and the auth database of the system).
+# Password hashes: the files, the copies that the passwd tools keep beside them (NAME-) and in /var/backups, and pam's history.
+PASSWORD_FILES = ["/etc/shadow", "/etc/shadow-", "/etc/gshadow", "/etc/gshadow-", "/etc/security/opasswd",
+                  "/var/backups/shadow.bak", "/var/backups/gshadow.bak"]
+
+# Never touched through LAC (protects the helper itself and the auth database of the system). The editor denies these and more
+# (textfile.DENY_PREFIXES starts from this list).
 HARD_DENY_PATHS = ["/usr/local/libexec/lac", "/usr/local/lib/lac", "/etc/sudoers",
-                   "/etc/lac", "/etc/sudoers.d", "/etc/shadow", "/etc/gshadow", "/proc", "/sys"]
+                   "/etc/lac", "/etc/sudoers.d", *PASSWORD_FILES, "/proc", "/sys"]
 
 # Changing these needs an explicit re-typed confirmation.
 CRITICAL_PATHS = ["/", "/etc", "/boot", "/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64",
@@ -30,7 +40,16 @@ CRITICAL_SERVICES = {"ssh.service", "sshd.service", "NetworkManager.service", "d
                      "systemd-journald.service", "systemd-logind.service", "systemd-resolved.service",
                      "systemd-udevd.service", "gdm.service", "gdm3.service", "polkit.service",
                      "accounts-daemon.service", "cron.service", "rsyslog.service",
-                     "systemd-networkd.service", "lac.service", "user@1000.service"}
+                     "systemd-networkd.service", "lac.service", "ssh.socket", "dbus.socket", "systemd-journald.socket",
+                     # nearly every service requires these: stopping one of them stops the system's services with it
+                     "sysinit.target", "basic.target", "local-fs.target", "sockets.target",
+                     "multi-user.target", "graphical.target"}
+USER_MANAGER = re.compile(r"user(-runtime-dir)?@\d+\.service")          # everything of a logged-in account, LAC's own user unit included
+# Starting one of these switches the machine off, restarts it, puts it to sleep, or ends every service and login but one console.
+_POWER = ("poweroff", "reboot", "halt", "kexec", "soft-reboot", "suspend", "hibernate", "hybrid-sleep", "suspend-then-hibernate")
+POWER_UNITS = {*(f"{u}.target" for u in _POWER), *(f"systemd-{u}.service" for u in _POWER), "sleep.target", "shutdown.target", "umount.target",
+               "final.target", "exit.target", "ctrl-alt-del.target", "rescue.target", "rescue.service", "emergency.target", "emergency.service",
+               "runlevel0.target", "runlevel1.target", "runlevel6.target"}
 
 ESSENTIAL_PACKAGES = {"sudo", "systemd", "openssh-server", "network-manager", "netplan.io",
                       "python3", "python3-minimal", "bash", "coreutils", "dpkg", "apt", "login",
@@ -65,6 +84,26 @@ def resolved(path: str, ex=None, follow: bool = True) -> list[str]:
 
 def hard_denied(path: str, ex=None, follow: bool = True, ctx=None) -> bool:
     return any(is_under(p, d) for p in [path, *resolved(path, ex, follow)] for d in (*HARD_DENY_PATHS, *lac_own_paths(ctx)))
+
+
+def protected_below(path: str, ctx, follow: bool = True) -> str | None:
+    """The first path that LAC protects INSIDE `path`: a recursive change, a deletion or a move of `path` reaches it too, although
+    nobody typed its name. Only what exists counts: a managed server has no LAC helper that could be damaged."""
+    ex = ctx.executor
+    tops = [os.path.normpath(p) for p in [path, *resolved(path, ex, follow)]]
+    for d in (*HARD_DENY_PATHS, *lac_own_paths(ctx)):
+        for p in {d, *(resolved(d, ex) if not getattr(ex, "remote", False) else [])}:        # /usr/local can be a link to another disk
+            if any(is_under(p, t) and os.path.normpath(p) != t for t in tops) and ex.exists(d):
+                return d
+    return None
+
+
+def below_guard(path: str, ctx, follow: bool = True) -> list[Guard]:
+    d = protected_below(path, ctx, follow)
+    return [Guard("deny", T(f"{path} contains {d}, which LAC protects, and this would reach it too. Do it for the single folders "
+                            "inside that need it.",
+                            f"{path} 안에는 LAC 가 보호하는 {d} 가 있어서, 이 작업이 그곳까지 바꾸게 됩니다. 안에 있는 폴더 중 필요한 것만 "
+                            "골라서 하세요."))] if d else []
 
 
 def acl_entries(ex, path: str) -> list[list[str]] | None:
@@ -109,6 +148,37 @@ def open_to_others(ex, folder: str, account: str = "root") -> bool:
     """Can somebody other than root and `account` create names in `folder` itself, sticky or not? A program that opens its output
     there by name may then open a link that they put there."""
     return _others_write(ex, folder, ex.stat(folder, follow=True), {"root", account})
+
+
+def replaceable(ex, path: str) -> str | None:
+    """Can somebody other than root decide what runs when root starts `path`? The first file or folder on the way to the program
+    that they can change, or None. Every link on the way is followed, and the folder that holds the link counts too. A sticky folder
+    also counts: only its owner can replace a file in /tmp, but once /tmp was emptied anybody can create it again.
+    Raises OSError if a part of the way cannot be looked at."""
+    if _others_write(ex, "/", ex.stat("/", follow=True), {"root"}):
+        return "/"
+    cur, todo, links = "/", path.split("/"), 0
+    while todo:
+        part = todo.pop(0)
+        if part in ("", "."):
+            continue
+        if part == "..":
+            cur = os.path.dirname(cur)
+            continue
+        step = os.path.join(cur, part)
+        st = ex.stat(step)
+        if st["type"] != "link":
+            if _others_write(ex, step, st, {"root"}):
+                return step
+            cur = step
+            continue
+        links += 1
+        if links > 40:
+            raise OSError(f"{path}: too many links")
+        target = ex.run(["readlink", "--", step]).stdout.removesuffix("\n")
+        cur = "/" if target.startswith("/") else cur
+        todo = target.split("/") + todo
+    return None
 
 
 def lac_own_paths(ctx) -> tuple:
@@ -222,7 +292,7 @@ def account_guards(username: str, ctx, what: dict) -> list[Guard]:
     return g
 
 
-def group_guard(group: str, ctx, action: dict, user: str | None = None) -> list[Guard]:
+def group_guard(group: str | None, ctx, action: dict, user: str | None = None) -> list[Guard]:
     if group in PRIVILEGED_GROUPS:
         return [Guard("confirm", T(f"'{group}' is a privileged group. {action['en']}",
                                    f"'{group}' 는 특권 그룹입니다. {action['ko']}"))]

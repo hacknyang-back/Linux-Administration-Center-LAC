@@ -8,7 +8,7 @@ from .. import policy
 from .. import validators as V
 from ..queries import accounts as Q
 from ..registry import Action, Check, Guard, Param, Step, T, register
-from ..remote import ansible_step, command_step, same_argv
+from ..remote import ansible_step, command_step, root_argv, same_argv
 from .common import absent_check, check_contains, exists_check
 
 
@@ -87,6 +87,11 @@ def _hard(path, ctx=None, follow=True):
     return []
 
 
+def _hard_tree(a, ctx):
+    """_hard, and for -R also what lies below: chmod/chown/chgrp -R change every file they find there."""
+    return _hard(a["path"], ctx) or (policy.below_guard(a["path"], ctx) if a["recursive"] else [])
+
+
 def _stat_check(path, expect_octal: str | None = None, expect_owner: str | None = None, expect_group: str | None = None):
     def expect(r):
         if r.returncode != 0:
@@ -135,10 +140,25 @@ def _clears_setgid(a, ctx) -> list:
                             f"{hit} 에 SetGID 가 있습니다(새 파일이 폴더의 그룹을 받음). 정확한 모드 {m} 는 이 비트를 지웁니다. 유지하려면 {('2' + m.zfill(4)[-3:])} 를 쓰세요."))] if hit else []
 
 
+def _root_file_below(a, ctx) -> str | None:
+    """A root-owned file that `chmod -R` would reach. find reads folders of other accounts only as root: the app's own look may
+    miss some, the helper repeats it as root; on a server it is asked with sudo when the change itself needs it."""
+    argv = ["find", "-H", a["path"], "-user", "root", "-type", "f", "-print", "-quit"]
+    r = ctx.executor.run(root_argv(ctx, argv) if _needs_priv_change(a, ctx) else argv, timeout=300)
+    return r.stdout.strip() or None
+
+
 def _setid_guards(a, ctx):
     m = a["mode"]
     g = _clears_setgid(a, ctx)
     special = (len(m) >= 4 and m.isdigit() and int(m[-4]) & 6) or ("s" in m and "+" in m) or ("s" in m and "=" in m)
+    if special and a["recursive"]:
+        hit = _root_file_below(a, ctx)
+        if hit:
+            return g + [Guard("deny", T(f"-R would also set SetUID/SetGID on {hit}, a file of root: whoever starts it gets root's rights. "
+                                        "Set the bit without -R on the folders that need it.",
+                                        f"-R 은 root 소유 파일 {hit} 에도 SetUID/SetGID 를 설정합니다. 그 파일을 실행하는 사람은 root 권한을 얻습니다. "
+                                        "필요한 폴더에만 -R 없이 설정하세요."))]
     if special:
         st = ctx.executor.stat(a["path"], follow=True)
         if st["uid"] == 0 and st["type"] != "dir":
@@ -162,7 +182,7 @@ register(Action(
     verify=lambda a, ctx: [_stat_check(a["path"], a["mode"] if a["mode"].isdigit() else None),
                            Check(T("ls -ld view", "ls -ld 확인"), ["ls", "-ld", "--", a["path"]])]
     + ([_tree_check(a, ["!", "-perm", a["mode"].zfill(4)], "mode", _needs_priv_change(a, ctx))] if a["recursive"] and a["mode"].isdigit() else []),
-    guards=lambda a, ctx: _hard(a["path"], ctx) or (policy.path_guards(a["path"], T("Changing permissions of", "권한을 변경하면"), a["recursive"], ctx.executor, ctx=ctx)
+    guards=lambda a, ctx: _hard_tree(a, ctx) or (policy.path_guards(a["path"], T("Changing permissions of", "권한을 변경하면"), a["recursive"], ctx.executor, ctx=ctx)
                                                + _setid_guards(a, ctx)),
     precheck=lambda a, ctx: (T("Mode is already " + a["mode"], "이미 권한이 " + a["mode"] + " 입니다.")
                              if a["mode"].isdigit() and not a["recursive"]
@@ -202,7 +222,7 @@ register(Action(
     plan=_chown_plan, remote=_remote_file("owner"),
     verify=lambda a, ctx: [_stat_check(a["path"], None, a["owner"], a["group"])]
     + ([_tree_check(a, ["(", "!", "-user", a["owner"], *(["-o", "!", "-group", a["group"]] if a["group"] else []), ")"], "owner")] if a["recursive"] else []),
-    guards=lambda a, ctx: _hard(a["path"], ctx) or policy.path_guards(a["path"], T("Changing ownership of", "소유자를 변경하면"), a["recursive"], ctx.executor, ctx=ctx),
+    guards=lambda a, ctx: _hard_tree(a, ctx) or policy.path_guards(a["path"], T("Changing ownership of", "소유자를 변경하면"), a["recursive"], ctx.executor, ctx=ctx),
 ))
 
 
@@ -225,7 +245,7 @@ register(Action(
     remote=_remote_file("group"),
     verify=lambda a, ctx: [_stat_check(a["path"], None, None, a["group"])]
     + ([_tree_check(a, ["!", "-group", a["group"]], "group", _chgrp_priv(a, ctx))] if a["recursive"] else []),
-    guards=lambda a, ctx: _hard(a["path"], ctx) or policy.path_guards(a["path"], T("Changing the group of", "그룹을 변경하면"), a["recursive"], ctx.executor, ctx=ctx),
+    guards=lambda a, ctx: _hard_tree(a, ctx) or policy.path_guards(a["path"], T("Changing the group of", "그룹을 변경하면"), a["recursive"], ctx.executor, ctx=ctx),
 ))
 
 
@@ -291,7 +311,7 @@ register(Action(
     remote=same_argv(lambda a, ctx: [Step(["mv", "-n", "-T", "--", a["path"], a["target"]])],
                      become=lambda a, ctx: not ctx.executor.access(os.path.dirname(a["path"]), "w") or not ctx.executor.access(os.path.dirname(a["target"]), "w")),
     verify=lambda a, ctx: [exists_check(a["target"]), absent_check(a["path"])],
-    guards=lambda a, ctx: _hard(a["path"], ctx, False) or _hard(a["target"], ctx, False) or (
+    guards=lambda a, ctx: _hard(a["path"], ctx, False) or _hard(a["target"], ctx, False) or policy.below_guard(a["path"], ctx, False) or (
         policy.path_guards(a["path"], T("Moving", "이동하면"), ex=ctx.executor, follow=False, ctx=ctx)
         + policy.path_guards(a["target"], T("Moving a file into", "다음 위치로 옮기면"), ex=ctx.executor, follow=False, ctx=ctx)),
 ))
@@ -301,17 +321,22 @@ def _del_guards(a, ctx):
     p = a["path"]
     if _hard(p, ctx, False):
         return _hard(p, ctx, False)
-    if p in ("/", ) or p.count("/") == 1:
+    # what is deleted: `rm` on a path with a link in its folders acts on the real place, so the real place decides
+    real = [p, *policy.resolved(p, ctx.executor, False)]
+    if any(x == "/" or x.count("/") == 1 for x in real):
         return [Guard("deny", T("Deleting a top-level directory is not allowed.", "최상위 디렉터리 삭제는 허용되지 않습니다."))]
     u = Q.user(ctx.executor, ctx.app_user)
-    if u and p == u["home"]:
+    if u and u["home"] in real:
         return [Guard("deny", T("Deleting the LAC account's home is not allowed.", "LAC 실행 계정의 홈은 삭제할 수 없습니다."))]
+    below = policy.below_guard(p, ctx, False)
+    if below:
+        return below
     g = policy.path_guards(p, T("Deleting", "삭제하면"), ex=ctx.executor, follow=False, ctx=ctx)
-    if not g:
-        is_dir = ctx.executor.stat(p)["type"] == "dir"
+    is_dir = ctx.executor.stat(p)["type"] == "dir"
+    if not g or (is_dir and not any(x.level == "retype" for x in g)):      # "it leads elsewhere" does not replace "retype the name"
         g.append(Guard("retype" if is_dir else "confirm",
-                       T(f"Permanently delete {'the folder and everything inside' if is_dir else 'the file'} {p}.",
-                         f"{'폴더와 내부 전체' if is_dir else '파일'} {p} 을(를) 영구 삭제합니다."),
+                       T(f"Permanently delete {'the folder and everything inside' if is_dir else 'the file'} {real[-1]}.",
+                         f"{'폴더와 내부 전체' if is_dir else '파일'} {real[-1]} 을(를) 영구 삭제합니다."),
                        retype=os.path.basename(p) if is_dir else None))
     return g
 

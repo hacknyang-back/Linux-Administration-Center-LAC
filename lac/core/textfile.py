@@ -31,6 +31,8 @@ import secrets
 import stat as statmod
 import time
 
+from .policy import HARD_DENY_PATHS
+
 MAX_BYTES = 1_048_576          # 1 MiB: configuration files are far smaller; larger files are opened in the terminal
 ROOT_BACKUP_DIR = "/var/backups/lac-editor"
 BACKUPS_KEPT = 10
@@ -41,9 +43,8 @@ VERSION_RE = re.compile(r"^[0-9a-f]{64}:\d+:\d+:\d+:\d+$")
 
 # ------------------------------------------------------------------ policy
 # never shown, never written (prefix match on the real path)
-DENY_PREFIXES = ["/proc", "/sys", "/dev", "/run", "/usr/local/libexec/lac", "/usr/local/lib/lac", "/etc/lac",
-                 "/etc/sudoers", "/etc/sudoers.d", "/etc/shadow", "/etc/shadow-", "/etc/gshadow", "/etc/gshadow-",
-                 "/etc/ssl/private", "/etc/NetworkManager/system-connections", "/etc/security/opasswd",
+DENY_PREFIXES = [*HARD_DENY_PATHS, "/dev", "/run",
+                 "/etc/ssl/private", "/etc/NetworkManager/system-connections",
                  "/etc/ppp/chap-secrets", "/etc/ppp/pap-secrets", "/etc/mysql/debian.cnf", "/etc/krb5.keytab",
                  ROOT_BACKUP_DIR, "/root", "/var/lib/sss", "/var/lib/samba/private"]
 DENY_NAMES = re.compile(
