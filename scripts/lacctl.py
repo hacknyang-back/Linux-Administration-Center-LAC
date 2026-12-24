@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LAC operations (called by run.sh): start stop restart status logs version service backup restore update rollback.
+"""LAC operations (called by run.sh): start stop restart status setup-code logs version service backup restore update rollback.
 
 Runs as the LAC user with this install's venv. Background running uses a systemd *user* unit
 (~/.config/systemd/user/<LAC_UNIT or lac>.service) — no root, no new sudo rule. Updates come only from
@@ -10,6 +10,7 @@ Root steps (helper reinstall) are printed, never run. Lives outside lac/ so the 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -25,6 +26,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+from lac import portcheck  # noqa: E402
 from lac.config import load_settings  # noqa: E402
 
 REPO = os.environ.get("LAC_REPO", "hacknyang-back/linux-administration-center")
@@ -98,9 +100,16 @@ def active() -> bool:
 
 
 def health(port: int, wait: float = 0) -> dict | None:
+    """What the running LAC answers. An answer counts only when the listening socket is this account's own: any account of the
+    machine can take the port while LAC is stopped, and would be handed the administrator's password."""
     end = time.time() + wait
     while True:
+        if portcheck.owner(port) == "foreign":
+            print(portcheck.warning(port), file=sys.stderr)
+            return None
         try:
+            if portcheck.owner(port) != "ours":
+                raise OSError("nobody listens yet")
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/session", timeout=3) as r:
                 return json.load(r)
         except (OSError, ValueError):
@@ -110,12 +119,27 @@ def health(port: int, wait: float = 0) -> dict | None:
 
 
 def start(root: Path = ROOT) -> bool:
+    port = load_settings().port
+    if portcheck.owner(port) == "foreign":
+        print(portcheck.warning(port), file=sys.stderr)
+        return False
     if unit_root() != root:
         service_install(root)
     systemctl("start", UNIT)
-    h = health(load_settings().port, wait=40)
-    print(f"LAC {version(root)}: {'running' if h else 'NOT answering'} on http://127.0.0.1:{load_settings().port}")
+    h = health(port, wait=40)
+    print(f"LAC {version(root)}: {'running' if h else 'NOT answering'} on http://127.0.0.1:{port}")
+    if h:
+        show_setup_code()
     return bool(h)
+
+
+def show_setup_code() -> bool:
+    """The one-time code for the first set-up, as long as there is no administrator. Only on this screen, never in a log."""
+    from lac.web.auth import AuthStore
+    code = AuthStore(load_settings().db_path).setup_code()
+    if code:
+        print(f"최초 설정 코드: {code}   (브라우저의 최초 설정 화면에 입력하세요. 관리자를 만들면 없어집니다)")
+    return bool(code)
 
 
 # ---------- data ----------
@@ -165,6 +189,9 @@ def restore(src: Path):
     backup("before-restore")
     tmp = s.db_path.with_suffix(".restore")
     shutil.copy2(src / "lac.db", tmp)
+    with contextlib.closing(sqlite3.connect(tmp)) as c, c:      # logins of that time must not come back, also under a server that keeps running
+        if c.execute("SELECT 1 FROM sqlite_master WHERE name = 'sessions'").fetchone():
+            c.execute("DELETE FROM sessions")
     os.replace(tmp, s.db_path)
     for d in ("ssh", "state", "ansible"):
         if (src / d).is_dir():
@@ -322,7 +349,11 @@ def status():
     ur = unit_root()
     print(f"service   {UNIT}.service " + (f"{'active' if active() else 'inactive'} -> {ur}" if ur else "not installed (foreground ./run.sh)"))
     h = health(s.port)
-    print(f"web       http://127.0.0.1:{s.port} " + (f"answering (admin set: {not h.get('setup_required')})" if h else "not answering"))
+    foreign = portcheck.owner(s.port) == "foreign"
+    print(f"web       http://127.0.0.1:{s.port} " + (f"answering (admin set: {not h.get('setup_required')})" if h else
+                                                      "NOT LAC (see the warning)" if foreign else "not answering"))
+    if h and h.get("setup_required"):
+        show_setup_code()
     c = db_counts(s.db_path)
     print(f"database  {s.db_path} " + (f"integrity={c['integrity']} admin={c['admin']} servers={c['servers']} audit={c['audit']}" if c else "not created yet"))
     if c.get("servers"):
@@ -332,13 +363,16 @@ def status():
             print(f"  server  {name:<16} {host:<24} {st} (last test {when})")
         db.close()
     sys.stdout.flush()
+    if foreign:
+        run(ROOT / ".venv/bin/python", "-m", "lac", "helper-status", check=False)
+        sys.exit(1)
     os.execv(str(ROOT / ".venv/bin/python"), [str(ROOT / ".venv/bin/python"), "-m", "lac", "helper-status"])  # last line, as before
 
 
 def main():
     p = argparse.ArgumentParser(prog="run.sh", description="HackNyang LAC operations")
     sub = p.add_subparsers(dest="cmd", required=True)
-    for c in ("start", "stop", "restart", "status", "version"):
+    for c in ("start", "stop", "restart", "status", "version", "setup-code"):
         sub.add_parser(c)
     lg = sub.add_parser("logs"); lg.add_argument("-f", action="store_true"); lg.add_argument("-n", default="200")
     sv = sub.add_parser("service"); sv.add_argument("action", choices=["install", "remove"])
@@ -354,6 +388,9 @@ def main():
         die("run as the LAC user, not root")
     if a.cmd == "version":
         print(version())
+    elif a.cmd == "setup-code":
+        if not show_setup_code():
+            print("관리자가 이미 있습니다. 비밀번호를 잊었다면: ./run.sh set-admin admin")
     elif a.cmd == "start":
         sys.exit(0 if start() else 1)
     elif a.cmd == "stop":

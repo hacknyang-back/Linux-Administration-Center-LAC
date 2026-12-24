@@ -76,6 +76,7 @@ cat <<MSG
 
 설치 완료.
  - 브라우저에서 http://127.0.0.1:$(.venv/bin/python -c "from lac.config import load_settings; print(load_settings().port)") 를 열고 최초 관리자 계정을 만드세요 (또는 ./run.sh set-admin admin).
+   처음 한 번 "설정 코드"를 묻습니다. LAC 를 설치한 사람만 볼 수 있습니다: ./run.sh setup-code
  - 다른 PC 에서는 LAC 를 외부에 열지 말고 그 PC 에서 SSH 터널을 만든 뒤 같은 주소를 여세요: ssh -N -L 18710:127.0.0.1:18710 $(id -un)@<이 서버 IP>
  - 시스템 변경(사용자·서비스·디스크 등)에 필요한 root 헬퍼는 root 단계라 직접 실행하세요:
        sudo bash scripts/setup-privileged.sh      # 확인: ./run.sh status
