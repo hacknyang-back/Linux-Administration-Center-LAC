@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { t, addStrings } from '../i18n.js';
-import { h, clear, icon, pageHead, tabs, dataTable, card, loading, cmdLine, toast, fmt, kv, sourceLine } from '../ui.js';
+import { h, clear, icon, pageHead, tabs, dataTable, card, loading, cmdLine, shq, toast, fmt, kv, sourceLine } from '../ui.js';
 import { runAction } from '../actions.js';
 import { every } from '../visible.js';
 
@@ -95,7 +95,7 @@ export async function render(root, ctx) {
       try {
         const d = await api.get('/api/logs', f);
         table.setRows(d.entries.map((e, k) => ({ ...e, k })));
-        clear(cmd, h('div', { style: { padding: '8px 12px 0' } }, cmdLine(d.command.map(a => /\s|\|/.test(a) ? `'${a}'` : a).join(' '))));
+        clear(cmd, h('div', { style: { padding: '8px 12px 0' } }, cmdLine(d.command.map(shq).join(' '))));
         if (d.stderr && !d.entries.length) toast('journalctl', d.stderr, 'warn');
       } catch (e) { toast(t('status.failed'), e.detail, 'error'); }
     }
@@ -115,7 +115,7 @@ export async function render(root, ctx) {
     async function show(f) {
       clear(view, loading());
       const r = await api.get('/api/logs/file', { path: f.path, lines: 400 });
-      clear(view, card(f.path, h('div', cmdLine(`tail -n 400 ${f.path}`), h('pre.code', { style: { maxHeight: '620px' } }, r.content || r.error)), { iconName: 'file' }));
+      clear(view, card(f.path, h('div', cmdLine(`tail -n 400 -- ${shq(f.path)}`), h('pre.code', { style: { maxHeight: '620px' } }, r.content || r.error)), { iconName: 'file' }));
     }
   }
   async function maint() {
