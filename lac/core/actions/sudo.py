@@ -7,13 +7,14 @@ NOPASSWD is offered only for a list of commands, never for ALL.
 """
 from __future__ import annotations
 
+import os
 import re
 
 from .. import managed
 from .. import policy
 from .. import validators as V
 from ..registry import Action, Check, Guard, Param, Step, T, register
-from ..remote import command_step
+from ..remote import command_step, root_argv
 
 DIR = "/etc/sudoers.d"
 CMD_RE = re.compile(r"/[A-Za-z0-9/._+-]{1,200}")
@@ -39,6 +40,14 @@ def lac_files(ex) -> list[str]:
         return []
 
 
+def has_rule(ctx, user: str) -> bool:
+    """Is there a LAC sudoers file for this name? Where only root may list the folder, root is asked."""
+    try:
+        return any((e["name"] if isinstance(e, dict) else e) == f"lac-user-{user}" for e in ctx.executor.list_dir(DIR))
+    except OSError:
+        return ctx.executor.run(root_argv(ctx, ["test", "-e", path(user)])).returncode == 0
+
+
 def _user(v, ctx):
     v = _uname(v)
     info = policy.user_info(v, ctx)
@@ -56,6 +65,8 @@ def _commands(v, ctx):
             raise V.ValidationError("commands", f"{c}: absolute path of a program, e.g. /usr/bin/systemctl")
         if not ctx.executor.exists(c):
             raise V.ValidationError("commands", f"{c} does not exist on this server")
+        if c.endswith("/") or ctx.executor.is_dir(c):      # sudoers(5): a folder means every program in it
+            raise V.ValidationError("commands", f"{c} is a folder: sudo would allow every program in it. Name the program itself")
     return ",".join(cmds)
 
 
@@ -72,6 +83,38 @@ def _validate_args(a, ctx):
         raise V.ValidationError("nopasswd", "NOPASSWD is only allowed for a list of commands, not for ALL")
 
 
+# Programs that start other programs or write any file: allowed as root, each of them is as good as ALL. Not a complete list.
+AS_GOOD_AS_ALL = re.compile(r"(ba|da|z|k|c|tc|fi)?sh|env|sudo|su|vi|vim.*|view|nano|ed|emacs.*|less|more|man|find|xargs|[gmn]?awk|sed|perl.*|python[0-9.]*|"
+                            r"ruby.*|php.*|node|lua.*|tar|rsync|ssh|scp|cp|mv|dd|tee|install|ln|chmod|chown|mount|docker|podman|apt|apt-get|dpkg|gdb|strace|nmap|git|make|systemctl|journalctl")
+
+
+def _program_guards(a, ctx) -> list[Guard]:
+    """The rule holds for whatever is at that path when it is used: nobody but root may be able to change what is there."""
+    out, strong = [], []
+    for c in a["commands"].split(","):
+        try:
+            who = policy.replaceable(ctx.executor, c)
+            real = ctx.executor.realpath(c)
+            st = ctx.executor.stat(real, follow=True)
+        except OSError:
+            return [Guard("deny", T(f"LAC could not check who can change {c}.", f"{c} 를 누가 바꿀 수 있는지 확인하지 못했습니다."))]
+        if who:
+            out.append(Guard("deny", T(f"{who} can be changed by accounts other than root, so what {c} does as root would be their decision. "
+                                       "Put the program into a folder that only root can change (for example /usr/local/sbin), owned by root and "
+                                       "not writable for others.",
+                                       f"{who} 는 root 가 아닌 계정도 바꿀 수 있어서, {c} 가 root 로 무엇을 할지를 그 계정이 정하게 됩니다. root 만 바꿀 수 있는 "
+                                       "폴더(예: /usr/local/sbin)에 root 소유로, 다른 계정이 쓸 수 없게 두세요.")))
+        elif st["type"] != "file" or not int(st["mode_octal"], 8) & 0o111:
+            out.append(Guard("deny", T(f"{c} is not a program.", f"{c} 는 실행할 수 있는 프로그램이 아닙니다.")))
+        elif any(AS_GOOD_AS_ALL.fullmatch(os.path.basename(x)) for x in (c, real)):
+            strong.append(c)
+    if strong and not out:
+        n = ", ".join(strong)
+        out.append(Guard("warn", T(f"{n} can start other programs or change any file, so as root this is as much as every command.",
+                                   f"{n} 는 다른 프로그램을 실행하거나 아무 파일이나 바꿀 수 있어서, root 로 허용하면 모든 명령을 허용하는 것과 같습니다.")))
+    return out
+
+
 def _grant_guards(a, ctx):
     _validate_args(a, ctx)
     g = policy.account_guards(a["user"], ctx, T("It gets root rights through sudo.", "sudo 로 root 권한을 얻게 됩니다."))
@@ -81,6 +124,7 @@ def _grant_guards(a, ctx):
     else:
         g.append(Guard("confirm", T(f"Adds '{rule(a)}' as {path(a['user'])}." + (" NOPASSWD: no password is asked." if a["nopasswd"] else ""),
                                     f"{path(a['user'])} 에 '{rule(a)}' 를 씁니다." + (" NOPASSWD: 비밀번호를 묻지 않습니다." if a["nopasswd"] else ""))))
+        g += _program_guards(a, ctx)
     return g
 
 

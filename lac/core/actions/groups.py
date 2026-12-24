@@ -49,6 +49,12 @@ def _system_group_guard(name, ctx, what):
     return out
 
 
+def _priv_name_guard(name, ctx):
+    """A group that gets one of these names gets its rights: sudo rules and programs know groups by name."""
+    return policy.group_guard(name, ctx, T("Sudo rules and system programs know it by its name, so its members get elevated rights.",
+                                           "sudo 규칙과 시스템 프로그램은 그룹을 이름으로 알아보므로 멤버가 높은 권한을 얻습니다."))
+
+
 register(Action(
     id="group.create", area="groups", title=T("Create group", "그룹 생성"), risk="low", privileged=True,
     commands=["groupadd", "getent"],
@@ -65,6 +71,7 @@ register(Action(
     + ([command_step(ctx, ["gpasswd", "-M", ",".join(a["members"]), a["group"]], become=True)] if a["members"] else []),
     verify=lambda a, ctx: [check_contains(T("Group exists", "그룹 존재 확인"), ["getent", "group", a["group"]], f"{a['group']}:")]
     + [check_contains(T(f"{m} is a member", f"{m} 멤버 확인"), ["id", "-nG", m], a["group"], word=True) for m in a["members"]],
+    guards=lambda a, ctx: _priv_name_guard(a["group"], ctx),
 ))
 
 
@@ -91,7 +98,8 @@ register(Action(
     precheck=lambda a, ctx: None if _gmod_plan(a, ctx) else T("Nothing to change.", "변경할 내용이 없습니다."),
     verify=lambda a, ctx: [check_contains(T("Group entry", "그룹 항목 확인"), ["getent", "group", a["new_name"] or a["group"]],
                                           f"{a['new_name'] or a['group']}:{'x'}:{a['gid'] if a['gid'] else ''}")],
-    guards=lambda a, ctx: _system_group_guard(a["group"], ctx, T("Changing it may break software.", "변경하면 소프트웨어가 동작하지 않을 수 있습니다.")),
+    guards=lambda a, ctx: _system_group_guard(a["group"], ctx, T("Changing it may break software.", "변경하면 소프트웨어가 동작하지 않을 수 있습니다."))
+    + _priv_name_guard(a["new_name"], ctx),
 ))
 
 
