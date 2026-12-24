@@ -208,7 +208,7 @@ ssh -N -L 18710:127.0.0.1:18710 사용자이름@서버IP
 
 ## 문서
 
-[설치](docs/INSTALLATION.md) · [업그레이드·롤백](docs/UPGRADE.md) · [배포·운영](docs/DEPLOYMENT.md) · [화면 디자인](docs/DESIGNS.md) · [성능](docs/PERFORMANCE.md) · [문제 해결](TROUBLESHOOTING.md) · [서비스 콘솔](docs/SERVICE_CONSOLES.md) · [편집기](docs/EDITOR_GUIDE.md) · [토폴로지](docs/TOPOLOGY.md) · [통합 대시보드](docs/FLEET_OVERVIEW.md) · [강사 가이드](docs/INSTRUCTOR_GUIDE.md) · [개발 역사](docs/DEVELOPMENT_JOURNEY.md) · [검증 기록](VERIFICATION.md) · [변경 이력](CHANGELOG.md)
+[설치](docs/INSTALLATION.md) · [업그레이드·롤백](docs/UPGRADE.md) · [배포·운영](docs/DEPLOYMENT.md) · [화면 디자인](docs/DESIGNS.md) · [성능](docs/PERFORMANCE.md) · [문제 해결](TROUBLESHOOTING.md) · [서비스 콘솔](docs/SERVICE_CONSOLES.md) · [편집기](docs/EDITOR_GUIDE.md) · [토폴로지](docs/TOPOLOGY.md) · [통합 대시보드](docs/FLEET_OVERVIEW.md) · [강사 가이드](docs/INSTRUCTOR_GUIDE.md) · [개발 역사](docs/DEVELOPMENT_JOURNEY.md) · [고친 약점으로 배우기](docs/SECURITY_LESSONS.md) · [검증 기록](VERIFICATION.md) · [변경 이력](CHANGELOG.md)
 
 개발: `./install.sh --with-tests` 뒤 `.venv/bin/python -m pytest -q tests`, `python3 scripts/check_i18n.py`.
 

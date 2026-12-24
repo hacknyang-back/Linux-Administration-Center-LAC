@@ -204,7 +204,7 @@ For v1.1.0: 6 of 10 areas pass, 1 needs a retest and 3 were not run (DAST, malwa
 
 ## Documentation
 
-Most documents are in Korean: [installation](docs/INSTALLATION.md) · [upgrade](docs/UPGRADE.md) · [deployment](docs/DEPLOYMENT.md) · [troubleshooting](TROUBLESHOOTING.md) · [service consoles](docs/SERVICE_CONSOLES.md) · [editor](docs/EDITOR_GUIDE.md) · [topology](docs/TOPOLOGY.md) · [instructor guide](docs/INSTRUCTOR_GUIDE.md) · [development history](docs/DEVELOPMENT_JOURNEY.md) · [verification](VERIFICATION.md) · [changelog](CHANGELOG.md)
+Most documents are in Korean: [installation](docs/INSTALLATION.md) · [upgrade](docs/UPGRADE.md) · [deployment](docs/DEPLOYMENT.md) · [troubleshooting](TROUBLESHOOTING.md) · [service consoles](docs/SERVICE_CONSOLES.md) · [editor](docs/EDITOR_GUIDE.md) · [topology](docs/TOPOLOGY.md) · [instructor guide](docs/INSTRUCTOR_GUIDE.md) · [development history](docs/DEVELOPMENT_JOURNEY.md) · [learning from fixed weaknesses](docs/SECURITY_LESSONS.md) · [verification](VERIFICATION.md) · [changelog](CHANGELOG.md)
 
 Development: `./install.sh --with-tests`, then `.venv/bin/python -m pytest -q tests` and `python3 scripts/check_i18n.py`.
 

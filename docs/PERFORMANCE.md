@@ -136,7 +136,7 @@ DOMContentLoaded 는 오히려 10 ms 늘었다. 원인을 분리해 재지는 �
 - **Classic 이 v1.1.0 보다 약간 무거워 보인 것(B)**: 헬퍼 없이 같은 조건으로 번갈아 6회씩 비교했다. 처음 열기 DCL 77 대 83 ms, FCP 196 대 224 ms, 전송 2.68 대 2.76 MB(+4 요청, +83 KB), 브라우저 PSS 289 대 296 MB, DOM 노드 1448 대 1486. **순회 시간(3066 대 3077 ms), 유휴 CPU(4.5 대 4.4 %), 서버 CPU, 요청 수는 같다.** 즉 늘어난 것은 로드 시 공용 CSS/JS(새 디자인 코드와 선택기)뿐이고 실행 중 비용은 아니다. 유휴 CPU 는 v1.1.0 에도 같았다.
 - **토폴로지가 175–189 ms 느리던 것(C)**: 헬퍼 없이 같은 조건으로 비교하면 v1.1.0 329 ms, HEAD 329 ms — **같다**. 이전 비교는 헬퍼가 있는 서버와 없는(또는 버전이 맞지 않아 root 읽기를 건너뛰는) 서버를 비교했을 가능성이 크다. 새 코드가 root 읽기를 실제로 하고(≈100 ms/건) 관계 조회가 순차였던 것이 겹친 것으로 설명된다. 지금은 부하가 병렬이고 핑이 줄어 헬퍼 있는 상태에서 758 → 377 ms. 관계·상태 값은 바꾸지 않았다(`equiv.py`: `/api/topology`, `/api/infra/relations` 동일).
 
-> **2026-12-25**: 위 측정은 v1.2.0 의 세 디자인에 대한 것이다. 지금은 공통 기반 HSF 1.3.0 의 네 디자인과 Orbit 이고, Orbit·아레나·한 화면의 CSS 는 고른 때만 받는다(`designs.css` 48 → 31 KB). `test_classic_is_left_alone` 은 `test_what_is_fetched_on_demand_stays_inside_its_design` 과 `test_component_rules_name_their_design` 으로 바뀌었다. 바뀐 뒤의 크기와 실행 시간은 [DESIGNS.md](DESIGNS.md) §5 에 있다. 처음 열 때 받는 CSS·JS 가 gzip 기준 18~24 KB **늘었다**. 브라우저에서 잰 값(FCP, 유휴 CPU, 메모리)은 이 변경 뒤 다시 재지 않았다(**NOT RUN**).
+> **2026-12-25**: 위 측정은 v1.2.0 의 세 디자인에 대한 것이다. 지금은 공통 기반 HSF 1.3.0 의 네 디자인과 Orbit 이고, Orbit·아레나·한 화면의 CSS 는 고른 때만 받는다(`designs.css` 48 → 31 KB). `test_classic_is_left_alone` 은 `test_what_is_fetched_on_demand_stays_inside_its_design` 과 `test_component_rules_name_their_design` 으로 바뀌었다. 바뀐 뒤의 크기와 실행 시간은 [DESIGNS.md](DESIGNS.md) §5 에 있다. 처음 열 때 받는 CSS·JS 가 gzip 기준 19~24 KB **늘었다**. 브라우저에서 잰 값(FCP, 유휴 CPU, 메모리)은 이 변경 뒤 다시 재지 않았다(**NOT RUN**).
 
 ## 6. 정확성 검증
 
