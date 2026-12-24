@@ -1,6 +1,7 @@
 """systemd service, process and package actions."""
 from __future__ import annotations
 
+import re
 import time
 
 from .. import policy
@@ -8,6 +9,7 @@ from .. import validators as V
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import ansible_step, command_step
 from .common import check_contains
+from .storage import SYSTEM_MOUNTS
 
 # Ansible module arguments per systemctl verb (remote servers)
 SVC_ANSIBLE = {"start": {"state": "started"}, "stop": {"state": "stopped"}, "restart": {"state": "restarted"},
@@ -22,14 +24,37 @@ def _unit(v, ctx):
     return v
 
 
+def _names(ctx, unit) -> tuple[set[str], str]:
+    """Every name systemd has for this unit (display-manager.service is gdm3.service) and, for a .mount unit, its mount point."""
+    kv = {}
+    for ln in ctx.executor.run(["systemctl", "show", "-p", "Id", "-p", "Names", "-p", "Where", unit]).stdout.splitlines():
+        k, eq, v = ln.partition("=")
+        if eq:
+            kv[k] = v.strip()
+    return {unit, kv.get("Id") or unit, *kv.get("Names", "").split()}, kv.get("Where", "")
+
+
 def _svc_guards(verb):
     def g(a, ctx):
         u = a["unit"]
-        if u in ("lac.service",) and verb in ("stop", "disable", "mask"):
+        names, where = _names(ctx, u)
+        also = f" ({', '.join(sorted(names - {u}))})" if names - {u} else ""
+        if "lac.service" in names and verb in ("stop", "disable", "mask"):
             return [Guard("retype", T("This stops LAC itself.", "LAC 자체가 중지됩니다."), retype=u)]
-        if u in policy.CRITICAL_SERVICES and verb in ("stop", "restart", "disable", "mask"):
-            return [Guard("retype", T(f"{u} is a critical service. '{verb}' may cut access or break the desktop.",
-                                      f"{u} 는 핵심 서비스입니다. '{verb}' 는 접속이 끊기거나 데스크톱이 멈출 수 있습니다."), retype=u)]
+        if verb in ("start", "restart", "enable") and names & policy.POWER_UNITS:
+            return [Guard("retype", T(f"{u}{also} switches this machine off, restarts it, puts it to sleep or ends its services: every connection is "
+                                      "cut, and after a shutdown somebody has to switch it on again at the machine."
+                                      + (" Enabling it does that at every boot." if verb == "enable" else ""),
+                                      f"{u}{also} 는 이 컴퓨터를 끄거나, 다시 시작하거나, 절전으로 바꾸거나, 서비스를 모두 끝냅니다. 접속이 모두 끊기고, 꺼진 뒤에는 "
+                                      "그 컴퓨터 앞에서 다시 켜야 합니다." + (" 자동 시작으로 두면 부팅할 때마다 그렇게 됩니다." if verb == "enable" else "")), retype=u)]
+        if verb not in ("stop", "restart", "disable", "mask"):
+            return []
+        if where in SYSTEM_MOUNTS:
+            return [Guard("retype", T(f"{u} is the mount of {where}: '{verb}' takes the files there away from running programs.",
+                                      f"{u} 는 {where} 의 마운트입니다. '{verb}' 하면 실행 중인 프로그램이 그 파일들을 쓰지 못합니다."), retype=u)]
+        if names & policy.CRITICAL_SERVICES or any(policy.USER_MANAGER.fullmatch(n) for n in names):
+            return [Guard("retype", T(f"{u}{also} is a critical service. '{verb}' may cut access or break the desktop.",
+                                      f"{u}{also} 는 핵심 서비스입니다. '{verb}' 는 접속이 끊기거나 데스크톱이 멈출 수 있습니다."), retype=u)]
         return []
     return g
 
@@ -249,10 +274,32 @@ register(Action(
 APT_ENV = {"DEBIAN_FRONTEND": "noninteractive", "APT_LISTCHANGES_FRONTEND": "none"}
 
 
-def _pkgs(v, ctx):
-    if not v:
-        raise V.ValidationError("packages", "select at least one package")
-    return [V.package(p) for p in v]
+def _exact(p, ctx, installed: bool) -> str:
+    """apt reads a name that it does not know as a pattern when it holds a '.', and "NAME+" as "install NAME": `apt-get remove sud.`
+    removes sudo. Such a name must be a package's own name."""
+    p = V.package(p)
+    name = p.split(":")[0]
+    if "." in name or "+" in name:
+        r = ctx.executor.run(["dpkg-query", "-W", "-f=${Package}\n", "--", p] if installed else ["apt-cache", "pkgnames", name])
+        if name not in r.stdout.splitlines():
+            raise V.ValidationError("packages", f"no package is called {name}, and apt would read the name as a pattern for others")
+    return p
+
+
+def _pkgs(installed: bool):
+    def check(v, ctx):
+        if not v:
+            raise V.ValidationError("packages", "select at least one package")
+        return [_exact(p, ctx, installed) for p in v]
+    return check
+
+
+def _would_remove(ctx, args: list[str]) -> list[str] | None:
+    """Names of the packages that `apt-get ARGS` removes, from apt's own simulation (-s needs no root). None: apt gave no answer."""
+    r = ctx.executor.run(["apt-get", "-s", *args], timeout=120)
+    if r.returncode != 0:
+        return None
+    return list(dict.fromkeys(m.split(":")[0] for m in re.findall(r"^(?:Remv|Purg) (\S+)", r.stdout, re.M)))
 
 
 def _pkg_status_checks(pkgs, installed: bool):
@@ -266,21 +313,37 @@ def _pkg_status_checks(pkgs, installed: bool):
     return out
 
 
-def _remove_guards(a, ctx):
-    ess = [p for p in a["packages"] if p.split(":")[0] in policy.ESSENTIAL_PACKAGES]
+def _loss_guard(asked: list[str], gone: list[str], what: dict) -> Guard:
+    ess = [p for p in dict.fromkeys(asked + gone) if p in policy.ESSENTIAL_PACKAGES]
+    more = [p for p in gone if p not in asked]
+    en = f" apt also removes {len(more)} other package(s): {', '.join(more[:20])}{' …' if len(more) > 20 else ''}." if more else ""
+    ko = f" apt 가 다른 패키지 {len(more)}개도 제거합니다: {', '.join(more[:20])}{' …' if len(more) > 20 else ''}." if more else ""
     if ess:
-        return [Guard("retype", T(f"Essential package(s): {', '.join(ess)}. Removing them can break the system or cut access.",
-                                  f"필수 패키지: {', '.join(ess)}. 제거하면 시스템이 손상되거나 접속이 끊길 수 있습니다."),
-                      retype=ess[0])]
-    return [Guard("confirm", T("Remove packages (configuration files are kept unless purge).",
-                               "패키지를 제거합니다 (purge 가 아니면 설정 파일은 유지)."))]
+        return Guard("retype", T(f"Essential package(s): {', '.join(ess)}. Removing them can break the system or cut access.{en}",
+                                 f"필수 패키지: {', '.join(ess)}. 제거하면 시스템이 손상되거나 접속이 끊길 수 있습니다.{ko}"), retype=ess[0])
+    return Guard("confirm", T(what["en"] + en, what["ko"] + ko))
+
+
+def _remove_guards(a, ctx):
+    asked = [p.split(":")[0] for p in a["packages"]]
+    gone = _would_remove(ctx, ["purge" if a["purge"] else "remove", "--", *a["packages"]])
+    g = _loss_guard(asked, gone or [], T("Remove packages (configuration files are kept unless purge).", "패키지를 제거합니다 (purge 가 아니면 설정 파일은 유지)."))
+    if gone is None and g.level != "retype":
+        return [Guard("retype", T("apt could not say what else would be removed with them (apt-get -s failed).",
+                                  "함께 제거될 다른 패키지를 apt 가 알려 주지 못했습니다 (apt-get -s 실패)."), retype=a["packages"][0])]
+    return [g]
+
+
+def _install_guards(a, ctx, option="--no-install-recommends"):
+    gone = _would_remove(ctx, ["install", option, "--", *a["packages"]])
+    return [_loss_guard([], gone, T("These packages conflict with installed ones.", "설치된 패키지와 충돌합니다."))] if gone else []
 
 
 register(Action(
     id="package.install", area="packages", title=T("Install packages", "패키지 설치"), risk="medium", privileged=True,
     commands=["apt-get", "dpkg-query"],
     summary=T("apt-get install -y installs packages and their dependencies.", "apt-get install -y 로 패키지와 의존성을 설치합니다."),
-    params=[Param("packages", kind="list", required=True, validate=_pkgs)],
+    params=[Param("packages", kind="list", required=True, validate=_pkgs(False))], guards=_install_guards,
     plan=lambda a, ctx: [Step(["apt-get", "install", "-y", "--no-install-recommends", "--"] + a["packages"], env=APT_ENV, timeout=1800)],
     verify=lambda a, ctx: _pkg_status_checks(a["packages"], True),
     remote=lambda a, ctx: [ansible_step(ctx, "ansible.builtin.apt", {"name": a["packages"], "state": "present",
@@ -290,7 +353,7 @@ register(Action(
     id="package.remove", area="packages", title=T("Remove packages", "패키지 제거"), risk="high", privileged=True,
     commands=["apt-get", "dpkg-query"],
     summary=T("apt-get remove -y removes packages (purge also deletes their config).", "apt-get remove -y 로 패키지를 제거합니다 (purge 는 설정까지 삭제)."),
-    params=[Param("packages", kind="list", required=True, validate=_pkgs), Param("purge", kind="bool", default=False)],
+    params=[Param("packages", kind="list", required=True, validate=_pkgs(True)), Param("purge", kind="bool", default=False)],
     plan=lambda a, ctx: [Step(["apt-get", "purge" if a["purge"] else "remove", "-y", "--"] + a["packages"], env=APT_ENV, timeout=1800)],
     verify=lambda a, ctx: _pkg_status_checks(a["packages"], False),
     guards=_remove_guards,
@@ -316,7 +379,7 @@ register(Action(
     commands=["apt-get"],
     summary=T("apt-get install --only-upgrade upgrades the selected packages; without selection, apt-get upgrade upgrades all.",
               "apt-get install --only-upgrade 로 선택 패키지를, 선택이 없으면 apt-get upgrade 로 전체를 업그레이드합니다."),
-    params=[Param("packages", kind="list", default=[], validate=lambda v, c: [V.package(p) for p in v])],
+    params=[Param("packages", kind="list", default=[], validate=lambda v, c: [_exact(p, c, True) for p in v])],
     plan=lambda a, ctx: [Step(["apt-get", "install", "-y", "--only-upgrade", "--"] + a["packages"], env=APT_ENV, timeout=3600)]
     if a["packages"] else [Step(["apt-get", "upgrade", "-y"], env=APT_ENV, timeout=3600)],
     remote=lambda a, ctx: [ansible_step(ctx, "ansible.builtin.apt", {"name": a["packages"], "state": "latest", "only_upgrade": True}
@@ -324,7 +387,7 @@ register(Action(
     verify=_upgrade_verify,
     precheck=lambda a, ctx: None if (set(a["packages"]) & _upgradable(ctx.executor) if a["packages"] else _upgradable(ctx.executor) - _held(ctx.executor))
     else T("Nothing to upgrade (apt list --upgradable; held packages are kept back).", "업그레이드할 것이 없습니다 (apt list --upgradable; 고정된 패키지는 제외)."),
-    guards=lambda a, ctx: ([] if a["packages"] else [Guard("confirm", T("Upgrade ALL upgradable packages.", "업그레이드 가능한 모든 패키지를 업그레이드합니다."))])
+    guards=lambda a, ctx: (_install_guards(a, ctx, "--only-upgrade") if a["packages"] else [Guard("confirm", T("Upgrade ALL upgradable packages.", "업그레이드 가능한 모든 패키지를 업그레이드합니다."))])
     + [Guard("warn", T(f"Held (apt-mark hold): {', '.join(sorted(h))} — apt keeps them back"
                        + ("; naming one explicitly makes apt-get refuse ('Held packages were changed')." if a["packages"] else "."),
                        f"고정됨 (apt-mark hold): {', '.join(sorted(h))} — apt 가 업그레이드하지 않습니다"
