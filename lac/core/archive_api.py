@@ -65,13 +65,18 @@ def walk_files(base: str, names: list[str]) -> dict[str, str]:
     return out
 
 
+def new_private(path: str):
+    """A new file for an archive: only the owner may read it, and a file, link or pipe that already has the name is never opened."""
+    return os.fdopen(os.open(path, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "w+b")
+
+
 # ----------------------------------------------------------------- create
 def create_zip_aes(out: str, base: str, names: list[str], password: str, level: int) -> str:
     import pyzipper
     files = walk_files(base, names)
     comp = pyzipper.ZIP_DEFLATED if level > 0 else pyzipper.ZIP_STORED
-    with pyzipper.AESZipFile(out, "w", compression=comp, compresslevel=level or None,
-                             encryption=pyzipper.WZ_AES) as zf:
+    with new_private(out) as fh, pyzipper.AESZipFile(fh, "w", compression=comp, compresslevel=level or None,
+                                                     encryption=pyzipper.WZ_AES) as zf:
         zf.setpassword(password.encode())
         zf.setencryption(pyzipper.WZ_AES, nbits=256)
         for rel, ab in sorted(files.items()):
@@ -84,8 +89,8 @@ def create_7z(out: str, base: str, names: list[str], password: str | None, level
     filters = [{"id": py7zr.FILTER_LZMA2, "preset": max(0, min(9, level))}]
     if password:
         filters.append({"id": py7zr.FILTER_CRYPTO_AES256_SHA256})
-    with py7zr.SevenZipFile(out, "w", password=password or None, filters=filters,
-                            header_encryption=bool(password)) as z:
+    with new_private(out) as fh, py7zr.SevenZipFile(fh, "w", password=password or None, filters=filters,
+                                                    header_encryption=bool(password)) as z:
         for n in names:
             z.writeall(os.path.join(base, n), n) if os.path.isdir(os.path.join(base, n)) else z.write(os.path.join(base, n), n)
     return f"wrote {out} ({'AES-256 + encrypted headers' if password else 'LZMA2'})"
@@ -204,11 +209,16 @@ def roundtrip_check(archive: str, base: str, names: list[str], password: str | N
     with tempfile.TemporaryDirectory(prefix="lac-verify-") as tmp:
         fmt = detect(archive)
         try:
-            if fmt in ("zip", "7z"):
+            if fmt == "7z":              # links stay out of it: one that leads out of the folder is refused here, and it has no content
+                import py7zr
+                with py7zr.SevenZipFile(archive, password=password or None) as z:
+                    z.extract(tmp, targets=sorted(originals)) if originals else None
+            elif fmt == "zip":
                 extract_api(archive, tmp, password)
             else:
                 with tarfile.open(archive) as tf:
-                    tf.extractall(tmp, filter="data") if hasattr(tarfile, "data_filter") else tf.extractall(tmp)
+                    plain = [m for m in tf.getmembers() if m.isfile() or m.isdir() or m.islnk()]
+                    tf.extractall(tmp, plain, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
         except Exception as e:  # noqa: BLE001
             return False, f"test extraction failed: {e}"
         lines, ok = [], True

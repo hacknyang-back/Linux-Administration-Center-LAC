@@ -54,7 +54,7 @@ def test_round_trip_never_exposes_the_folder(box, tmp_path):
     r = run.run("gpg.encrypt", {"sources": [str(src)], "dest_dir": str(dest), "passphrase": "abc 12345"})
     assert r.status == "success", (r.message, [c.output for c in r.checks])
     assert not ex.seen and [p.name for p in dest.iterdir()] == ["private.tar.gpg"]
-    r = run.run("gpg.decrypt", {"source": str(dest / "private.tar.gpg"), "dest_dir": str(dest), "passphrase": "abc 12345"})
+    r = run.run("gpg.decrypt", {"source": str(dest / "private.tar.gpg"), "dest_dir": str(dest), "passphrase": "abc 12345"}, confirm=True)
     assert r.status == "success", r.message
     assert not ex.seen and sorted(p.name for p in dest.iterdir()) == ["private", "private.tar.gpg"]
     assert (dest / "private" / "s.txt").read_text() == "TOP-SECRET"

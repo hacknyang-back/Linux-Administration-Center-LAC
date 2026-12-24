@@ -11,24 +11,21 @@ from __future__ import annotations
 
 import os
 import secrets
+import tarfile
 
+from .. import archive_api as A
 from .. import policy
 from .. import validators as V
 from ..models import MASK
-from ..registry import Action, Check, Guard, Param, Step, T, register
+from ..registry import Action, Check, Guard, Param, Step, T, register, tr
 from ..remote import command_step, secret_file
-from .archive import _dest_dir, _sources
+from .archive import _real_dest, _some, _sources, lac_data_guard, landing
 
 GPG_BASE = ["gpg", "--batch", "--yes", "--quiet", "--pinentry-mode", "loopback", "--passphrase-fd", "0", "--no-symkey-cache"]
 
 
 def _remote(ctx) -> bool:
     return getattr(ctx.executor, "remote", False)
-
-
-def _real_dest(v, ctx):
-    """The folder without links on the way: what was checked for other accounts is then what the commands use."""
-    return ctx.executor.realpath(_dest_dir(v, ctx))
 
 
 def _outputs(a, ctx) -> list[tuple[str, str, bool]]:
@@ -277,12 +274,58 @@ def _dec_target(a, ctx) -> str:
     return os.path.join(_work_dir(a, ctx), os.path.basename(_dec_out(a))) if _dec_uses_tar(a) else _gpg_out(a, ctx, _dec_out(a))
 
 
+# What the decrypted tar holds is known only now, after the question to the user. Nothing that is there is ever replaced: if one of the
+# files exists, nothing is unpacked at all. (tar --keep-old-files alone would stop in the middle and say only "File exists".)
+CHECK_TAR_PY = r'''import os,sys,tarfile
+t,d=sys.argv[1:3]
+try:m=tarfile.open(t).getmembers()
+except (OSError,tarfile.TarError,EOFError) as e:sys.exit("%s: not a readable tar: %s"%(os.path.basename(t),e))
+bad=[x.name for x in m if x.name.startswith("/") or ".." in x.name.split("/")]
+if bad:sys.exit("unsafe member paths: "+", ".join(bad[:10]))
+old=[x.name for x in m if os.path.lexists(os.path.join(d,x.name)) and not (x.isdir() and os.path.isdir(os.path.join(d,x.name)))]
+if old:sys.exit("%d file(s) already exist in %s, nothing was unpacked: %s / 이미 있는 파일이 있어 아무것도 풀지 않았습니다"%(len(old),d,", ".join(old[:5])))
+print(len(m),"entries, none of them exists yet")'''
+CHECK_NOTE = T("Before unpacking: would any of the files replace one that is there?", "풀기 전에 이미 있는 파일을 바꾸게 되는지 확인합니다")
+
+
+def _unpack(a, tar) -> list[str]:
+    return ["tar", "--keep-old-files", "-xf", tar, "-C", a["dest_dir"], "--no-same-owner"]
+
+
+def _check_tar(a, ctx, tar):
+    """CHECK_TAR_PY on this machine, where LAC's own data must stay out of reach too."""
+    def api():
+        dest = a["dest_dir"]
+        try:
+            ms = A.list_members(tar)
+        except (OSError, tarfile.TarError, EOFError) as e:
+            raise RuntimeError(f"{os.path.basename(tar)}: not a readable tar: {e}")
+        names = [m["name"] for m in ms]
+        if bad := [n for n in names if n.startswith("/") or ".." in n.split("/")]:
+            raise RuntimeError(f"unsafe member paths: {_some(bad)}")
+        mine, outside = landing(ctx, dest, names, [m["name"] for m in ms if m["method"] == "symlink"])
+        if mine:
+            raise RuntimeError(tr(lac_data_guard(mine).message, ctx.lang))
+        if outside:
+            raise RuntimeError(tr(T(f"A link in {dest} leads out of it, nothing was unpacked: {_some(outside)}. Choose another folder.",
+                                    f"{dest} 안의 링크가 폴더 밖을 가리켜 아무것도 풀지 않았습니다: {_some(outside)}. 다른 폴더를 고르세요."), ctx.lang))
+        old = [m["name"] for m in ms if os.path.lexists(p := os.path.join(dest, m["name"])) and not (m["dir"] and os.path.isdir(p))]
+        if old:
+            raise RuntimeError(tr(T(f"{len(old)} file(s) already exist in {dest}, nothing was unpacked: {_some(old)}. "
+                                    "Choose an empty folder, or move them away first.",
+                                    f"{dest} 에 같은 이름의 파일이 {len(old)}개 있어 아무것도 풀지 않았습니다: {_some(old)}. "
+                                    "빈 폴더를 고르거나 먼저 다른 곳으로 옮기세요."), ctx.lang))
+        return f"{len(names)} entries, none of them exists in {dest} yet"
+    return api
+
+
 def _dec_plan(a, ctx):
     out, private = _dec_target(a, ctx), _staged(a, ctx) or _dec_uses_tar(a)
     steps = [Step(["mkdir", "-m", "700", "--", _work_dir(a, ctx)], note=PRIVATE_NOTE)] if private else []
     steps.append(Step(GPG_BASE + ["-o", out, "-d", "--", a["source"]], stdin=a["passphrase"], stdin_display=MASK, timeout=3600))
     if _dec_uses_tar(a):
-        steps.append(Step(["tar", "-xf", out, "-C", a["dest_dir"], "--no-same-owner"], timeout=3600))
+        steps += [Step(api=_check_tar(a, ctx, out), api_label=f"tarfile: is any entry already in {a['dest_dir']}?", note=CHECK_NOTE),
+                  Step(_unpack(a, out), timeout=3600)]
     elif private:
         steps += _place_steps(a, ctx, _dec_out(a))
     if private:
@@ -295,14 +338,17 @@ def _dec_remote(a, ctx):
     send, cleanup, pwfile = _passphrase_file(a, ctx, a["passphrase"])
     return [command_step(ctx, ["mkdir", "-m", "700", "--", _work_dir(a, ctx)]), *send,
             command_step(ctx, _gpg_remote(pwfile) + ["-o", out, "-d", "--", a["source"]]),
-            *[command_step(ctx, x) for x in ([["tar", "-xf", out, "-C", a["dest_dir"], "--no-same-owner"]] if _dec_uses_tar(a)
+            *[command_step(ctx, x) for x in ([["python3", "-I", "-c", CHECK_TAR_PY, out, a["dest_dir"]], _unpack(a, out)] if _dec_uses_tar(a)
                                              else _place(a, ctx, _dec_out(a)))],
             *_clean_remote(a, ctx, cleanup)]
 
 
 def _dec_guards(a, ctx):
     out = _dec_out(a)
-    if _dec_uses_tar(a) or not ctx.executor.exists(out):
+    if _dec_uses_tar(a):
+        return [Guard("confirm", T(f"The decrypted folder is unpacked into {a['dest_dir']}. If one of its files is already there, nothing is unpacked.",
+                                   f"복호화한 폴더를 {a['dest_dir']} 에 풉니다. 같은 이름의 파일이 하나라도 있으면 아무것도 풀지 않습니다."))]
+    if not ctx.executor.exists(out):
         return []
     return _link_guards(ctx, [out]) or [Guard("confirm", T(f"{out} exists and will be overwritten.", f"{out} 가 있어 덮어씁니다."))]
 
