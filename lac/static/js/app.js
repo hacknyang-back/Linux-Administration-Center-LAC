@@ -4,12 +4,13 @@ import { api, setCsrf, getTarget, setTarget } from './api.js';
 import { t, setLang, getLang, addStrings } from './i18n.js';
 import { h, clear, icon, drawer, closeDrawers, toast, cmdLine, statusBadge, fmt, setPageContext } from './ui.js';
 import { history, rollbackControls } from './actions.js';
-import { openPalette } from './palette.js';
 import { getDesign, getTheme, initLook, nextDesign, setDesign, toggleTheme } from './theme.js';
 import { buildFrame, designPicker } from './shell.js';
 import { SERVICES, serviceName } from './svc/catalog.js';
 
 addStrings({
+  'pal.trigger': ['Search or jump to…', '검색 또는 이동…'], 'pal.theme': ['Toggle light / dark theme', '라이트 / 다크 테마 전환'],   // used before palette.js is there
+  'pal.design': ['Switch to the next design', '다음 디자인으로 바꾸기'], 'pal.lang': ['Switch language (한국어 / English)', '언어 전환 (한국어 / English)'], 'pal.sidebar': ['Collapse / expand sidebar', '사이드바 접기 / 펼치기'],
   activity: ['Activity', '활동'], 'act.empty': ['Nothing has run yet. Every action you run appears here with its exact commands.', '아직 실행한 작업이 없습니다. 실행한 모든 작업이 정확한 명령과 함께 여기에 표시됩니다.'],
   live_preview: ['live preview', '실시간 미리보기'], 'sb.none': ['No commands run in this session yet', '이 세션에서 아직 실행한 명령이 없습니다'],
   'sb.last': ['Last command', '마지막 명령'], console: ['Console', '콘솔'],
@@ -136,6 +137,7 @@ function shell(keepMain = false) {
   if (keepMain && mainEl.contains(on)) on.focus({ preventScroll: true });      // moving the page took the keyboard away from the field it was in
   renderHelperBadge();
   renderLast(lastRun);
+  if (!keepMain) (window.requestIdleCallback || (f => setTimeout(f, 1500)))(() => paletteModule().catch(() => {}), { timeout: 5000 });
   if (!keepMain) api.get('/api/audit', { limit: 1 }).then(d => d.items[0] && renderLast(d.items[0])).catch(() => {});
 }
 window.addEventListener('lac:design', () => {
@@ -145,7 +147,11 @@ window.addEventListener('lac:design', () => {
   if (state.page?.redesign) state.page.redesign();     // a page composed differently per design (the server dashboard)
 });
 async function logout() { await api.post('/api/logout'); location.hash = ''; location.reload(); }
-function palette() {
+// Not part of the first screen, so not part of the first load: fetched once the screen is idle, or by the first use, whichever is earlier.
+const paletteModule = () => import('./palette.js');
+async function palette() {
+  let openPalette;
+  try { ({ openPalette } = await paletteModule()); } catch { return toast(t('server_unreachable'), '', 'error'); }
   openPalette({
     pages: NAV.flatMap(s => s.items.map(([id, ic]) => ({ label: t('nav.' + id), sub: t(s.section), icon: ic, href: `#/${id}` }))),
     commands: [{ label: t('pal.theme'), icon: 'moon', run: toggleTheme }, { label: t('pal.design'), sub: `${t('ds.' + getDesign())} → ${t('ds.' + nextDesign())}`, icon: 'palette', run: async () => { if (await setDesign(nextDesign()) === false) toast(t('ds.failed'), '', 'error'); } }, { label: t('pal.lang'), icon: 'globe', run: () => { setLang(getLang() === 'ko' ? 'en' : 'ko'); location.reload(); } },

@@ -4,7 +4,12 @@
 import { api, getTarget } from './api.js';
 import { t, addStrings } from './i18n.js';
 import { h, clear, icon, modal, cmdLine, debounce, toast, statusBadge, fmt } from './ui.js';
-import { pickPath } from './files.js';
+// The file browser is loaded by the first Browse button; when it cannot be loaded the path is typed instead.
+async function pickPath(opts) {
+  let files;
+  try { files = await import('./files.js'); } catch { toast(t('server_unreachable'), '', 'error'); return null; }
+  return files.pickPath(opts);
+}
 
 addStrings({
   'guard.changed': ['The situation has changed: read the warnings and confirm again', '상황이 바뀌었습니다. 경고를 읽고 다시 확인하세요'],

@@ -83,11 +83,15 @@ const S = {
   },
   async tools() {                       // every tool of the top bar works in this design
     const p = await start({ store: { 'lac.design': arg.design } }), orbit = arg.design === 'orbit', layout = LAYOUT[arg.design][0]; await settled(p, arg.design);
-    p.key('k', { ctrlKey: true }); assert.ok(p.$('.palette'), 'Ctrl+K'); assert.equal(p.$$('.palette').length, 1);
+    p.key('k', { ctrlKey: true }); p.key('k', { ctrlKey: true }); await until(() => p.$('.palette'), 'Ctrl+K'); await wait(30); assert.equal(p.$$('.palette').length, 1);   // its code comes with the first use
     const labels = p.$$('.palette .p-item').map(x => x.textContent); assert.ok(labels.some(x => x.includes('다음 디자인')));
     assert.equal(labels.some(x => x.includes('사이드바')), layout !== 'ember', 'folding is offered where the menu can fold');
     p.key('Escape'); assert.equal(p.$('.palette'), null);
-    p.$(orbit ? '.search-trigger' : '.hn-search').click(); assert.ok(p.$('.palette')); p.key('Escape');
+    p.$(orbit ? '.search-trigger' : '.hn-search').click(); await until(() => p.$('.palette')); p.key('Escape');
+    // Browse next to a path: the file browser comes with the first use too, and what is chosen lands in the field
+    const { buildForm } = await import(new URL('file://' + statics + '/js/actions.js')), form = buildForm([{ name: 'path', type: 'path', label: 'x', mode: 'dir', start: '/srv/' }]); p.d.body.append(form.el);
+    form.el.querySelector('button').click(); const pick = await until(() => p.$$('.modal button').find(b => /현재 폴더 사용/.test(b.textContent)), 'the file browser');
+    pick.click(); await until(() => form.values().path); assert.equal(form.values().path, '/srv/'); form.el.remove(); p.errors.length = 0;   // the listing itself is not prepared here
     p.$('.act-btn').click(); assert.match((await until(() => p.$('.drawer'))).textContent, /활동/);
     for (const b of [orbit ? '.tgt-chip' : '.hn-target', orbit ? '.host-card' : '.hn-server-card']) { p.$(b).click(); await until(() => /관리 대상 서버/.test(p.$('.drawer')?.textContent), b); }
     const was = p.html.dataset.theme; p.$('.theme-btn').click(); assert.notEqual(p.html.dataset.theme, was); assert.match(p.$('.theme-btn').title, /라이트/); assert.ok(p.w.localStorage.getItem('lac.theme'));
