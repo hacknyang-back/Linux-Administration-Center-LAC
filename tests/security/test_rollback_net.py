@@ -74,9 +74,9 @@ def test_deleting_a_connection_in_use_asks_for_its_name(ctype, default, level):
 
 
 # ------------------------------------------------------------------ firewall
-def fw(remote=False, active=True, port=22, in_helper=False, conf="ENABLED=yes"):
+def fw(remote=False, active=True, port=22, in_helper=False, conf="ENABLED=yes", third="443/tcp ALLOW IN Anywhere"):
     """This machine (its helper answers what root sees), or a server."""
-    numbered = "Status: active\n\n[ 1] 22/tcp                     ALLOW IN    Anywhere\n[ 2] 2222                       LIMIT IN    Anywhere\n"
+    numbered = "Status: active\n\n[ 1] 22/tcp                     ALLOW IN    Anywhere\n[ 2] 2222                       LIMIT IN    Anywhere\n[ 3] " + third + "\n"
     ex = N(remote=remote, server={"port": port}, read_text=lambda p: conf + "\n",
            run=lambda argv, **k: ExecResult("exec", "", argv, 0, numbered if "numbered" in argv else "" if argv[-1] == "added" or "nft" in argv else "Status: active\n" if active else "Status: inactive\n"))
     ex.helper = lambda payload, timeout=0: {"ok": True, "steps_ok": True, "steps": [
@@ -95,7 +95,7 @@ RULES = {"22/tcp ALLOW IN Anywhere": "allow in proto tcp from any to 0.0.0.0/0 p
 
 @pytest.mark.parametrize("text", RULES)
 def test_deleting_the_rule_that_lets_ssh_in_asks_for_a_word_and_comes_back(text):
-    act, ctx = R.get("firewall.rule_delete"), fw()
+    act, ctx = R.get("firewall.rule_delete"), fw(third=text)
     a = act.validate({"number": 3, "expect": text}, ctx)
     assert [g.level for g in act.guards(a, ctx)] == ["retype"]
     aid, raw = act.rollback(a, ctx)
@@ -129,7 +129,28 @@ def test_delete_by_definition_too():
     a = act.validate({"rule": "allow", "port": "22"}, ctx)
     assert [g.level for g in act.all_guards(a, ctx)] == ["retype"]
     aid, raw = act.rollback(a, ctx)
-    assert F._rule_argv(R.get(aid).validate(raw, ctx)) == ["ufw", "allow", "in", "proto", "tcp", "from", "any", "to", "any", "port", "22"]
+    assert aid == "firewall.rule_restore" and raw["numbers"] == [1] and raw["rules"][0] == "22/tcp ALLOW IN Anywhere"
+
+
+def test_a_dollar_sign_reaches_the_way_back_on_a_server_as_it_is():
+    """systemd puts variables into the words of the command that a timer runs, and reads $$ as one $."""
+    ctx = fw(remote=True, third="22/tcp DENY IN 9.9.9.9 # a $$ ${HOME} b")
+    act = R.get("firewall.rule_delete")
+    spec = act.rollback(act.validate({"number": 2, "expect": "2222 LIMIT IN Anywhere"}, fw(remote=True, port=2222)), fw(remote=True, port=2222, third="22/tcp DENY IN 9.9.9.9 # a $$ ${HOME} b"))
+    ctx.executor.server["port"], ctx.executor.target = 2222, "n"
+    runner = Runner.__new__(Runner)
+    runner.executor = ctx.executor
+    seen = {}
+    import lac.core.runner as RN
+    old, RN.command_step = RN.command_step, lambda c, argv, become: seen.setdefault("argv", argv) and R.Step(["true"])
+    try:
+        runner._arm_step(spec, 60, "t", ctx, "en")
+    finally:
+        RN.command_step = old
+    words = seen["argv"][seen["argv"].index("--") + 1:]
+    assert not any("$" in w.replace("$$", "") for w in words)
+    plan = R.get(spec[0]).plan(R.get(spec[0]).validate(spec[1], ctx), ctx)[0].argv
+    assert [w.replace("$$", "$") for w in words] == plan and plan[-1].endswith("# a $$ ${HOME} b")
 
 
 def test_a_firewall_that_was_on_is_never_switched_off_by_the_way_back():

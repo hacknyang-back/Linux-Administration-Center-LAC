@@ -118,7 +118,9 @@ echo "$*" >> {d}/log
                 return {"ok": False, "error": "helper_unavailable", "detail": "sudo: a password is required"}
             return {"ok": True, "version": "0" if self.mode == "old" else N_VERSION}
         self.asked.append(payload["action"])
-        silent = {"ok": False, "error": "helper_no_report", "detail": "timeout"}
+        silent = {"killed": {"ok": False, "error": "helper_unavailable", "detail": "", "returncode": 1},
+                  "killed (137)": {"ok": False, "error": "helper_error", "detail": "", "returncode": 137}}.get(
+                      self.mode, {"ok": False, "error": "helper_no_report", "detail": "timeout"})
         act = R.REGISTRY.get(payload["action"])
         change = not (act and act.readonly)
         if self.mode == "no sudo":
@@ -135,7 +137,7 @@ echo "$*" >> {d}/log
             results, ok = execute_steps(act.plan(args, ctx), self)
         finally:
             self.inside = False
-        if change and self.mode == "dies after":
+        if change and self.mode in ("dies after", "killed", "killed (137)"):
             return silent
         return {"ok": True, "steps_ok": ok, "steps": [r.to_dict() for r in results], "checks": []}
 
@@ -162,7 +164,7 @@ def time_is_up(m, r, rb):
 
 # ------------------------------------------------------------------ switching UFW on
 @pytest.mark.parametrize("on,boot", [(True, True), (True, False), (False, False), (False, True)])
-@pytest.mark.parametrize("helper", ["works", "dies before", "dies after"])
+@pytest.mark.parametrize("helper", ["works", "dies before", "dies after", "killed", "killed (137)"])
 def test_without_an_answer_ufw_returns_to_what_it_was(tmp_path, on, boot, helper):
     """(False, True) is `systemctl stop ufw`: off now, on again at the next boot."""
     m = Machine(on, boot, helper=helper)
@@ -268,12 +270,11 @@ def test_the_deleted_nft_rule_is_there_exactly_once_again(tmp_path, helper, rule
 
 @pytest.mark.parametrize("rules,first,second", [([WEB, SSH, SHUT], 3, 2), (["ip saddr 10.0.0.5 " + SSH, SSH, SHUT], 3, 2), ([SSH, WEB, SHUT], 2, 3), ([WEB, SSH, SHUT, SHUT], 3, 4)])
 def test_it_never_comes_back_behind_the_drop(tmp_path, rules, first, second):
-    """Another rule is deleted before the time is up: a place that was only a number is then a different place."""
+    """Another rule is deleted in a terminal before the time is up: a place that was only a number is then a different place."""
     m = Machine(nft=rules)
-    a = do(tmp_path, m, "firewall.nft_rule_delete", {"handle": first}, confirm_text="delete")
-    b = do(tmp_path, m, "firewall.nft_rule_delete", {"handle": second}, confirm_text="delete")
-    for r, rb in (a, b):
-        time_is_up(m, r, rb)
+    r, rb = do(tmp_path, m, "firewall.nft_rule_delete", {"handle": first}, confirm_text="delete")
+    m.nft = [x for x in m.nft if x[0] != second]
+    time_is_up(m, r, rb)
     left = now(m)
     assert left.index(now(Machine(nft=[SSH]))[0]) < left.index(now(Machine(nft=[SHUT]))[0]), left
 
@@ -353,30 +354,135 @@ def test_the_restore_takes_only_rules_that_lac_writes():
             act.validate({**good, **bad}, ctx)
 
 
+# ------------------------------------------------------------------ one change at a time
+def test_a_second_change_waits_for_the_answer_to_the_first(tmp_path):
+    """Two ways back at once undo each other: delete the rule for SSH and add it again by hand, and in the end it was gone."""
+    m = Machine(nft=[SSH, SHUT])
+    r, rb = do(tmp_path, m, "firewall.nft_rule_delete", {"handle": 2}, confirm_text="delete")
+    was = now(m)
+    r2, _ = do(tmp_path, m, "firewall.nft_rule_add", {"port": "22"})
+    assert r2.status == "failed" and "Nothing was done" in r2.message and r.title in r2.message and now(m) == was
+    assert "Nothing was done" in rb.runner.preview("firewall.enable", {})["error"]
+    assert rb.runner.run("firewall.look", {}).status == "success"          # looking is always possible
+    time_is_up(m, r, rb)
+    r3, _ = do(tmp_path, m, "firewall.nft_rule_add", {"port": "80"})
+    assert r3.status == "success"
+
+
+def test_the_answer_makes_room_for_the_next_change(tmp_path):
+    m = Machine(nft=[SSH, WEB])
+    r, rb = do(tmp_path, m, "firewall.nft_rule_delete", {"handle": 2}, confirm_text="delete")
+    assert rb.confirm(r.data["rollback"]["id"])
+    assert do(tmp_path, m, "firewall.nft_rule_delete", {"handle": 3})[0].status == "success"
+
+
+def test_other_machines_and_other_areas_do_not_wait(tmp_path):
+    rb = RollbackManager(tmp_path)
+    rb.arm_remote("0" * 12, {"id": 7, "name": "n7"}, "unit", 60, "a change", "", "firewall.disable")
+    assert rb.waiting("7", "firewall") == "a change" and rb.waiting("local", "firewall") == rb.waiting("7", "network") == ""
+
+
+def test_two_requests_at_the_same_moment_are_not_both_let_in(tmp_path):
+    rb = RollbackManager(tmp_path)
+    assert rb.begin("local", "firewall") is None and rb.begin("local", "firewall") is not None and rb.begin("7", "firewall") is None
+    rb.end("local", "firewall")
+    assert rb.begin("local", "firewall") is None
+
+
+def test_a_refused_or_failed_change_leaves_nothing_waiting(tmp_path):
+    m = Machine(on=True, helper="deaf")
+    rb = RollbackManager(tmp_path)
+    rb.runner = Runner(m, None, "u", str(tmp_path), rb)
+    for _ in range(2):
+        r = rb.runner.run("firewall.enable", {}, confirm=True, rollback_seconds=60)
+        assert "could not be read" in r.message
+
+
+# ------------------------------------------------------------------ the rule that is there already
+@pytest.mark.parametrize("there", ["ufw allow 22/tcp", "ufw allow log 22/tcp", "ufw limit log-all 22/tcp", "ufw allow in log 22/tcp", "ufw allow 22/tcp comment 'x'"])
+@pytest.mark.parametrize("source", ["any", "0.0.0.0/0", "::/0"])
+def test_a_rule_that_ufw_would_replace_is_recognised(tmp_path, there, source):
+    """ufw replaces it, and the way back takes the new one out: neither is left."""
+    m = Machine(on=True, rules=[there])
+    r, _ = do(tmp_path, m, "firewall.rule_add", {"rule": "allow", "proto": "tcp", "port": "22", "source": source})
+    assert r.status == "failed" and "already has a rule" in r.message and m.rules == [there]
+
+
+def test_the_policy_is_not_changed_while_the_present_one_cannot_be_read(tmp_path):
+    m = Machine(on=True)
+    m.read_text = lambda p, *a: "# nothing here\n"
+    r, _ = do(tmp_path, m, "firewall.default", {"direction": "incoming", "policy": "allow"})
+    assert r.status == "failed" and "Nothing was done" in r.message
+
+
 # ------------------------------------------------------------------ a deleted UFW rule
 UFW = ["80/tcp ALLOW IN Anywhere", "22/tcp ALLOW IN Anywhere", "22/tcp DENY IN Anywhere", "443/tcp ALLOW IN Anywhere", "22/tcp (v6) ALLOW IN Anywhere (v6)", "22/tcp (v6) DENY IN Anywhere (v6)"]
 
 
-@pytest.mark.parametrize("number,left,place", [
-    (2, [0, 2, 3, 4, 5], "2"), (2, [2, 3, 4, 5], "1"), (2, [0, 3, 4, 5], "2"), (2, [0, 4, 5], None), (2, [0, 1, 2, 3, 4, 5], "2"),
-    (5, [0, 1, 2, 3, 5], "5"), (5, [2, 5], "2"), (5, [0, 1], None), (2, None, "2")])
-def test_a_deleted_ufw_rule_never_comes_back_behind_the_deny(tmp_path, number, left, place):
-    """`left`: the rules when the time is up (None: UFW is off and lists nothing); `place`: the number to insert at, None = at the end."""
-    table = lambda rows: "Status: active\n\n" + "".join(f"[{i:2}] {t}\n" for i, t in enumerate(rows, 1))  # noqa: E731
-    act = R.get("firewall.rule_delete")
+TABLE = lambda rows: "Status: active\n\n" + "".join(f"[{i:2}] {t}\n" for i, t in enumerate(rows, 1))  # noqa: E731
+
+
+def undo_of(tmp_path, action, args, before, left):
+    """What the way back of a deletion does with a list that has become `left` (None: UFW is off and lists nothing)."""
     m = Machine(on=True)
-    m.root = lambda argv, real=m.root: (0, table(UFW)) if argv == ["ufw", "status", "numbered"] else real(argv)
-    ctx = R.Context(executor=m, app_user="u")
-    back, spec = act.rollback(act.validate({"number": number, "expect": UFW[number - 1]}, ctx), ctx)
+    m.root = lambda argv, real=m.root: (0, TABLE(before)) if argv == ["ufw", "status", "numbered"] else real(argv)
+    act, ctx = R.get(action), R.Context(executor=m, app_user="u")
+    back, spec = act.rollback(act.validate(args, ctx), ctx)
     undo = R.get(back)
-    (step,) = undo.plan(undo.validate(spec, ctx), ctx)
-    (tmp_path / "list").write_text("Status: inactive\n" if left is None else table([UFW[i] for i in left]))
+    (tmp_path / "list").write_text("Status: inactive\n" if left is None else TABLE(left))
     (tmp_path / "ufw").write_text(f'#!/bin/sh\n[ "$1" = status ] && exec cat {tmp_path}/list\necho "$*" >> {tmp_path}/log\n')
     (tmp_path / "ufw").chmod(0o755)
-    assert subprocess.run(step.argv, env={"PATH": f"{tmp_path}:/usr/bin:/bin"}).returncode == 0
-    assert not re.search(r"\$\{|\$\$|%", step.argv[2])        # systemd reads these in the command of a timer
-    (did,) = (tmp_path / "log").read_text().splitlines()
+    for step in undo.plan(undo.validate(spec, ctx), ctx):
+        assert subprocess.run(step.argv, env={"PATH": f"{tmp_path}:/usr/bin:/bin"}).returncode == 0
+    return (tmp_path / "log").read_text().splitlines()
+
+
+@pytest.mark.parametrize("number,left,place", [
+    (2, [0, 2, 3, 4, 5], "2"), (2, [2, 3, 4, 5], "1"), (2, [0, 3, 4, 5], "2"), (2, [0, 4, 5], None), (2, [0, 1, 2, 3, 4, 5], "2"),
+    (5, [0, 1, 2, 3, 5], "5"), (5, [2, 5], "2"), (5, [0, 1], None), (2, None, "2"),
+    (2, [2, 3, 0, 4, 5], "1")])                            # 80 was deleted and added again at the end
+def test_a_deleted_ufw_rule_never_comes_back_behind_the_deny(tmp_path, number, left, place):
+    """`left`: the rules when the time is up; `place`: the number to insert at, None = at the end."""
+    (did,) = undo_of(tmp_path, "firewall.rule_delete", {"number": number, "expect": UFW[number - 1]}, UFW, left if left is None else [UFW[i] for i in left])
     assert did.startswith("allow in " if place is None else f"insert {place} allow in "), did
+
+
+def test_a_rule_deleted_by_its_definition_returns_to_both_of_its_places(tmp_path):
+    left = [UFW[i] for i in (0, 2, 3, 5)]
+    did = undo_of(tmp_path, "firewall.rule_delete_spec", {"rule": "allow", "proto": "tcp", "port": "22"}, UFW, left)
+    assert [d.split(" in ")[0] for d in did] == ["insert 2 allow", "insert 4 allow"] and "0.0.0.0/0" in did[0] and "::/0" in did[1]
+
+
+def test_deleting_a_rule_that_is_not_there_does_not_add_it_later():
+    m = Machine(on=True)
+    m.root = lambda argv, real=m.root: (0, TABLE(UFW[2:4])) if argv == ["ufw", "status", "numbered"] else real(argv)
+    act, ctx = R.get("firewall.rule_delete_spec"), R.Context(executor=m, app_user="u")
+    assert act.rollback(act.validate({"rule": "allow", "proto": "tcp", "port": "22"}, ctx), ctx) is None
+
+
+@pytest.mark.parametrize("text", ["5.6.7.8 OpenSSH ALLOW IN Anywhere", "Anywhere ALLOW IN 5.6.7.8 OpenSSH", "fd00::1 Nginx Full ALLOW IN Anywhere (v6)"])
+def test_a_rule_that_cannot_be_written_again_is_not_called_reversible(text):
+    from lac.core.actions import firewall as F
+    assert F.parse_numbered(text) is None and F.parse_numbered("Nginx Full ALLOW IN Anywhere")["app"] == "Nginx Full"
+
+
+def test_a_space_that_only_python_calls_a_space_does_not_move_a_rule(tmp_path):
+    rows = ["22/tcp DENY IN 9.9.9.9 # a\u3000b", "22/tcp ALLOW IN Anywhere"]
+    (did,) = undo_of(tmp_path, "firewall.rule_delete", {"number": 2, "expect": rows[1]}, [*rows, "443/tcp ALLOW IN Anywhere"], [rows[0], "443/tcp ALLOW IN Anywhere"])
+    assert did.startswith("insert 2 ")
+
+
+def test_a_rule_whose_text_is_part_of_another_is_seen_as_gone():
+    act, ctx = R.get("firewall.rule_delete"), R.Context(executor=Machine(), app_user="u")
+    (gone,) = act.verify({"number": 1, "expect": "80/tcp ALLOW IN Anywhere"}, ctx)
+    say = lambda *rows: ExecResult("exec", "", [], 0, TABLE(rows), "")  # noqa: E731
+    assert gone.expect(say("8080/tcp                   ALLOW IN    Anywhere")) and not gone.expect(say("22 ALLOW IN Anywhere", "80/tcp        ALLOW IN    Anywhere"))
+
+
+def test_a_long_list_of_rules_reaches_lac_whole():
+    """The helper shortens what it shows. What LAC decides by is not shown."""
+    r = ExecResult("exec", "", [], 0, "x" * 90_000, "")
+    assert R.get("firewall.look").whole and len(r.to_dict(whole=True)["stdout"]) == 90_000 > len(r.to_dict()["stdout"])
 
 
 def test_a_ufw_rule_is_not_deleted_while_its_place_cannot_be_read(tmp_path):

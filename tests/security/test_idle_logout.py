@@ -130,6 +130,25 @@ def test_an_open_terminal_is_use_only_while_somebody_types(tmp_path, monkeypatch
     assert len(said) > 4 and (max(said) < 0.5 if typed else said[-1] > 0.8), said
 
 
+def test_the_programs_own_answers_are_not_typing():
+    """A program in the terminal asks where the cursor is, and the page answers like a keyboard. It says how long ago a person did something."""
+    assert terminal.typed_at({"t": "i", "d": "\x1b[1;1R", "idle": 700}, 1000.0, 200.0) == 300.0
+    assert terminal.typed_at({"t": "i", "d": "ls"}, 1000.0, 200.0) == 1000.0                     # another client
+    assert terminal.typed_at({"t": "i", "d": "x", "idle": 9000}, 1000.0, 200.0) == 200.0         # never earlier than already known
+    for odd in (-5, "soon", None, True, float("nan"), float("inf")):
+        assert terminal.typed_at({"t": "i", "d": "x", "idle": odd}, 1000.0, 200.0) == 200.0
+
+
+def test_knocking_at_the_terminal_with_the_cookie_alone_is_not_use(lac):
+    from starlette.websockets import WebSocketDisconnect
+    for _ in range(3):
+        lac.clock.now += 1800
+        with pytest.raises(WebSocketDisconnect):
+            with lac.client.websocket_connect("/ws/terminal", headers={"Origin": "http://127.0.0.1:9999"}) as ws:
+                ws.receive_text()
+    assert lac(1860, idle=3 * HOUR) == 401
+
+
 # ------------------------------------------------------------------ what the page says about itself
 @pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
 def test_the_page_says_how_long_ago_a_person_used_it():
@@ -142,14 +161,15 @@ globalThis.window.addEventListener = (e, f) => {{ (heard[e] ??= []).push(f); }};
 const sent = []; globalThis.fetch = async (u, o) => {{ sent.push(o.headers['X-LAC-Idle']); return {{ ok: true, status: 200, json: async () => ({{}}) }}; }};
 const {{ api }} = await import({json.dumps((ROOT / 'lac/static/js/api.js').as_uri())});
 const ask = async s => {{ now += s * 1000; await api.get('/api/metrics'); }};
-const person = e => (heard[e] || []).forEach(f => f({{ type: e }}));
+const person = (e, isTrusted = true) => (heard[e] || []).forEach(f => f({{ type: e, isTrusted }}));
 await ask(0); await ask(600); await ask(600);
 for (const e of ['mousemove', 'pointermove', 'scroll', 'focus', 'visibilitychange']) person(e);
 await ask(600);
-for (const e of ['pointerdown', 'keydown', 'wheel']) {{ person(e); await ask(7); }}
+for (const e of ['click', 'input']) person(e, false);          // a script pressed the button
+for (const e of ['pointerdown', 'keydown', 'wheel', 'click', 'input']) {{ person(e); await ask(7); }}
 now -= 1e6; await ask(0);
 console.log(JSON.stringify(sent));"""
     r = subprocess.run(["node", "--import", (ROOT / "tests/fixtures/js_register.mjs").as_uri(), "--input-type=module", "-e", script],
                        capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
-    assert [str(x) for x in json.loads(r.stdout)] == ["0", "600", "1200", "1800", "7", "7", "7", "0"]
+    assert [str(x) for x in json.loads(r.stdout)] == ["0", "600", "1200", "1800", "7", "7", "7", "7", "7", "0"]

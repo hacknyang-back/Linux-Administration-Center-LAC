@@ -22,6 +22,7 @@ class RollbackManager:
         self.timers: dict[str, threading.Timer] = {}
         self.history: list[dict] = []
         self._lock = threading.Lock()
+        self._busy: set[tuple[str, str]] = set()        # (machine, area) that is being changed right now
 
     def attach(self, runner):
         self.runner = runner
@@ -33,6 +34,28 @@ class RollbackManager:
                 continue
             if not item.get("remote"):              # remote rollbacks are timed by systemd on the target itself
                 self._schedule(item, max(0.0, item["deadline"] - time.time()))
+
+    # ---- one change at a time: the way back of a second one would lead to the state between the two
+    def waiting(self, place: str, area: str) -> str:
+        """The title of a change on this machine ("local" or the id of a server) and in this area that waits for an answer, or ""."""
+        from . import registry as R
+        for item in self.pending(raw=True):
+            back = R.REGISTRY.get(item.get("action") or item.get("restore", ""))
+            if back and back.area == area and str((item.get("remote") or {}).get("id", "local")) == place:
+                return item["title"]
+        return ""
+
+    def begin(self, place: str, area: str) -> str | None:
+        """None: go on, and end() afterwards. Else the change that is in the way ("…": it is being made at this moment)."""
+        with self._lock:
+            title = "…" if (place, area) in self._busy else self.waiting(place, area)
+            if not title:
+                self._busy.add((place, area))
+            return title or None
+
+    def end(self, place: str, area: str) -> None:
+        with self._lock:
+            self._busy.discard((place, area))
 
     def arm(self, spec: tuple[str, dict], seconds: int, title: str, actor: str) -> dict:
         rid = secrets.token_hex(6)
@@ -77,6 +100,7 @@ class RollbackManager:
         t.start()
 
     def _fire(self, rid):
+        from . import registry as R
         f = self.dir / f"{rid}.json"
         with self._lock:
             self.timers.pop(rid, None)
@@ -84,8 +108,13 @@ class RollbackManager:
                 return
             item = json.loads(f.read_text())
             f.unlink(missing_ok=True)
-        res = self.runner.run(item["action"], item["args"], lang="en", confirm=True,
-                              confirm_text=self._retype_value(item), actor=item.get("actor", ""), source="auto-rollback")
+            here = ("local", R.get(item["action"]).area)
+            self._busy.add(here)
+        try:
+            res = self.runner.run(item["action"], item["args"], lang="en", confirm=True,
+                                  confirm_text=self._retype_value(item), actor=item.get("actor", ""), source="auto-rollback")
+        finally:
+            self.end(*here)
         self.history.append({"id": rid, "title": item["title"], "time": time.time(), "status": res.status,
                              "audit_id": res.audit_id, "message": res.message})
 
@@ -132,7 +161,7 @@ class RollbackManager:
         done = next((h for h in reversed(self.history) if h["id"] == rid), None)
         return bool(done) and done["status"] in ("success", "no_change")
 
-    def pending(self) -> list[dict]:
+    def pending(self, raw: bool = False) -> list[dict]:
         out = []
         for f in self.dir.glob("*.json"):
             try:
@@ -140,7 +169,7 @@ class RollbackManager:
                 if item.get("remote") and time.time() > item["deadline"] + 30:
                     self.forget(item["id"], "fired_on_target")   # the target's timer ran the restore
                     continue
-                out.append({"id": item["id"], "title": item["title"], "deadline": item["deadline"],
+                out.append(item if raw else {"id": item["id"], "title": item["title"], "deadline": item["deadline"],
                             "remaining": max(0, int(item["deadline"] - time.time())),
                             "remote": (item.get("remote") or {}).get("name")})
             except ValueError:

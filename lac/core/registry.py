@@ -150,6 +150,7 @@ class Action:
     summary: dict | None = None
     result: Callable[[dict, Context, list[ExecResult]], dict] | None = None   # extra data for the UI
     readonly: bool = False
+    whole: bool = False                                 # LAC decides by this answer and nobody reads it: the helper sends all of it
     # Network/firewall: computed BEFORE the change, returns (action_id, args) that restores the old state.
     rollback: Callable[[dict, Context], tuple[str, dict] | None] | None = None
     # Phase 4: plan for a registered remote server (Ansible module steps via remote.ansible_step). None = local only.

@@ -33,6 +33,9 @@ sys.path.insert(0, LIB)
 os.umask(0o022)
 
 
+begun = False           # a change may have been made: from here on a fault is not "nothing was done"
+
+
 def reply(obj, code=0):
     sys.stdout.write(json.dumps(obj, ensure_ascii=False))
     sys.stdout.flush()
@@ -95,11 +98,13 @@ def main():
     syslog.syslog(syslog.LOG_NOTICE, f"caller={caller} action={action.id} args={json.dumps(action.masked(args), ensure_ascii=False)[:500]}")
     planned_checks = action.verify(args, ctx) if action.verify else []   # built before the change, as the runner does
     undo_steps = action.undo(args, ctx) if action.undo else []
+    global begun
+    begun = not action.readonly
     results, ok = execute_steps(steps, ex, privileged=True, readonly=action.readonly)
     if not ok and undo_steps:
         results += run_undo(undo_steps, ex, privileged=True)
     checks = run_checks(planned_checks, ex, lang, privileged_only=True) if ok else []
-    reply({"ok": True, "steps_ok": ok, "steps": [r.to_dict() for r in results],
+    reply({"ok": True, "steps_ok": ok, "steps": [r.to_dict(whole=action.whole) for r in results],
            "checks": [c.to_dict() for c in checks]})
 
 
@@ -109,4 +114,5 @@ if __name__ == "__main__":
     except SystemExit:
         raise
     except Exception as e:  # noqa: BLE001
-        reply({"ok": False, "status": "failed", "error": f"helper error: {type(e).__name__}: {e}"}, 1)
+        why = f"helper error: {type(e).__name__}: {e}"
+        reply({"ok": False, "error": "helper_no_report", "detail": why} if begun else {"ok": False, "status": "failed", "error": why}, 1)

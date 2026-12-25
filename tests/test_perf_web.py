@@ -606,3 +606,10 @@ def test_settings_page_lets_go_of_its_window_listener():
 def test_an_address_change_before_the_frame_exists_is_ignored():
     """Found while taking the v1.2.0 screenshots: a hashchange during boot threw in paintHeader()."""
     assert "window.addEventListener('hashchange', () => { if (frame) route(); });" in (JS / "app.js").read_text()
+
+
+def test_the_reason_why_the_helper_refuses_reaches_the_web(tmp_path):
+    ex = types.SimpleNamespace(helper_available=lambda: True, remote=False, target="local",
+                               helper=lambda p, timeout=0: {"ok": False, "error": "helper_unavailable", "detail": "sudo: a password is required"})
+    res = _web_runner(tmp_path, ex).run("firewall.enable", {}, confirm=True, rollback_seconds=60)
+    assert res.status == "permission_required" and "a password is required" in res.message

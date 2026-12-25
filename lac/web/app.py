@@ -1198,7 +1198,7 @@ def create_app(s: Settings | None = None) -> FastAPI:
     @app.websocket("/ws/terminal")
     async def ws_terminal(ws: WebSocket):
         token = ws.cookies.get(COOKIE)
-        sess = st.auth.get_session(token)
+        sess = st.auth.get_session(token, float("inf"))         # the cookie alone is not use; the ticket below is
         origin = ws.headers.get("origin", "")
         host = ws.headers.get("host", "")
         if not sess or host not in allowed_hosts or origin not in (f"http://{host}", f"https://{host}"):

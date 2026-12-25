@@ -245,8 +245,9 @@ class Runner:
             pre = action.precheck(args, ctx) if action.precheck else None
             steps = self._plan(action, args, ctx)
             spec, why = self._way_back(action, args, ctx, lang) if self.remote and action.rollback else (None, "")
-            if why:
-                return {"ok": False, "field": None, "error": why}
+            waiting = self.rollbacks.waiting(self._place(), action.area) if self.rollbacks is not None and action.rollback else ""
+            if why or waiting:
+                return {"ok": False, "field": None, "error": why or self._one_at_a_time(waiting, lang)}
             if spec:     # show the on-target rollback timer that run() arms first
                 steps = [self._arm_step(spec, rollback_seconds or 120, tr(action.title, lang), ctx, lang)["step"]] + steps
             assert_no_secret_in_argv(steps, action.secrets(args))
@@ -283,7 +284,7 @@ class Runner:
         res = ActionResult(action=action.id, status="failed", target=self.executor.target, title=tr(action.title, lang))
         secrets: list[str] = []
         remote_rb = rollback_spec = None
-        started = False
+        started = holds = False
         try:
             args = action.validate(raw, ctx)
             secrets = action.secrets(args)
@@ -328,6 +329,12 @@ class Runner:
                 rollback_spec, res.message = self._way_back(action, args, ctx, lang)
                 if res.message:
                     return self._finish(res, action, t0, actor, source, secrets, audit=True)
+            if self.rollbacks is not None and action.rollback and source != "auto-rollback":
+                waiting = self.rollbacks.begin(self._place(), action.area)
+                if waiting is not None:
+                    res.message = self._one_at_a_time(waiting, lang)
+                    return self._finish(res, action, t0, actor, source, secrets, audit=True)
+                holds = True
             changed = started = True
             if self.remote and rollback_spec:
                 remote_rb = self._arm_step(rollback_spec, rollback_seconds or 120, res.title, ctx, lang)
@@ -414,6 +421,9 @@ class Runner:
                 f"LAC could not work with what it read, so nothing was done ({why}).", f"읽은 내용을 처리할 수 없어 아무것도 실행하지 않았습니다 ({why})."), lang)
             if remote_rb and started:
                 self._armed_remote(res, remote_rb, rollback_spec, actor)
+        finally:
+            if holds:
+                self.rollbacks.end(self._place(), action.area)
         if self.remote:
             res.data["remote"] = {"server": self.executor.target, "address": self.executor.address, "via": "ssh" if action.readonly else "ansible+ssh"}
         return self._finish(res, action, t0, actor, source, secrets, audit=True)
@@ -431,6 +441,15 @@ class Runner:
                                 "Make this change with the system's own tool.",
                                 f"아무것도 실행하지 않았습니다. 지금 설정은 LAC 가 자동으로 되돌릴 수 없습니다 ({e.field}: {e.message}). "
                                 "이 변경은 시스템 명령으로 직접 하세요."), lang)
+
+    def _place(self) -> str:
+        return str(self.executor.server["id"]) if self.remote else "local"
+
+    @staticmethod
+    def _one_at_a_time(waiting: str, lang) -> str:
+        """Two ways back at once undo each other: the second leads to the state between the two changes, not to the one from before."""
+        return tr(R.T(f"Nothing was done: an earlier change waits for your answer ({waiting}). Keep it or undo it first.",
+                      f"아무것도 실행하지 않았습니다. 앞서 한 변경({waiting})이 답을 기다리고 있습니다. 먼저 유지하거나 되돌리세요."), lang)
 
     def _arm_local(self, res, spec, seconds: int | None, actor: str) -> None:
         if spec and seconds and self.rollbacks is not None:
@@ -450,6 +469,7 @@ class Runner:
         if not rsteps or any(not st.argv or st.stdin is not None for st in rsteps):
             raise Unsupported()
         cmd = rsteps[0].argv if len(rsteps) == 1 else ["sh", "-c", " && ".join(join_argv(st.argv) for st in rsteps)]
+        cmd = [w.replace("$", "$$") for w in cmd]        # systemd puts variables into the words of a command; $$ is a plain $
         rid = secrets.token_hex(6)
         unit = f"lac-rollback-{rid}"
         argv = ["systemd-run", f"--unit={unit}", f"--on-active={int(seconds)}s", "--timer-property=AccuracySec=1s",
@@ -534,6 +554,9 @@ class Runner:
             return None
         resp = self.executor.helper({"op": "run", "action": action.id, "args": raw, "confirm": confirm,
                                      "confirm_text": confirm_text, "lang": lang})
+        if resp.get("error") in ("helper_unavailable", "helper_error") and not action.readonly and not sudo_refused(resp.get("detail", "")) \
+                and resp.get("returncode") != 127:
+            resp = {**resp, "error": "helper_no_report"}      # it answered a moment ago and was then ended before it could report
         if not resp.get("ok") and resp.get("error") in ("helper_unavailable", "helper_error"):
             self._helper_refused(res, lang, resp.get("detail", ""))
             return None

@@ -21,8 +21,8 @@ export class ApiError extends Error { constructor(status, detail, reason = '') {
 // Two hours without use end the session, and a page that refreshes itself is not use: every call says how long ago a person did something
 // here. Pointer movements do not count, because a browser reports them also when the page moves below a pointer that lies still.
 let used = Date.now();
-for (const e of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(e, () => { used = Date.now(); }, { capture: true, passive: true });
-const idle = () => Math.max(0, Math.round((Date.now() - used) / 1000));
+for (const n of ['pointerdown', 'keydown', 'wheel', 'click', 'input']) window.addEventListener(n, e => { if (e.isTrusted) used = Date.now(); }, { capture: true, passive: true });
+export const idle = () => Math.max(0, Math.round((Date.now() - used) / 1000));
 
 // A call that is not pinned belongs to the server that was selected when it was sent. If the selection changed before the
 // answer came, the answer is dropped (the promise never settles): it must not be painted under another server's name.

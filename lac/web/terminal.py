@@ -114,6 +114,14 @@ def _set_size(fd: int, rows: int, cols: int) -> None:
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", max(rows, 2), max(cols, 10), 0, 0))
 
 
+def typed_at(message: dict, now: float, before: float) -> float:
+    """When a person last used the terminal. The page also sends what its terminal answers to a program by itself (where the cursor is),
+    so it says with each piece how long ago somebody did something. A client that does not say so types. An odd value proves nothing."""
+    idle = message.get("idle", 0)
+    ok = isinstance(idle, (int, float)) and not isinstance(idle, bool) and 0 <= idle < 1e12
+    return max(before, now - idle) if ok else before
+
+
 async def terminal_session(ws: WebSocket, state, user_info: dict, actor: str, remote=None):
     """remote: an SSHExecutor -> the PTY runs `ssh -tt` to that server (as its configured account) instead of a local shell."""
     if len(_active) >= MAX_SESSIONS:
@@ -176,7 +184,7 @@ async def terminal_session(ws: WebSocket, state, user_info: dict, actor: str, re
             except ValueError:
                 continue
             if m.get("t") == "i":
-                last_input = time.time()
+                last_input = typed_at(m, time.time(), last_input)
                 typed.put(str(m.get("d", "")).encode())
             elif m.get("t") == "r":
                 _set_size(fd, int(m.get("r", 24)), int(m.get("c", 80)))

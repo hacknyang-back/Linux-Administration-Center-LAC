@@ -39,11 +39,12 @@ class ExecResult:
     def ok(self) -> bool:
         return self.returncode == 0
 
-    def to_dict(self) -> dict:
+    def to_dict(self, whole: bool = False) -> dict:
         d = asdict(self)
         d["ok"] = self.ok
-        d["stdout"] = _trim(self.stdout)
-        d["stderr"] = _trim(self.stderr)
+        if not whole:
+            d["stdout"] = _trim(self.stdout)
+            d["stderr"] = _trim(self.stderr)
         return d
 
 
