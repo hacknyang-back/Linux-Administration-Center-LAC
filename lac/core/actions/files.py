@@ -150,14 +150,22 @@ def _sets(mode: str) -> tuple[bool, bool]:
     return bool(set(who) & {"u", "a"}), bool(set(who) & {"g", "a"})
 
 
+class _NotSearched(Exception):
+    """The search for such files did not come to an end: nothing is known."""
+
+
 def _root_file_below(a, ctx, uid: bool, gid: bool) -> str | None:
     """A file that would run as root (SetUID) or with root's group (SetGID) after `chmod -R`. find reads folders of other accounts only as root: the app's own look may
     miss some, the helper repeats it as root; on a server it is asked with sudo when the change itself needs it."""
     # SetGID alone gives the group of the file: harmless for a group of people, not for root's or a system group (shadow, disk, docker …)
     who = ["(", "-group", "root", "-o", "-user", "root", *([] if uid else ["-gid", "-1000"]), ")"] if gid else ["-user", "root"]
     argv = ["find", "-H", a["path"], "-type", "f", *who, "-print", "-quit"]
-    r = ctx.executor.run(root_argv(ctx, argv) if _needs_priv_change(a, ctx) else argv, timeout=300)
-    return r.stdout.strip() or None
+    priv = _needs_priv_change(a, ctx)
+    r = ctx.executor.run(root_argv(ctx, argv) if priv else argv, timeout=300)
+    hit = r.stdout.strip()
+    if not hit and r.returncode != 0 and not (priv and not ctx.in_helper and not getattr(ctx.executor, "remote", False)):
+        raise _NotSearched((r.stderr.strip() or f"exit code {r.returncode}")[-300:])
+    return hit or None
 
 
 def _setid_guards(a, ctx):
@@ -166,7 +174,13 @@ def _setid_guards(a, ctx):
     uid, gid = _sets(m)
     special = uid or gid
     if special and a["recursive"]:
-        hit = _root_file_below(a, ctx, uid, gid)
+        try:
+            hit = _root_file_below(a, ctx, uid, gid)
+        except _NotSearched as e:
+            return g + [Guard("deny", T(f"LAC could not search everything below {a['path']} for files of root or of a system group ({e}). With -R they "
+                                        "would get SetUID/SetGID too, so this is refused. Set the bit without -R on the folders that need it.",
+                                        f"{a['path']} 아래에 root(또는 시스템 그룹)의 파일이 있는지 끝까지 확인하지 못했습니다 ({e}). -R 은 그런 파일에도 "
+                                        "SetUID/SetGID 를 설정하므로 거부합니다. 필요한 폴더에만 -R 없이 설정하세요."))]
         if hit:
             return g + [Guard("deny", T(f"-R would also set SetUID/SetGID on {hit}, a file of root or of a system group: whoever starts it gets those rights. "
                                         "Set the bit without -R on the folders that need it.",

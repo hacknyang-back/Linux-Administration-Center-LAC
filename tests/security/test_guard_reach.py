@@ -115,7 +115,7 @@ def test_setgid_below_asks_for_files_of_root_and_of_system_groups(tmp_path, monk
     from lac.core.actions import files as F
     monkeypatch.setattr(F, "_needs_priv_change", lambda a, c: False)
     asked = []
-    ctx = N(executor=N(remote=False, run=lambda argv, **k: asked.append(argv) or N(stdout="")), in_helper=True)
+    ctx = N(executor=N(remote=False, run=lambda argv, **k: asked.append(argv) or N(stdout="", stderr="", returncode=0)), in_helper=True)
     for uid, gid in ((True, False), (False, True), (True, True)):
         F._root_file_below({"path": str(tmp_path), "mode": "x"}, ctx, uid, gid)
         r = subprocess.run(asked[-1], capture_output=True, text=True)
@@ -123,3 +123,35 @@ def test_setgid_below_asks_for_files_of_root_and_of_system_groups(tmp_path, monk
     # root:shadow with SetGID gives the group shadow to everybody; root:class (a group of people) does not
     want = ["(", "-group", "root", "-o", "-user", "root", "-gid", "-1000", ")"]
     assert asked[0][4:8] == ["f", "-user", "root", "-print"] and asked[1][5:14] == want and asked[2][5:12] == [*want[:6], ")"]
+
+
+# ---- a check that did not finish has not found that all is well
+FAILED = [(1, "", "sudo: a password is required\n"), (1, "", "find: '/srv/class/x': Permission denied\n"), (124, "", "timeout after 300s"), (127, "", "find: command not found")]
+
+
+@pytest.mark.parametrize("rc,out,err", FAILED)
+@pytest.mark.parametrize("mode", ["4755", "2775", "u+s"])
+def test_setid_with_r_is_refused_when_the_search_on_the_server_fails(monkeypatch, rc, out, err, mode):
+    from types import SimpleNamespace as N
+    box = Box(remote=True)
+    real = box.run
+    monkeypatch.setattr(box, "run", lambda argv, **k: N(stdout=out, stderr=err, returncode=rc, ok=False) if "find" in argv and "-user" in argv else real(argv, **k))
+    g, plan = ask("file.chmod", {"path": "/srv/class", "recursive": True, "mode": mode}, box)
+    assert levels(g)[-1] == "deny" and "could not" in text(g) and err.strip()[-20:] in text(g) and plan == []
+
+
+def test_the_same_in_the_root_helper_and_a_preview_waits_for_it(monkeypatch):
+    """LAC's own account cannot look into every folder. Its preview does not refuse for that: the helper asks again as root and decides."""
+    from types import SimpleNamespace as N
+    from lac.core import registry as R
+    from lac.core.actions import files as F
+    box = Box()
+    real = box.run
+    monkeypatch.setattr(box, "run", lambda argv, **k: N(stdout="", stderr="find: 'x': Permission denied", returncode=1, ok=False) if "find" in argv and "-user" in argv else real(argv, **k))
+    a = {"path": "/srv/class", "recursive": True, "mode": "2775"}
+    for in_helper, want in ((True, True), (False, False)):
+        g = F._setid_guards(a, R.Context(executor=box, app_user="teacher", in_helper=in_helper))
+        assert ("deny" in levels(g)) is want
+    # a folder of LAC's own account is changed without the helper: nobody asks again
+    g = F._setid_guards({**a, "path": "/home/teacher/notes"}, R.Context(executor=box, app_user="teacher"))
+    assert "deny" in levels(g)
