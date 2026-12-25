@@ -40,7 +40,7 @@ def login(page, lang, theme):
     page.goto(URL + "/")
     set_mode(page, lang, theme)
     page.goto(URL + "/")
-    page.wait_for_selector("form, .app", timeout=10000)
+    page.wait_for_selector("form, .main", timeout=10000)
     if page.query_selector("form"):
         inputs = page.query_selector_all("form input")
         inputs[0].fill(USER)
@@ -49,7 +49,7 @@ def login(page, lang, theme):
             inputs[2].fill(PASS)
             inputs[3].fill(setup_code())        # needs the LAC_DATA_DIR of the LAC at LAC_URL
         page.click("form button[type=submit]")
-        page.wait_for_selector(".app", timeout=10000)
+        page.wait_for_selector(".main", timeout=10000)
 
 
 def main():

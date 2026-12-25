@@ -165,7 +165,7 @@ def main():
                 ins[0].fill("admin")
                 ins[1].fill(PASS)
                 pg.click("form button[type=submit]")
-                pg.wait_for_selector(".app")
+                pg.wait_for_selector(".main")
                 for page in pages:
                     pg.goto(f"{URL}/#/{page}")
                     settle(pg, 1500)

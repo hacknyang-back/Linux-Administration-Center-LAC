@@ -145,12 +145,12 @@ def run(out: Path, tmp: Path, sshd_port: int):
             pg = ctx.new_page()
             pg.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and errors.append(m.text[:200]))
             pg.goto(URL + "/")
-            if pg.wait_for_selector("form, .app").evaluate("e => e.tagName") == "FORM":
+            if pg.wait_for_selector("form, .main").evaluate("e => e.tagName") == "FORM":
                 inputs = pg.query_selector_all("form input")
                 inputs[0].fill("admin")
                 inputs[1].fill(PASS)
                 pg.click("form button[type=submit]")
-                pg.wait_for_selector(".app")
+                pg.wait_for_selector(".main")
             pg.goto(URL + "/" + path)
             return pg
 

@@ -223,3 +223,11 @@ def test_the_limits_are_the_same_everywhere():
     """The dashboard takes the gauge and its limits from the foundation, the older design package and the server have their own copy."""
     read = lambda f: [re.search(p, f.read_text())[1] for p in (r"THRESHOLDS = (?:Object\.freeze\()?(\{[^}]*\})", r"CPU_WINDOW = (\d+)")]
     assert read(HSF / "dist/hn-foundation.esm.js") == read(STATIC / "hn/hn-gauge.js")
+
+
+def test_the_browser_scripts_wait_for_something_every_frame_has():
+    """`.app` is Orbit's frame alone: a script that waited for it stopped after the login in the other four designs."""
+    shell = (ROOT / "lac/static/js/shell.js").read_text()
+    assert shell.count("'div.app") == 1 and "h('main.main'" in (ROOT / "lac/static/js/app.js").read_text()
+    waits = {f.name: re.findall(r"""wait_for_selector\((["'][^"']*\.app\b[^"']*["'])""", f.read_text()) for f in (ROOT / "scripts").glob("*.py")}
+    assert not {f: w for f, w in waits.items() if w}

@@ -52,13 +52,13 @@ def login(page, theme, lang):
     page.goto(URL + "/")
     page.evaluate(f"localStorage.setItem('lac.lang','{lang}'); localStorage.setItem('lac.theme','{theme}'); sessionStorage.removeItem('lac.target'); localStorage.setItem('lac.target','local')")
     page.goto(URL + "/")
-    page.wait_for_selector("form, .app", timeout=15000)
+    page.wait_for_selector("form, .main", timeout=15000)
     if page.query_selector("form"):
         i = page.query_selector_all("form input")
         i[0].fill("admin")
         i[1].fill(PASS)
         page.click("form button[type=submit]")
-        page.wait_for_selector(".app", timeout=15000)
+        page.wait_for_selector(".main", timeout=15000)
 
 
 def select_target(page, name):
@@ -66,7 +66,7 @@ def select_target(page, name):
     assert tid, f"{name} is not registered"
     page.evaluate(f"sessionStorage.setItem('lac.target','{tid}'); localStorage.setItem('lac.target','{tid}')")
     page.reload()
-    page.wait_for_selector(".app")
+    page.wait_for_selector(".main")
 
 
 def go(page, route, wait=".main .card, .main .lv-wrap", settle=1.5):
