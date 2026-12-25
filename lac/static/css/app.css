@@ -56,6 +56,8 @@ kbd, .kbd { display: inline-flex; align-items: center; justify-content: center; 
 .hn-server-card .dot { position: absolute; right: -3px; top: -3px; box-shadow: 0 0 0 2px var(--hn-bg-panel); }
 .hn-shell .hn-server-card.remote { border-color: var(--accent); } .hn-server-card.remote .ic { color: var(--accent-text); background: var(--accent-soft); }
 .hn-target svg.i { width: 15px; height: 15px; margin-left: 5px; color: var(--text-2); } .hn-target:not(.remote, .all) svg.i { display: none; }
+/* The name of the server that every action goes to is not what gives way: the pages of a long section scroll instead. */
+@media (min-width: 861px) { .hn-shell .hn-at { flex: none; max-width: 280px; } } .hn-target span { white-space: nowrap; }
 .hn-shell .hn-topbar .hn-target.remote { border-color: var(--accent); background: var(--accent-soft); } .hn-target.remote svg.i { color: var(--accent-text); }
 .hn-topbar .hn-btn svg.i { width: 16px; height: 16px; } .hn-topbar .btn-group { flex: none; }
 .sb-last { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; border: 0; background: none; color: inherit; cursor: pointer; padding: 0; height: 100%; text-align: left; font: inherit; }
