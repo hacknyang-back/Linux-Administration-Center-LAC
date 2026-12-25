@@ -198,7 +198,9 @@ def test_remote_flow_over_real_ssh(client, sshd, tmp_path):
     assert r["ok"] and "ansible.builtin.user" in r["planned"][0]["display"] and "x-Secret" not in str(r)
 
     if subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode != 0:
-        r = c.post("/api/actions/service.restart/run", json={"args": {"unit": "cron.service"}, "confirm": True, "confirm_text": "cron.service"}, headers=h).json()
+        body = {"args": {"unit": "cron.service"}}
+        shown = c.post("/api/actions/service.restart/preview", json=body, headers=h).json()["guards"]
+        r = c.post("/api/actions/service.restart/run", json={**body, "confirm": True, "confirm_text": "cron.service", "seen": [g["id"] for g in shown]}, headers=h).json()
         assert r["status"] == "permission_required" and "--become" in r["steps"][0]["display"], r
     shutil.rmtree(path, ignore_errors=True)
 
