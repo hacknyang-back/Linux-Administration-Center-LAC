@@ -300,6 +300,15 @@ def ansible_step(ctx, module: str, args: dict, become: bool = False, timeout: fl
 _ANS_LINE = re.compile(r"^(\S+) \| (SUCCESS|CHANGED|FAILED!?|UNREACHABLE!)(?: \| rc=\d+)? (=>|>>)", re.M)
 
 
+# sudo's refusals (the SSH command runs with LC_ALL=C.UTF-8). "sudo: X: command not found" or "unable to resolve host"
+# also start with "sudo:" but mean something else: they must not read as missing permission.
+SUDO_REFUSAL = re.compile(r"^sudo: a (password|terminal) is required|is not in the sudoers file|is not allowed to (execute|run sudo)", re.M)
+
+
+def sudo_refused(stderr: str) -> bool:
+    return bool(SUDO_REFUSAL.search(stderr or ""))
+
+
 def command_step(ctx, argv: list[str], become: bool = False, stdin: str | None = None) -> Step:
     """ansible.builtin.command with an argv list (no shell) — for tools without an idempotent module (gpasswd, kill).
     stdin travels inside the module arguments, so it must never carry a secret."""
@@ -324,7 +333,8 @@ def same_argv(plan, become=True):
         steps = plan(a, ctx)
         assert all(st.argv and st.stdin is None for st in steps), "same_argv: API or stdin step"
         b = become(a, ctx) if callable(become) else become
-        return [command_step(ctx, st.argv, become=b) for st in steps]
+        wrap = getattr(ctx, "wrap", None) or (lambda argv, last: argv)
+        return [command_step(ctx, wrap(st.argv, st is steps[-1]), become=b) for st in steps]
     return remote
 
 

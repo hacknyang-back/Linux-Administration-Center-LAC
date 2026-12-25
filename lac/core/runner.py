@@ -15,7 +15,7 @@ from . import registry as R
 from . import validators as V
 from .models import ActionResult, CheckResult, ExecResult, join_argv
 from .registry import Context, tr
-from .remote import RemoteError, ansible_outcome, command_step, is_ansible_step
+from .remote import RemoteError, ansible_outcome, command_step, is_ansible_step, sudo_refused
 
 
 def core_version(helper_src: bytes | None = None) -> str:
@@ -49,22 +49,48 @@ MAY_RUN = R.T("LAC has no report about how this ended. It may have been done, or
               "이 작업이 어떻게 끝났는지 결과를 받지 못했습니다. 이미 실행됐거나 아직 실행 중일 수 있으니, 다시 실행하기 전에 현재 상태를 확인하세요.")
 
 
-# On the target. The order matters: systemd forgets the restore service together with its stopped timer, so "start" comes first. And the
-# timer is gone by itself once it has fired, so a "stop" that finds none, or a restore that is running, means: too late to keep.
-RESTORE_RAN, RESTORE_FAILED = "lac-restore-ran", "lac-restore-failed"
-KEEP = f"""if systemctl stop "$0.timer"; then
-  case "$(systemctl is-active "$0.service")" in failed) echo {RESTORE_FAILED}; exit 3;; active|activating|deactivating|reloading) echo {RESTORE_RAN}; exit 3;; esac
+# On the target. Two timers lead to the restore service "$0.service". "$0.timer" is set before the change and gives it plenty of time
+# (SAFE): it is there for a change that is cut off, or a LAC that is killed. "$0-now.timer" is the time for the answer. It is set at the end
+# of the change by COUNT, on the server itself, so it runs also when the change has cut the connection.
+# None of these scripts has a named variable: Ansible would put values in, and only ansible-core 2.16 or later can be told not to.
+# The order matters: systemd forgets the restore service together with its stopped timer, so "start" comes first. And the timer is gone
+# by itself once the restore has begun, so a "stop" that finds none, or a restore that is running, means: too late to keep.
+SAFE = 600
+RESTORE_RAN, RESTORE_FAILED, RESTORE_LOST = "lac-restore-ran", "lac-restore-failed", "lac-restore-lost"
+_FAILED = f"""echo {RESTORE_FAILED} "$(systemctl show -p ExecMainStatus --value "$0.service")"; exit 3"""
+_GONE = f"""[ -e "/run/$0" ] && echo {RESTORE_RAN} || echo {RESTORE_LOST}; exit 3"""        # /run is empty after a reboot, and so are the timers
+KEEP = f"""systemctl stop "$0-now.timer" "$0-now.service" 2>/dev/null
+if systemctl stop "$0.timer"; then
+  case "$(systemctl is-active "$0.service")" in failed) {_FAILED};; active|activating|deactivating|reloading) echo {RESTORE_RAN}; exit 3;; esac
 else
-  [ "$(systemctl is-active "$0.service")" = failed ] && {{ echo {RESTORE_FAILED}; exit 3; }}
-  case "$(systemctl is-active "$0.timer")" in inactive|unknown|failed) echo {RESTORE_RAN}; exit 3;; *) exit 1;; esac
+  [ "$(systemctl is-active "$0.service")" = failed ] && {{ {_FAILED}; }}
+  case "$(systemctl is-active "$0.timer")" in inactive|unknown|failed) {_GONE};; *) exit 1;; esac
 fi"""
-REVERT = 'systemctl start "$0.service" || exit 1; systemctl stop "$0.timer" || echo "the timer could not be stopped" >&2; exit 0'
+REVERT = f"""systemctl start "$0.service" || exit 1
+systemctl stop "$0.timer" || echo "the timer could not be stopped" >&2
+systemctl stop "$0-now.timer" 2>/dev/null
+timeout 60 sh -c 'while systemctl is-active "$0.service" | grep -qx "active\\|activating\\|deactivating"; do sleep 1; done' "$0"
+[ "$(systemctl is-active "$0.service")" = failed ] && {{ {_FAILED}; }}
+exit 0"""
+ASK = f"""case "$(systemctl is-active "$0.service")" in failed) {_FAILED};; active|activating|deactivating|reloading) exit 0;; esac
+case "$(systemctl is-active "$0.timer")" in inactive|unknown|failed) {_GONE};; esac
+exit 0"""
+# $0 = the unit, $1 = is this the last step, $2 = the time for the answer, $3 = REVERT, then the step itself
+COUNT = """systemctl -q is-active "$0.timer" || { echo "the auto-rollback on this server is not waiting any more, so nothing was changed" >&2; exit 75; }
+touch "/run/$0" 2>/dev/null
+if (shift 3; exec "$@"); then [ "$1" = last ] || exit 0; set -- 0 "$2" "$3"; else set -- "$?" "$2" "$3"; fi
+systemd-run -q --unit="$0-now" --on-active="$2" --timer-property=AccuracySec=1s -- sh -c "$3" "$0"
+exit "$1"
+"""
 
 
 def restore_state(r: ExecResult) -> str | None:
-    """KEEP came too late: "ran" (the target has put the old state back, or is doing it now, or its timer is gone), "failed", or None."""
+    """What the target says about its restore: "ran" (it has put the old state back, or is doing it now), "failed", "elsewhere" (the rules
+    were changed by somebody else, so nothing was overwritten), "unknown" (it was started again, and its timers are gone), or None."""
     said = ansible_outcome(r.stdout)["msg"]
-    return "failed" if said.startswith(RESTORE_FAILED) else "ran" if said.startswith(RESTORE_RAN) else None
+    if said.startswith(RESTORE_FAILED):
+        return "elsewhere" if said.split()[1:2] == ["93"] else "failed"
+    return "ran" if said.startswith(RESTORE_RAN) else "unknown" if said.startswith(RESTORE_LOST) else None
 
 
 def short(text: str, limit: int) -> str:
@@ -78,15 +104,6 @@ def assert_no_secret_in_argv(steps, secrets):
             for s in secrets:
                 if s and s in a:
                     raise SecretLeak("a secret value would appear on a command line; refusing")
-
-
-# sudo's refusals (the SSH command runs with LC_ALL=C.UTF-8). "sudo: X: command not found" or "unable to resolve host"
-# also start with "sudo:" but mean something else: they must not read as missing permission.
-SUDO_REFUSAL = re.compile(r"^sudo: a (password|terminal) is required|is not in the sudoers file|is not allowed to (execute|run sudo)", re.M)
-
-
-def sudo_refused(stderr: str) -> bool:
-    return bool(SUDO_REFUSAL.search(stderr or ""))
 
 
 def execute_steps(steps, executor, privileged: bool = False, readonly: bool = False) -> tuple[list[ExecResult], bool]:
@@ -253,6 +270,8 @@ class Runner:
             assert_no_secret_in_argv(steps, action.secrets(args))
             checks = self._checks(action, args, ctx)
         except V.ValidationError as e:
+            if e.field == "sudo" and self.remote:
+                return {"ok": False, "field": None, "error": tr(self._no_sudo(), lang)}
             return {"ok": False, "field": e.field, "error": short(e.message, 4000)}
         except Unsupported:
             return {"ok": False, "field": None, "error": tr(UNSUPPORTED_REMOTE, lang)}
@@ -330,6 +349,10 @@ class Runner:
                 rollback_spec, res.message = self._way_back(action, args, ctx, lang)
                 if res.message:
                     return self._finish(res, action, t0, actor, source, secrets, audit=True)
+                if rollback_spec and "way_back" in rollback_spec[1]:       # the change itself saves what the way back needs, under this number
+                    raw = {**raw, "way_back": rollback_spec[1]["way_back"]}
+                    args = action.validate(raw, ctx)
+                    steps = self._plan(action, args, ctx)
             if self.rollbacks is not None and action.rollback and source != "auto-rollback":
                 waiting = self.rollbacks.begin(self._place(), action.area)
                 if waiting is not None:
@@ -338,11 +361,16 @@ class Runner:
                 holds = True
             if rollback_spec and not self.remote and self.rollbacks is not None:
                 written = self.rollbacks.prepare(rollback_spec, rollback_seconds, res.title, actor)
-            changed = started = True
             if self.remote and rollback_spec:
                 remote_rb = self._arm_step(rollback_spec, rollback_seconds or 120, res.title, ctx, lang)
-                steps = [remote_rb["step"]] + steps
+                unit, count = remote_rb["unit"], f"{remote_rb['seconds']}s"
+                ctx.wrap = lambda argv, last: ["sh", "-c", COUNT, unit, "last" if last else "more", count, REVERT.replace("$", "$$"), *argv]
+                steps = [remote_rb["step"]] + self._plan(action, args, ctx)
                 res.planned = [s.preview(lang) for s in steps]
+                if self.rollbacks is not None:
+                    self._record_remote(res, remote_rb, rollback_spec, actor, SAFE + remote_rb["seconds"], hidden=True)
+                    written = remote_rb["id"]
+            changed = started = True
             if self.remote and action.readonly:
                 results, ok = execute_steps(steps, self.executor, readonly=True)
                 res.steps = results
@@ -402,6 +430,9 @@ class Runner:
             if action.result and (res.status == "success" or res.verified is False):   # commands ran, verification failed: show what they found
                 res.data.update(action.result(args, ctx, res.steps) or {})
         except V.ValidationError as e:
+            if e.field == "sudo" and self.remote:       # _look() in actions/firewall.py
+                res.status, res.message = "permission_required", tr(self._no_sudo(), lang)
+                return self._finish(res, action, t0, actor, source, secrets, audit=True)
             res.status = "invalid"
             res.message = f"{e.field}: {e.message}"
             res.data["field"] = e.field
@@ -425,7 +456,7 @@ class Runner:
                 f"LAC could not work with what it read, so nothing was done ({why}).", f"읽은 내용을 처리할 수 없어 아무것도 실행하지 않았습니다 ({why})."), lang)
             if remote_rb and started:
                 self._armed_remote(res, remote_rb, rollback_spec, actor)
-            if written:
+            if written and not self.remote:
                 self._arm_local(res, rollback_spec, rollback_seconds, actor, written)
         except BaseException:       # LAC itself is ending: what was written down is found at the next start
             written = None
@@ -448,6 +479,8 @@ class Runner:
                 R.get(spec[0]).validate(spec[1], ctx)
             return spec, ""
         except V.ValidationError as e:      # about the value that is there now, not about what was typed: no field to correct
+            if e.field == "sudo":
+                raise
             return None, tr(R.T(f"Nothing was done: LAC could not put the present setting back by itself ({e.field}: {e.message}). "
                                 "Make this change with the system's own tool.",
                                 f"아무것도 실행하지 않았습니다. 지금 설정은 LAC 가 자동으로 되돌릴 수 없습니다 ({e.field}: {e.message}). "
@@ -473,12 +506,14 @@ class Runner:
 
     def _armed_remote(self, res, rb: dict, spec, actor: str) -> None:
         if self.rollbacks is not None and "rollback" not in res.data:
-            res.data["rollback"] = self.rollbacks.arm_remote(rb["id"], self.executor.server, rb["unit"], rb["seconds"], res.title, actor, spec[0],
-                                                             armed_at=rb["armed_at"])
+            res.data["rollback"] = self._record_remote(res, rb, spec, actor, rb["seconds"])      # from now: the change has just ended
+
+    def _record_remote(self, res, rb: dict, spec, actor: str, seconds: int, hidden: bool = False) -> dict:
+        return self.rollbacks.arm_remote(rb["id"], self.executor.server, rb["unit"], seconds, res.title, actor, spec[0], hidden=hidden)
 
     def _arm_step(self, spec, seconds: int, title: str, ctx, lang) -> dict:
-        """On-target auto-rollback: `systemd-run --on-active=N` runs the restore command ON THE SERVER unless LAC
-        stops the timer. Armed before the change, so a change that cuts SSH still reverts itself."""
+        """On-target auto-rollback: systemd runs the restore command ON THE SERVER unless LAC stops the timers.
+        This is the first of the two, set before the change: see SAFE."""
         import secrets
         restore = R.get(spec[0])
         rsteps = restore.plan(restore.validate(spec[1], ctx), ctx)
@@ -488,20 +523,21 @@ class Runner:
         cmd = [w.replace("$", "$$") for w in cmd]        # systemd puts variables into the words of a command; $$ is a plain $
         rid = secrets.token_hex(6)
         unit = f"lac-rollback-{rid}"
-        argv = ["systemd-run", f"--unit={unit}", f"--on-active={int(seconds)}s", "--timer-property=AccuracySec=1s",
+        argv = ["systemd-run", f"--unit={unit}", f"--on-active={int(seconds) + SAFE}s", "--timer-property=AccuracySec=1s",
                 f"--description=LAC auto-rollback: {title}", "--", *cmd]
         step = command_step(ctx, argv, become=True)
-        step.note = R.T(f"Arms the auto-rollback ON {self.executor.target} first: in {seconds}s its systemd runs "
-                        f"`{' && '.join(st.display for st in rsteps)}` unless you keep the change",
-                        f"먼저 {self.executor.target} 에 자동 롤백을 예약합니다: {seconds}초 뒤 서버의 systemd 가 "
-                        f"`{' && '.join(st.display for st in rsteps)}` 를 실행합니다 (변경 유지를 누르지 않으면)")
-        return {"id": rid, "unit": unit, "seconds": int(seconds), "step": step, "armed_at": time.time()}
+        what = tr(restore.title, "en"), tr(restore.title, "ko")
+        step.note = R.T(f"Arms the auto-rollback ON {self.executor.target} first ({what[0]}). It runs {seconds}s after the end of the change unless you keep "
+                        f"the change, and {seconds + SAFE}s from now if the change is cut off",
+                        f"먼저 {self.executor.target} 에 자동 롤백을 예약합니다({what[1]}). 변경이 끝나고 {seconds}초 안에 유지를 누르지 않으면 실행되고, "
+                        f"변경이 도중에 끊기면 지금부터 {seconds + SAFE}초 뒤에 실행됩니다")
+        return {"id": rid, "unit": unit, "seconds": int(seconds), "step": step}
 
     def remote_timer(self, unit: str, op: str, lang: str = "en") -> ExecResult:
-        """keep (confirm) = stop the target's timer; revert = start the restore service now, and stop the timer so that it does not
-        run a second time later. The exit code is 0 only if that is what happened: "keep" answers RESTORE_RAN when it came too late.
+        """keep (confirm) = stop the target's timers; revert = start the restore service now, and stop the timers so that it does not
+        run a second time later; ask = only look how it ended. The exit code is 0 only if that is what happened: "keep" answers RESTORE_RAN when it came too late.
         One command for both parts, because the restore itself may cut the connection."""
-        results, _ = execute_steps([command_step(self.ctx(lang), ["sh", "-c", KEEP if op == "confirm" else REVERT, unit], become=True)], self.manager)
+        results, _ = execute_steps([command_step(self.ctx(lang), ["sh", "-c", {"confirm": KEEP, "revert": REVERT, "ask": ASK}[op], unit], become=True)], self.manager)
         return results[0]
 
     def _run_remote(self, res, steps, lang) -> tuple[bool, bool]:
@@ -520,10 +556,7 @@ class Runner:
             # become failed: "Missing sudo password", or the target's own (possibly translated) "sudo: …" error
             if "Missing sudo password" in msgs or ("sudo:" in msgs and any("--become" in (st.argv or []) for st in steps)):
                 res.status = "permission_required"
-                res.message = tr(R.T(f"{self.executor.target}: the account '{self.executor.user}' has no passwordless sudo, "
-                                     "so Ansible cannot become root. Nothing was changed.",
-                                     f"{self.executor.target}: 계정 '{self.executor.user}' 에 비밀번호 없는 sudo 가 없어 "
-                                     "Ansible 이 root 권한을 얻을 수 없습니다. 변경된 것은 없습니다."), lang)
+                res.message = tr(self._no_sudo(), lang)
             elif any(o["state"] == "unreachable" for o in outs):
                 res.message = f"{self.executor.target}: unreachable — {msgs}"
             elif any(self._no_report(r) for r in results if is_ansible_step(r)):
@@ -531,6 +564,10 @@ class Runner:
             elif msgs:
                 res.message = msgs
         return ok, any(o["changed"] for o in outs)
+
+    def _no_sudo(self) -> dict:
+        return R.T(f"{self.executor.target}: the account '{self.executor.user}' has no passwordless sudo, so Ansible cannot become root. Nothing was changed.",
+                   f"{self.executor.target}: 계정 '{self.executor.user}' 에 비밀번호 없는 sudo 가 없어 Ansible 이 root 권한을 얻을 수 없습니다. 변경된 것은 없습니다.")
 
     @staticmethod
     def _no_report(r: ExecResult) -> bool:

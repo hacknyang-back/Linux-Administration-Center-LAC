@@ -227,15 +227,22 @@ async function openActivity() {
 }
 
 // ---------------------------------------------------------------- rollback bar
-let rbTimer = null;
+let rbTimer = null, rbShown = null;
 async function refreshRollbacks() {
-  let pend = [];
-  try { pend = (await api.get('/api/rollbacks')).pending; } catch { return; }
+  let pend = [], ended;
+  try { const r = await api.get('/api/rollbacks'); pend = r.pending; ended = (r.history || []).find(x => x.id === rbShown); } catch { return; }
+  // the time was up while this page was open: say how it ended, also when it did not go back
+  if (ended && rbShown && !pend.some(p => p.id === rbShown)) {
+    const bad = { failed: 'rollback_failed', elsewhere: 'rollback_elsewhere', unknown: 'rollback_unknown' }[ended.state];
+    if (ended.state !== 'kept') toast(t(bad || 'rolled_back'), ended.title || '', bad ? 'error' : 'warn');
+    window.dispatchEvent(new CustomEvent('lac:action-done', { detail: {} }));
+  }
   showRollbackBar(pend[0] ? { id: pend[0].id, deadline: pend[0].deadline, title: pend[0].title, remote: pend[0].remote } : null);
 }
 function showRollbackBar(rb) {
   if (rbBar) rbBar.remove(); rbBar = null;
   clearTimeout(rbTimer);
+  rbShown = rb && rb.id;
   if (!rb) return;
   rbBar = h('div.rollback-bar', icon('alert'), h('b', t('rollback_pending')), h('span.small', rb.title || ''), h('div', { style: { flex: 1 } }),
     rollbackControls(rb, () => showRollbackBar(null)));

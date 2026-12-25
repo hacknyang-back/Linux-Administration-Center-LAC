@@ -351,7 +351,19 @@ def create_app(s: Settings | None = None) -> FastAPI:
 
     @app.get("/api/rollbacks")
     def rollbacks_list(sess=Depends(require)):
+        for item in st.rollbacks.overdue():
+            if time.monotonic() > asked.get(item["id"], 0):
+                asked[item["id"]] = time.monotonic() + 15           # the page asks every second until it knows
+                threading.Thread(target=_ask, args=(item["id"],), name="lac-way-back", daemon=True).start()
         return {"pending": st.rollbacks.pending(), "history": st.rollbacks.history[-20:]}
+
+    asked: dict[str, float] = {}
+
+    def _ask(rid: str) -> None:
+        try:
+            _remote_rollback(rid, "ask")
+        except HTTPException:           # the server is not registered any more
+            st.rollbacks.forget(rid, "unknown")
 
     def _remote_rollback(rid: str, op: str):
         item = st.rollbacks.get(rid)
@@ -365,8 +377,8 @@ def create_app(s: Settings | None = None) -> FastAPI:
         ok, ran = r.returncode == 0, restore_state(r)
         if ran == "ran" and time.time() < item["deadline"] - 10:
             ran = "unknown"           # its timer is gone before its time (the server was started again?): nobody can say what was put back
-        if ok or ran:
-            st.rollbacks.forget(rid, {"ran": "fired_on_target", "failed": "failed_on_target", "unknown": "unknown"}[ran] if ran
+        if ran or (ok and op != "ask"):
+            st.rollbacks.forget(rid, {"ran": "fired_on_target", "failed": "failed_on_target"}.get(ran, ran) if ran
                                 else "kept" if op == "confirm" else "reverted_on_target")
         return {"ok": ok, "late": ran == "ran", "state": {"ran": "restored"}.get(ran, ran), "command": r.display,
                 "output": (r.stdout + r.stderr)[-500:], "history": st.rollbacks.history[-1:]}
@@ -383,7 +395,11 @@ def create_app(s: Settings | None = None) -> FastAPI:
     def rollback_revert(rid: str, sess=Depends(require)):
         if st.rollbacks.get(rid) is None:           # it has run by itself, or was answered elsewhere
             return st.rollbacks.outcome(rid)
-        return _remote_rollback(rid, "revert") or {"ok": st.rollbacks.rollback_now(rid), "late": False, "history": st.rollbacks.history[-1:]}
+        out = _remote_rollback(rid, "revert")
+        if out is None:
+            ok = st.rollbacks.rollback_now(rid)
+            out = {**st.rollbacks.outcome(rid), "ok": ok, "late": False}
+        return out
 
     # ------------------------------------------------------------------ dashboard
     @app.get("/api/dashboard")

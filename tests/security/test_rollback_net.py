@@ -84,24 +84,17 @@ def fw(remote=False, active=True, port=22, in_helper=False, conf="ENABLED=yes", 
     return N(executor=ex, in_helper=in_helper, app_user="u")
 
 
-RULES = {"22/tcp ALLOW IN Anywhere": "allow in proto tcp from any to 0.0.0.0/0 port 22",
-         "22/tcp (v6) ALLOW IN Anywhere (v6)": "allow in proto tcp from any to ::/0 port 22",
-         "20:30/tcp ALLOW IN 10.0.0.0/8 # my net": "allow in proto tcp from 10.0.0.0/8 to any port 20:30 comment 'my net'",
-         "OpenSSH on eth0 LIMIT IN Anywhere": "limit in on eth0 from any to 0.0.0.0/0 app OpenSSH",
-         "80,18710/tcp ALLOW IN Anywhere (log)": "allow in log proto tcp from any to 0.0.0.0/0 port 80,18710",
-         "Anywhere ALLOW IN 10.1.1.1": "allow in from 10.1.1.1 to any",
-         "10.3.3.3 22/tcp ALLOW IN 10.2.2.2 99/tcp": "allow in proto tcp from 10.2.2.2 port 99 to 10.3.3.3 port 22"}
-
-
-@pytest.mark.parametrize("text", RULES)
+@pytest.mark.parametrize("text", ["22/tcp ALLOW IN Anywhere", "22/tcp (v6) ALLOW IN Anywhere (v6)", "20:30/tcp ALLOW IN 10.0.0.0/8 # my net", "OpenSSH on eth0 LIMIT IN Anywhere",
+                                  "80,18710/tcp ALLOW IN Anywhere (log)", "Anywhere ALLOW IN 10.1.1.1", "10.3.3.3 22/tcp ALLOW IN 10.2.2.2 99/tcp",
+                                  "Anywhere on eth1 ALLOW FWD Anywhere on eth0", "5.6.7.8 OpenSSH ALLOW IN Anywhere"])
 def test_deleting_the_rule_that_lets_ssh_in_asks_for_a_word_and_comes_back(text):
+    """The last two are rules that LAC cannot read. It need not: the files come back as they were."""
     act, ctx = R.get("firewall.rule_delete"), fw(third=text)
     a = act.validate({"number": 3, "expect": text}, ctx)
-    assert [g.level for g in act.guards(a, ctx)] == ["retype"]
+    (g,) = act.guards(a, ctx)
+    assert g.level == "retype" and "comes back" in g.message["en"]
     aid, raw = act.rollback(a, ctx)
-    back = R.get(aid)
-    argv = back.plan(back.validate(raw, ctx), ctx)[0].argv
-    assert argv[:2] == ["sh", "-c"] and argv[2].endswith(f'|| at=3; ufw insert "$at" {RULES[text]} || ufw {RULES[text]}') and argv[4] == text
+    assert aid == "firewall.rules_restore" and R.get(aid).validate(raw, ctx)
 
 
 @pytest.mark.parametrize("text", ["22/tcp DENY IN Anywhere", "25/tcp ALLOW OUT Anywhere (out)"])
@@ -117,14 +110,16 @@ def test_every_rule_that_lets_something_in_comes_back(text):
     act, ctx = R.get("firewall.rule_delete"), fw(third=text)
     a = act.validate({"number": 3, "expect": text}, ctx)
     (g,) = act.guards(a, ctx)
-    assert g.level == "confirm" and "put back" in g.message["en"] and "cut" in g.message["en"] and act.rollback(a, ctx)[1]["numbers"] == [3]
+    assert g.level == "confirm" and "comes back" in g.message["en"] and "cut" in g.message["en"] and act.rollback(a, ctx)[0] == "firewall.rules_restore"
 
 
 def test_every_rule_deleted_by_its_definition_comes_back_too():
-    act, ctx = R.get("firewall.rule_delete_spec"), fw(third="2222/tcp ALLOW IN Anywhere")
+    act, ctx = R.get("firewall.rule_delete_spec"), fw()
+    real = ctx.executor.run
+    ctx.executor.run = lambda argv, **k: ExecResult("exec", "", argv, 0, "ufw allow 2222/tcp\nufw deny 23/tcp\n") if argv[-1] == "added" else real(argv)
     a = act.validate({"rule": "allow", "proto": "tcp", "port": "2222"}, ctx)
-    assert [g.level for g in act.all_guards(a, ctx)] == ["confirm"] and act.rollback(a, ctx)[1]["numbers"] == [3]
-    a = act.validate({"rule": "deny", "proto": "tcp", "port": "2222"}, ctx)
+    assert [g.level for g in act.all_guards(a, ctx)] == ["confirm"] and act.rollback(a, ctx)[0] == "firewall.rules_restore"
+    a = act.validate({"rule": "deny", "proto": "tcp", "port": "23"}, ctx)
     assert act.all_guards(a, ctx) == [] and act.rollback(a, ctx) is None
 
 
@@ -140,46 +135,84 @@ def test_a_rule_is_not_taken_for_another_one_when_it_is_checked(line, there):
     assert act.verify(a, ctx)[0].expect(say) is not there
 
 
-def test_a_rule_that_cannot_be_read_is_not_called_reversible():
-    act, ctx = R.get("firewall.rule_delete"), fw()
-    a = act.validate({"number": 1, "expect": "Anywhere on eth1 ALLOW FWD Anywhere on eth0"}, ctx)
-    g = act.guards(a, ctx)
-    assert g[0].level == "retype" and "no auto-rollback" in g[0].message["en"] and act.rollback(a, ctx) is None
-
-
 def test_the_ssh_port_of_the_server_counts():
     act, ctx = R.get("firewall.rule_delete"), fw(remote=True, port=2222)
     a = act.validate({"number": 2, "expect": "2222 LIMIT IN Anywhere"}, ctx)
     assert [g.level for g in act.guards(a, ctx)] == ["retype"] and act.rollback(a, ctx)
 
 
-def test_delete_by_definition_too():
-    act, ctx = R.get("firewall.rule_delete_spec"), fw()
-    a = act.validate({"rule": "allow", "port": "22"}, ctx)
-    assert [g.level for g in act.all_guards(a, ctx)] == ["retype"]
-    aid, raw = act.rollback(a, ctx)
-    assert aid == "firewall.rule_restore" and raw["numbers"] == [1] and raw["rules"][0] == "22/tcp ALLOW IN Anywhere"
+def server(tmp_path, action, args, tools, rc=0):
+    """Run it on a server that is this shell: the two (or more) steps as Ansible would run them, with `tools` as its programs."""
+    ex = fw(remote=True, active=False, conf="ENABLED=no").executor
+    ex.server, ex.target, ex.address, ex.user = {"id": 7, "name": "n", "port": 22}, "n", "u@h", "u"
+    ex.inv = N(ansible_bin="ansible", inventory_file="i", ansible_cfg="c")
+    bin_ = tmp_path / "bin"
+    bin_.mkdir(exist_ok=True)
+    for name, text in tools.items():
+        (bin_ / name).write_text(f'#!/bin/sh\necho "{name} $*" >> {tmp_path}/log\n{text}\n')
+        (bin_ / name).chmod(0o755)
+    (tmp_path / "log").write_text("")
+    seen = []
+
+    def ansible(argv, **k):
+        text = lambda x: x["__ansible_unsafe"] if isinstance(x, dict) else x  # noqa: E731
+        cmd = [text(x) for x in json.loads(argv[argv.index("-a") + 1])["argv"]]
+        seen.append(cmd)
+        p = subprocess.run(cmd, env={"PATH": f"{bin_}:/usr/bin:/bin"}, capture_output=True, text=True)
+        out = "n | CHANGED => " + json.dumps({"changed": True, "rc": 0, "msg": p.stdout}) if p.returncode == 0 else \
+            "n | FAILED! => " + json.dumps({"changed": True, "rc": p.returncode, "msg": p.stderr})
+        return ExecResult("exec", "", argv, 2 if p.returncode else 0, out, "")
+    rb = RollbackManager(tmp_path)
+    res = Runner(ex, None, "u", str(tmp_path), rb, manager=N(run=ansible, remote=False)).run(action, args, confirm=True, rollback_seconds=60)
+    return res, rb, (tmp_path / "log").read_text().splitlines(), seen
 
 
-def test_a_dollar_sign_reaches_the_way_back_on_a_server_as_it_is():
+ALIVE = {"systemd-run": "", "systemctl": "exit 0", "ufw": ""}
+
+
+def test_on_a_server_the_time_counts_from_the_end_of_the_change(tmp_path):
+    """The timer that is set first is only for the case that the change is cut off. The one for the answer starts when the change is done."""
+    res, rb, log, seen = server(tmp_path, "firewall.enable", {}, ALIVE)
+    first, alive, change, short = log[:4]
+    unit = rb.pending(raw=True)[0]["unit"]
+    assert first.startswith(f"systemd-run --unit={unit} --on-active=660s ") and alive.endswith(f"is-active {unit}.timer") and change == "ufw --force enable"
+    assert short.startswith(f"systemd-run -q --unit={unit}-now --on-active=60s ") and 'start "$$0.service"' in short and log[-1].endswith(unit)
+    assert 50 < rb.pending()[0]["remaining"] <= 60
+
+
+def test_on_a_server_nothing_is_changed_when_the_way_back_is_gone(tmp_path):
+    res, rb, log, _ = server(tmp_path, "firewall.enable", {}, {**ALIVE, "systemctl": "exit 3"})
+    assert res.status == "failed" and "nothing was changed" in res.message and not any(x.startswith("ufw") for x in log)
+
+
+def test_on_a_server_a_change_that_fails_starts_the_time_too(tmp_path):
+    res, rb, log, _ = server(tmp_path, "firewall.enable", {}, {**ALIVE, "ufw": "echo broken >&2; exit 1"})
+    assert res.status == "failed" and "broken" in res.message and any("-now --on-active=60s" in x for x in log) and rb.pending()
+
+
+def test_a_dollar_sign_reaches_the_way_back_on_a_server_as_it_is(tmp_path):
     """systemd puts variables into the words of the command that a timer runs, and reads $$ as one $."""
-    ctx = fw(remote=True, third="22/tcp DENY IN 9.9.9.9 # a $$ ${HOME} b")
-    act = R.get("firewall.rule_delete")
-    spec = act.rollback(act.validate({"number": 2, "expect": "2222 LIMIT IN Anywhere"}, fw(remote=True, port=2222)), fw(remote=True, port=2222, third="22/tcp DENY IN 9.9.9.9 # a $$ ${HOME} b"))
-    ctx.executor.server["port"], ctx.executor.target = 2222, "n"
-    runner = Runner.__new__(Runner)
-    runner.executor = ctx.executor
-    seen = {}
-    import lac.core.runner as RN
-    old, RN.command_step = RN.command_step, lambda c, argv, become: seen.setdefault("argv", argv) and R.Step(["true"])
-    try:
-        runner._arm_step(spec, 60, "t", ctx, "en")
-    finally:
-        RN.command_step = old
-    words = seen["argv"][seen["argv"].index("--") + 1:]
-    assert not any("$" in w.replace("$$", "") for w in words)
-    plan = R.get(spec[0]).plan(R.get(spec[0]).validate(spec[1], ctx), ctx)[0].argv
-    assert [w.replace("$$", "$") for w in words] == plan and plan[-1].endswith("# a $$ ${HOME} b")
+    *_, seen = server(tmp_path, "firewall.rule_add", {"rule": "allow", "port": "80"}, ALIVE)
+    words = seen[0][seen[0].index("--") + 1:]
+    assert words[0] == "sh" and not any("$" in w.replace("$$", "") for w in words)
+    act, ctx = R.get("firewall.rules_restore"), fw()
+    assert [w.replace("$$", "$") for w in words] == act.plan(act.validate({"way_back": words[-1]}, ctx), ctx)[0].argv
+
+
+def test_every_change_with_a_way_back_starts_the_time_at_its_end(monkeypatch):
+    """Each of them builds its steps for a server with same_argv(), which is where the time is started."""
+    from lac.core.remote import same_argv
+    code = same_argv(lambda a, c: []).__code__
+    acts = [a for a in R.REGISTRY.values() if a.rollback]
+    assert len(acts) > 8 and all(a.remote.__code__ is code for a in acts), [a.id for a in acts if a.remote.__code__ is not code]
+
+
+def test_a_script_for_a_server_uses_no_named_variable(tmp_path):
+    """Ansible puts variables in, and only 2.16 or later can be told not to. LAC also works with the Ansible of Ubuntu 22.04."""
+    for i, (action, args) in enumerate((("firewall.enable", {}), ("firewall.rule_add", {"rule": "allow", "port": "80"}))):
+        (tmp_path / str(i)).mkdir()
+        *_, seen = server(tmp_path / str(i), action, args, ALIVE)
+        assert not [w for cmd in seen for w in cmd if __import__("re").search(r"\$[A-Za-z_{]", w)]
 
 
 def test_a_firewall_that_was_on_is_never_switched_off_by_the_way_back():
@@ -238,6 +271,7 @@ SYSTEMCTL = """#!/bin/sh
 echo "$*" >> "$LOG"
 case "$1" in
   stop) [ "$TIMER" = active ];;
+  show) echo "$STATUS";;
   is-active) case "$2" in *.timer) echo "$TIMER";; *) echo "$SERVICE";; esac; [ "$SERVICE" = active ];;
 esac
 """
@@ -249,14 +283,16 @@ def target(tmp_path):
     (tmp_path / "systemctl").write_text(SYSTEMCTL)
     (tmp_path / "systemctl").chmod(0o755)
 
-    def go(op, timer="active", service="inactive"):
+    (tmp_path / "lac-rollback-0").touch()           # stands for /run/<unit>: written at the change, gone after a reboot
+
+    def go(op, timer="active", service="inactive", status="0"):
         log = tmp_path / "log"
         log.unlink(missing_ok=True)
 
         def ansible(argv, **k):
             text = lambda x: x["__ansible_unsafe"] if isinstance(x, dict) else x  # noqa: E731
-            cmd = [text(x) for x in json.loads(argv[argv.index("-a") + 1])["argv"]]
-            p = subprocess.run(cmd, env={"PATH": f"{tmp_path}:/usr/bin:/bin", "LOG": str(log), "TIMER": timer, "SERVICE": service}, capture_output=True, text=True)
+            cmd = [text(x).replace("/run/", f"{tmp_path}/") for x in json.loads(argv[argv.index("-a") + 1])["argv"]]
+            p = subprocess.run(cmd, env={"PATH": f"{tmp_path}:/usr/bin:/bin", "LOG": str(log), "TIMER": timer, "SERVICE": service, "STATUS": status}, capture_output=True, text=True)
             return ExecResult("exec", "", argv, 2 if p.returncode else 0, f"n | {'FAILED' if p.returncode else 'CHANGED'} | rc={p.returncode} >>\n{p.stdout}")
         ex = N(remote=True, target="n", address="u@h", user="u", server={"id": 1, "name": "n", "port": 22},
                inv=N(ansible_bin="ansible", inventory_file="i", ansible_cfg="c"))
@@ -266,9 +302,33 @@ def target(tmp_path):
 
 def test_revert_now_does_not_run_a_second_time_later(target):
     r, log = target("revert")
-    assert r.returncode == 0 and log == ["start lac-rollback-0.service", "stop lac-rollback-0.timer"]
+    assert r.returncode == 0 and log[:3] == ["start lac-rollback-0.service", "stop lac-rollback-0.timer", "stop lac-rollback-0-now.timer"]
     r, log = target("revert", timer="inactive")
     assert r.returncode == 0, "the old state is back: a timer that could not be stopped does not make that an error"
+
+
+def test_revert_now_says_so_when_the_old_state_did_not_come_back(target):
+    from lac.core import runner
+    r, _ = target("revert", service="failed")
+    assert r.returncode != 0 and runner.restore_state(r) == "failed"
+    r, _ = target("revert", service="failed", status="93")
+    assert runner.restore_state(r) == "elsewhere"                      # somebody else changed the rules: nothing was overwritten
+
+
+@pytest.mark.parametrize("timer,service,status,state", [("active", "inactive", "0", None), ("active", "active", "0", None), ("inactive", "inactive", "0", "ran"),
+                                                        ("inactive", "failed", "1", "failed"), ("active", "failed", "93", "elsewhere")])
+def test_lac_asks_the_server_how_it_ended(target, timer, service, status, state):
+    from lac.core import runner
+    r, log = target("ask", timer, service, status)
+    assert runner.restore_state(r) == state and not any(x.startswith(("stop", "start")) for x in log)
+
+
+def test_a_server_that_was_started_again_is_not_called_restored(target, tmp_path):
+    """Its timers are gone, and the change is still there."""
+    from lac.core import runner
+    (tmp_path / "lac-rollback-0").unlink()
+    for op in ("ask", "confirm"):
+        assert runner.restore_state(target(op, "inactive")[0]) == "unknown"
 
 
 @pytest.mark.parametrize("timer,service,kept", [("active", "inactive", True), ("active", "active", False), ("active", "activating", False),
@@ -434,3 +494,123 @@ def test_a_port_reaches_the_firewall_as_a_plain_number(typed, ufw, nft):
     for x in ("firewall.rule_add", "firewall.rule_delete_spec"):
         assert R.get(x).validate({"rule": "allow", "proto": "tcp", "port": typed}, ctx)["port"] == ufw
     assert R.get("firewall.nft_rule_add").validate({"proto": "tcp", "port": typed, "verdict": "accept"}, ctx)["port"] == nft
+
+
+# ------------------------------------------------------------------ LAC is killed
+def test_the_way_back_stays_written_down_until_it_is_done(tmp_path, monkeypatch):
+    """It was deleted first: a LAC that was killed in the seconds while it ran had forgotten it."""
+    seen = []
+    monkeypatch.setitem(R.REGISTRY, "t.back", R.Action(id="t.back", area="network", title=R.T("b", "b"), params=[],
+                                                       plan=lambda a, c: seen.append((list((tmp_path / "rollbacks").glob("*.json")), rb.pending(), rb.begin("local", "network"))) or [R.Step(["true"])]))
+    res, rb = arm(tmp_path, monkeypatch, lambda a, c: [R.Step(["true"])], rollback=("t.back", {}))
+    assert rb.rollback_now(res.data["rollback"]["id"]) and len(seen[0][0]) == 1 and seen[0][1] == [] and seen[0][2] is not None, "no other change meanwhile"
+    assert not list((tmp_path / "rollbacks").glob("*.json"))
+
+
+def test_only_one_of_two_programs_runs_it_and_an_answer_meanwhile_is_not_called_kept(tmp_path, monkeypatch):
+    import threading
+    go, inside, runs = threading.Event(), threading.Event(), []
+
+    def plan(a, c):
+        runs.append(1)
+        inside.set()
+        go.wait(10)
+        return [R.Step(["true"])]
+    monkeypatch.setitem(R.REGISTRY, "t.back", R.Action(id="t.back", area="network", title=R.T("b", "b"), params=[], plan=plan))
+    res, rb = arm(tmp_path, monkeypatch, lambda a, c: [R.Step(["true"])], rollback=("t.back", {}))
+    rid = res.data["rollback"]["id"]
+    other = RollbackManager(tmp_path)               # the program that watches over LAC, or a LAC that was started again
+    other.runner = rb.runner
+    t = [threading.Thread(target=x._fire, args=(rid,)) for x in (rb, other)]
+    t[0].start()
+    assert inside.wait(10)
+    t[1].start()
+    assert other.confirm(rid) is False
+    go.set()
+    [x.join(20) for x in t]
+    assert runs == [1]
+
+
+def test_after_a_start_an_unfinished_change_gets_its_whole_time(tmp_path):
+    """LAC was killed during the change: it may still be running, and nobody could answer yet."""
+    rb = RollbackManager(tmp_path)
+    rid = rb.prepare(("firewall.disable", {}), 60, "t", "")
+    f = tmp_path / "rollbacks" / f"{rid}.json"
+    f.write_text(json.dumps({**json.loads(f.read_text()), "deadline": 1.0}))
+    new = RollbackManager(tmp_path)
+    new.attach(None)
+    for t in new.timers.values():
+        t.cancel()
+    assert 55 < new.pending()[0]["remaining"] <= 60
+
+
+def test_a_full_disk_does_not_lose_what_was_written_down(tmp_path, monkeypatch):
+    rb = RollbackManager(tmp_path)
+    rid = rb.prepare(("firewall.disable", {}), 60, "t", "")
+    monkeypatch.setattr(rb, "_write", lambda *a, **k: (_ for _ in ()).throw(OSError(28, "No space left on device")))
+    out = rb.arm(("firewall.disable", {}), 60, "t", "", rid)
+    for t in rb.timers.values():
+        t.cancel()
+    assert out["id"] == rid and rb.pending()[0]["id"] == rid
+
+
+def test_a_killed_lac_that_nobody_starts_again_is_watched_over(tmp_path, monkeypatch):
+    """`./run.sh` in a terminal has no systemd that starts it again."""
+    from lac.core.rollback import watch
+    back = tmp_path / "back"
+    monkeypatch.setitem(R.REGISTRY, "t.back", R.Action(id="t.back", area="network", title=R.T("b", "b"), params=[], plan=lambda a, c: [R.Step(["touch", str(back)])]))
+    from lac.core.executor import LocalExecutor
+
+    def manager():
+        rb = RollbackManager(tmp_path)
+        rb.runner = Runner(LocalExecutor("/x"), None, "u", str(tmp_path), rb)
+        return rb
+    rb = manager()
+    lac = subprocess.Popen(["sleep", "60"])
+    rid = rb.prepare(("t.back", {}), 1, "t", "")
+    import threading
+    w = threading.Thread(target=watch, args=(manager(), rid, lac.pid), kwargs={"every": .05})
+    w.start()
+    w.join(2)
+    assert w.is_alive() and not back.exists(), "while LAC lives it is LAC's own work"
+    lac.kill()
+    lac.wait()
+    w.join(10)
+    assert back.exists() and not w.is_alive()
+    lac = subprocess.Popen(["sleep", "60"])
+    rid = rb.prepare(("t.back", {}), 60, "t", "")
+    w = threading.Thread(target=watch, args=(manager(), rid, lac.pid), kwargs={"every": .05})
+    w.start()
+    rb.drop(rid)                       # answered: nothing is left to watch over
+    w.join(5)
+    lac.kill()
+    lac.wait()
+    assert not w.is_alive()
+
+
+def test_a_server_whose_lac_was_killed_during_the_change_is_known_afterwards(tmp_path, monkeypatch):
+    import lac.core.runner as RN
+
+    class Killed(BaseException):
+        pass
+    monkeypatch.setattr(RN, "ansible_outcome", lambda *a: (_ for _ in ()).throw(Killed()))
+    with pytest.raises(Killed):
+        server(tmp_path, "firewall.enable", {}, ALIVE)
+    (item,) = RollbackManager(tmp_path).pending(raw=True)
+    assert item["remote"]["id"] == 7 and RollbackManager(tmp_path).waiting("7", "firewall")
+
+
+def test_a_server_without_passwordless_sudo_is_named(tmp_path):
+    ctx = fw(remote=True)
+    ex = ctx.executor
+    ex.server, ex.target, ex.address, ex.user = {"id": 7, "name": "n", "port": 22}, "n", "u@h", "adm"
+    ex.run = lambda argv, **k: ExecResult("exec", "", argv, 1, "", "sudo: a password is required\n")
+    res = Runner(ex, None, "u", str(tmp_path), RollbackManager(tmp_path), manager=N(run=lambda *a, **k: pytest.fail("something ran"))).run("firewall.enable", {}, confirm=True, rollback_seconds=60)
+    assert res.status == "permission_required" and "no passwordless sudo" in res.message
+
+
+def test_the_policy_for_routed_traffic_is_seen_as_set():
+    act, ctx = R.get("firewall.default"), fw()
+    (c,) = act.verify(act.validate({"direction": "routed", "policy": "deny"}, ctx), ctx)
+    assert c.expect(ExecResult("exec", "", [], 0, "Status: active\nDefault: deny (incoming), allow (outgoing), disabled (routed)\n", ""))
+    assert not c.expect(ExecResult("exec", "", [], 0, "Status: active\nDefault: deny (incoming), allow (outgoing), allow (routed)\n", ""))

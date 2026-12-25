@@ -19,6 +19,7 @@ addStrings({
   'rollback_late': ['Too late to keep: the server has already put the old state back', '유지하기에 늦었습니다. 서버가 이미 이전 상태로 되돌렸습니다'],
   'rollback_unknown': ['This change is no longer waiting for an answer, and LAC cannot tell what became of it: check the present state', '이 변경은 더 이상 답을 기다리지 않으며 결과를 알 수 없습니다. 현재 상태를 확인하세요'],
   'rollback_was_kept': ['The change was already kept', '이미 유지하기로 한 변경입니다'],
+  'rollback_elsewhere': ['Not put back: the firewall rules were changed elsewhere meanwhile, so LAC did not overwrite them. Check the rules now', '되돌리지 않았습니다. 그사이 다른 곳에서 방화벽 규칙이 바뀌어 덮어쓰지 않았습니다. 지금 규칙을 확인하세요'],
   'rollback_failed': ['The old state could not be put back completely: check it', '이전 상태로 모두 되돌리지 못했습니다. 상태를 확인하세요'],
 });
 
@@ -302,7 +303,7 @@ export function rollbackControls(rb, after) {
   // remote: the timer lives on the target (systemd); a failed keep (e.g. SSH cut) means the target WILL revert
   const failed = r => {
     if (r.ok) return false;
-    const over = { restored: 'rollback_late', kept: 'rollback_was_kept', failed: 'rollback_failed', unknown: 'rollback_unknown' }[r.state];
+    const over = { restored: 'rollback_late', kept: 'rollback_was_kept', failed: 'rollback_failed', elsewhere: 'rollback_elsewhere', unknown: 'rollback_unknown' }[r.state];
     toast(t(over || (rb.remote ? 'rollback_cmd_failed' : 'rollback_failed')), r.late ? '' : over ? r.history?.at(-1)?.message || '' : r.command || r.history?.at(-1)?.message || '', 'error');
     if (over || !rb.remote) { clearInterval(iv); window.dispatchEvent(new CustomEvent('lac:rollback-cleared')); window.dispatchEvent(new CustomEvent('lac:action-done', { detail: {} })); after && after(); }
     return true;

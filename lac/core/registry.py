@@ -40,6 +40,7 @@ class Context:
     lang: str = "en"
     in_helper: bool = False
     state_dir: str = ""
+    wrap: Callable | None = None        # a change on a server with a way back: (argv, is it the last step) -> argv. See COUNT in runner.py
 
 
 @dataclass

@@ -9,15 +9,15 @@ LAC manages UFW, offers a dedicated nft table (inet lac_filter) for nft practice
 from __future__ import annotations
 
 import ipaddress
-import ipaddress
 import re
+import secrets
 import shlex
 import socket
 
 from .. import validators as V
 from ..models import ExecResult, join_argv
 from ..registry import Action, Check, Guard, Param, Step, T, register
-from ..remote import root_argv, same_argv
+from ..remote import root_argv, same_argv, sudo_refused
 
 MGMT_PORTS = {"22", "8000", "18710"}   # SSH, LAC up to v1.1.0, LAC default. Not read from lac.config: the root helper would read root's
 
@@ -37,7 +37,7 @@ register(Action(
 
 
 # What a way back depends on, read as root before the change. Few and short answers, unlike firewall.read: see _look.
-_LOOK = (["ufw", "status"], ["ufw", "show", "added"], ["nft", "-a", "list", "chain", "inet", "lac_filter", "input"], ["ufw", "status", "numbered"])
+_LOOK = (["ufw", "status"], ["ufw", "show", "added"], ["nft", "-a", "list", "chain", "inet", "lac_filter", "input"])
 register(Action(
     id="firewall.look", area="firewall", title=T("Read the state before a firewall change", "방화벽 변경 전 상태 읽기"), risk="read",
     privileged=True, readonly=True, commands=["ufw", "nft"],
@@ -55,6 +55,8 @@ def _look(ctx, argv: list[str]) -> ExecResult | None:
     """One of the commands of _LOOK, run as root. LAC's own account asks its helper. None: no answer (or not all of it), so nothing is known."""
     if _as_root(ctx):
         r = ctx.executor.run(root_argv(ctx, argv))
+        if r.returncode == 1 and getattr(ctx.executor, "remote", False) and sudo_refused(r.stderr):
+            raise V.ValidationError("sudo", r.stderr.strip()[:300])
     else:
         steps = ctx.executor.helper({"op": "run", "action": "firewall.look", "args": {}}, timeout=30).get("steps") or []
         s = next((s for s in steps if s.get("argv") == argv), None)
@@ -241,9 +243,62 @@ def _rule_guards(a, ctx):
 
 
 def _rule_rollback(a, ctx):
-    if _same_match(a, ctx, required=True):      # there before: the change is refused, and taking the rule out is not the old state
+    if _same_match(a, ctx, required=True):      # there before: the change is refused
         return None
-    return ("firewall.rule_delete_spec", {k: a[k] for k in ("rule", "direction", "interface", "proto", "source", "destination", "port")})
+    return _saved_rules()
+
+
+# ------------------------------------------------------------------ the rules of UFW: saved before a change, put back as they were
+# UFW keeps its rules in two files. Root saves them right before the change and again right after it, under a number that LAC made up.
+# The way back puts the first copy back, unless a file is neither of the two: then somebody else changed the rules meanwhile, and nothing
+# is overwritten. Whether UFW is on is left alone, because these changes do not touch it. No named variables: see COUNT in runner.py.
+_AT, CHANGED_ELSEWHERE = "/var/lib/lac-ufw", 93
+_SAVE = f"""umask 077
+keep() {{ mkdir -p "{_AT}/$0/new" && cp -p $(ls user.rules user6.rules 2>/dev/null) "{_AT}/$0/new/" && mv "{_AT}/$0/new" "{_AT}/$0/$1"; }}
+cd /etc/ufw && mkdir -p {_AT} && find {_AT} -mindepth 1 -maxdepth 1 -mtime +30 -exec rm -rf {{}} + && keep before ||
+  {{ echo "LAC could not save the UFW rules first, so nothing was changed" >&2; exit 1; }}
+if "$@"; then set -- 0; else set -- "$?"; fi
+keep after
+exit "$1"
+"""
+_BACK = f"""umask 077; export LC_ALL=C; cd /etc/ufw || exit 1
+[ -d "{_AT}/$0/before" ] || {{ echo "the change never began"; exit 0; }}
+same() {{ [ ! -e "{_AT}/$0/$1/$2" ] || cmp -s "$2" "{_AT}/$0/$1/$2"; }}
+ours() {{ same before "$1" || [ ! -d "{_AT}/$0/after" ] || same after "$1"; }}
+back() {{ same before "$1" || {{ cp -p "{_AT}/$0/before/$1" ".lac-$1" && mv -f ".lac-$1" "$1"; }}; }}
+ours user.rules && ours user6.rules ||
+  {{ echo "lac-rules-changed: the UFW rules were changed elsewhere meanwhile, so LAC did not overwrite them. Look at: ufw status numbered" >&2; exit {CHANGED_ELSEWHERE}; }}
+back user.rules && back user6.rules || exit 1
+ufw status | grep -q "^Status: active" || exit 0
+iptables-restore -n < user.rules || exit 1
+if ip6tables -nL ufw6-user-input >/dev/null 2>&1; then ip6tables-restore -n < user6.rules; fi"""
+
+
+def _saved(number: str | None, argv: list[str]) -> list[str]:
+    """The change, and around it the two copies. Without a number (the preview, or no way back wanted) the plain command."""
+    return ["sh", "-c", _SAVE, number, *argv] if number else argv
+
+
+def _saved_rules() -> tuple[str, dict]:
+    return "firewall.rules_restore", {"way_back": secrets.token_hex(6)}
+
+
+def _number(v, ctx):
+    if not re.fullmatch(r"[0-9a-f]{12}", str(v)):
+        raise V.ValidationError("way_back", "12 characters 0-9 a-f")
+    return str(v)
+
+
+WAY_BACK = Param("way_back", validate=_number)        # filled in by the runner when the change gets a way back
+register(Action(
+    id="firewall.rules_restore", area="firewall", title=T("Put the UFW rules back", "UFW 규칙을 전의 상태로 되돌리기"), risk="medium", privileged=True,
+    commands=["ufw", "iptables", "ip6tables"],
+    summary=T("The auto-rollback of a change of UFW rules: /etc/ufw/user.rules and user6.rules as they were. If they were changed elsewhere meanwhile, "
+              "nothing is overwritten.",
+              "UFW 규칙 변경의 자동 롤백: /etc/ufw/user.rules 와 user6.rules 를 전의 내용으로 되돌립니다. 그사이 다른 곳에서 바뀌었으면 덮어쓰지 않습니다."),
+    params=[Param("way_back", required=True, validate=_number)],
+    plan=lambda a, ctx: [Step(["sh", "-c", _BACK, a["way_back"]])], remote=same_argv(lambda a, ctx: [Step(["sh", "-c", _BACK, a["way_back"]])]),
+))
 
 
 # ------------------------------------------------------------------ what a rule that is deleted kept open
@@ -278,17 +333,6 @@ def parse_numbered(text: str) -> dict | None:
             "v6": bool(to["v6"] or src["v6"])}
 
 
-def _again(r: dict) -> list[str]:
-    """The words after `ufw [insert N]` that write the parsed rule again, for its own IP version only (ufw numbers them apart)."""
-    out = [r["rule"], r["direction"], *(["on", r["interface"]] if r["interface"] else []), *([r["log"]] if r["log"] else []),
-           *(["proto", r["proto"]] if r["proto"] != "any" else [])]
-    every = "::/0" if r["v6"] else "0.0.0.0/0"
-    for word, addr, port, app in (("from", r["source"], r["sport"], r["sapp"]),
-                                  ("to", r["destination"] or ("" if r["source"] else every), r["port"], r["app"])):
-        out += [word, addr or "any", *(["port", port] if port else ["app", app] if app else [])]
-    return out + (["comment", r["comment"]] if r["comment"] and not r["comment"].startswith("-") else [])
-
-
 def _lets_in(r: dict) -> bool:
     """Every such rule comes back unless it is confirmed: LAC knows the usual ports of SSH and its own, not each way in (sshd on 2222,
     LAC on another port, a proxy)."""
@@ -304,7 +348,7 @@ def _keeps_access(r: dict | None, ctx) -> bool:
 
 
 _CUTS = T("This rule may be what lets you reach this machine (SSH / LAC). ", "이 컴퓨터에 접속하게 해 주는 규칙(SSH / LAC)일 수 있습니다. ")
-_BACK = T("Unless you confirm, it is put back at its place automatically.", "확인하지 않으면 원래 자리에 자동으로 다시 들어갑니다.")
+_RETURNS = T("Unless you confirm, it comes back automatically.", "확인하지 않으면 자동으로 다시 돌아옵니다.")
 _MAY_CUT = T("If you reach this machine through it, the connection will be cut. ", "이 규칙으로 접속하고 있다면 연결이 끊깁니다. ")
 
 
@@ -350,8 +394,8 @@ register(Action(
     commands=["ufw", "iptables", "nft"],
     summary=T("ufw allow|deny|reject|limit in|out [on IFACE] [proto P] from SRC to DST [port N] [comment C]",
               "ufw allow|deny|reject|limit in|out [on 인터페이스] [proto 프로토콜] from 출발지 to 목적지 [port 포트] [comment 설명]"),
-    params=RULE_PARAMS + [Param("comment", validate=_comment)],
-    plan=lambda a, ctx: [Step(_rule_argv(a))], remote=same_argv(lambda a, ctx: [Step(_rule_argv(a))]),
+    params=RULE_PARAMS + [Param("comment", validate=_comment), WAY_BACK],
+    plan=lambda a, ctx: [Step(_saved(a.get("way_back"), _rule_argv(a)))], remote=same_argv(lambda a, ctx: [Step(_saved(a["way_back"], _rule_argv(a)))]),
     verify=lambda a, ctx: [_rule_check(a, True)],
     guards=_rule_guards, rollback=_rule_rollback,
 ))
@@ -360,8 +404,9 @@ register(Action(
     id="firewall.rule_delete_spec", area="firewall", title=T("Delete UFW rule (by spec)", "UFW 규칙 삭제 (규칙 지정)"), risk="medium",
     privileged=True, commands=["ufw"],
     summary=T("ufw delete <same rule> removes a rule by repeating its definition.", "ufw delete <동일 규칙> 으로 규칙을 삭제합니다."),
-    params=RULE_PARAMS,
-    plan=lambda a, ctx: [Step(_rule_argv(a, delete=True))], remote=same_argv(lambda a, ctx: [Step(_rule_argv(a, delete=True))]),
+    params=RULE_PARAMS + [WAY_BACK],
+    plan=lambda a, ctx: [Step(_saved(a.get("way_back"), _rule_argv(a, delete=True)))],
+    remote=same_argv(lambda a, ctx: [Step(_saved(a.get("way_back"), _rule_argv(a, delete=True)))]),
     verify=lambda a, ctx: [_rule_check(a, False)],
     guards=lambda a, ctx: _delete_guards(T("", ""), a, ctx) if _lets_in(a) else [],
     rollback=lambda a, ctx: _delete_spec_rollback(a, ctx),
@@ -370,7 +415,7 @@ register(Action(
 
 def _numbered_rules(ctx) -> dict[int, str] | None:
     """What `ufw status numbered` lists now. None: not known."""
-    r = _look(ctx, _LOOK[3])
+    r = _look(ctx, ["ufw", "status", "numbered"])
     return _numbered(r.stdout) if r and r.returncode == 0 else None
 
 
@@ -388,93 +433,25 @@ def _num_guards(a, ctx):
     what = T(f"Delete rule #{a['number']}: {a['expect']}. ", f"규칙 #{a['number']} 삭제: {a['expect']}. ")
     r = parse_numbered(a["expect"])
     if r is None:
-        return [Guard("retype", T(what["en"] + _CUTS["en"] + "LAC cannot read this kind of rule, so it could NOT put it back: there is no auto-rollback.",
-                                  what["ko"] + _CUTS["ko"] + "LAC 가 해석할 수 없는 형식이라 되돌릴 수 없습니다. 자동 롤백이 없습니다."), retype="delete")]
+        return _delete_guards(what, None, ctx)
     return _delete_guards(what, r, ctx) if _lets_in(r) else [Guard("confirm", what)]
 
 
-def _delete_guards(what: dict, r: dict, ctx) -> list[Guard]:
+def _delete_guards(what: dict, r: dict | None, ctx) -> list[Guard]:
     """For a rule that lets something in: a word for the usual ways to this machine, a plain question for the others."""
     known = _keeps_access(r, ctx)
-    text = T(*(what[x] + (_CUTS if known else _MAY_CUT)[x] + _BACK[x] for x in ("en", "ko")))
+    text = T(*(what[x] + (_CUTS if known else _MAY_CUT)[x] + _RETURNS[x] for x in ("en", "ko")))
     return [Guard("retype", text, retype="delete") if known else Guard("confirm", text)]
-
-
-def _back_to(rules: dict[int, str], numbers: list[int]) -> tuple[str, dict]:
-    return "firewall.rule_restore", {"rules": [rules[n] for n in sorted(rules)], "numbers": numbers}
 
 
 def _delete_rollback(a, ctx):
     r = parse_numbered(a["expect"])
-    if not r or not _lets_in(r):
-        return None
-    rules = _numbered_rules(ctx)
-    if rules is None:
-        raise _unknown("ufw")
-    if rules.get(a["number"]) != _flat(a["expect"]):
-        raise V.ValidationError("ufw", "the rule is not at that number any more; reload the page")
-    return _back_to(rules, [a["number"]])
+    return _saved_rules() if r is None or _lets_in(r) else None
 
 
 def _delete_spec_rollback(a, ctx):
-    """One definition can stand for two rules, IPv4 and IPv6. None when there is no such rule: then nothing is deleted."""
-    if not _lets_in(a):
-        return None
-    rules = _numbered_rules(ctx)
-    if rules is None:
-        raise _unknown("ufw")
-    if not rules:            # UFW is off and lists none: the order does not matter yet
-        old = _same_match(a, ctx, required=True)
-        return ("firewall.rule_add", dict(a)) if old and old["rule"] == a["rule"] else None
-    found = [n for n, t in rules.items() if (r := parse_numbered(t)) and r["rule"] == a["rule"] and not (r["sport"] or r["app"] or r["sapp"])
-             and _traffic(r) == _traffic(a)]
-    return _back_to(rules, found) if found else None
-
-
-# The number to insert the rule ARGV[1] at. After the last of the ARGV[2] rules that stood before it and are still there, but never behind
-# a rule that blocks and stood after it (the rest of ARGV): others may have been deleted or added since, and behind a deny it would let
-# nobody in. IPv4 rules are numbered before the IPv6 ones: "end" when none of its own kind follows. Nothing is printed while UFW is off,
-# which lists no rules.
-_PLACE = r"""function six(t) { sub(/ # .*/, "", t); return t ~ /\(v6\)|:[0-9a-fA-F]*:/ }
-BEGIN { me = six(ARGV[1]); for (i = 3; i < ARGC; i++) if (i < 3 + ARGV[2]) old[ARGV[i]] = 1; else wall[ARGV[i]] = 1; ARGC = 1; at = 1 }
-/^\[ *[0-9]+\]/ { sub(/^\[ */, ""); n = $0 + 0; sub(/^[0-9]+\][ \t]*/, ""); gsub(/[ \t]+/, " "); sub(/ $/, ""); kind[n] = six($0)
-  if ($0 in old) at = n + 1; if (!stop && ($0 in wall)) stop = n; top = n }
-END { if (top) { if (stop && at > stop) at = stop; while (at <= top && kind[at] != me) at++; print (at > top ? "end" : at) } }"""
-
-
-def _restore_plan(a, ctx):
-    steps = []
-    for n in map(int, a["numbers"]):
-        text, before, after = a["rules"][n - 1], a["rules"][:n - 1], [t for t in a["rules"][n:] if not re.search(r" (ALLOW|LIMIT) (IN|OUT) ", t)]
-        words = join_argv(_again(parse_numbered(text)))
-        # `insert N` is refused when the rule was the last one of the list: then it belongs at the end
-        steps.append(Step(["sh", "-c", f"at=$(ufw status numbered | awk '{_PLACE}' \"$@\"); [ \"$at\" = end ] && exec ufw {words}; "
-                                       f"[ -n \"$at\" ] || at={n}; ufw insert \"$at\" {words} || ufw {words}", "lac", text, str(len(before)), *before, *after]))
-    return steps
-
-
-def _rule_texts(v, ctx):
-    return [_flat(V.safe_text(x, "rules", 1000)) for x in v]
-
-
-def _restore_check(a, ctx):
-    """The numbers of the rules to put back: each one a rule that LAC can write again."""
-    for n in a["numbers"]:
-        if not re.fullmatch(r"[1-9][0-9]{0,4}", n) or int(n) > len(a["rules"]) or parse_numbered(a["rules"][int(n) - 1]) is None:
-            return [Guard("deny", T("Not a rule of `ufw status numbered` that LAC can write again.", "LAC 가 다시 쓸 수 있는 `ufw status numbered` 규칙이 아닙니다."))]
-    return []
-
-
-register(Action(
-    id="firewall.rule_restore", area="firewall", title=T("Put a deleted UFW rule back", "삭제한 UFW 규칙 되돌리기"), risk="medium", privileged=True,
-    commands=["ufw"],
-    summary=T("ufw insert N <rule>: the auto-rollback of a deleted rule that let something in.",
-              "ufw insert N <규칙>: 허용 규칙을 삭제했을 때의 자동 롤백입니다."),
-    params=[Param("rules", kind="list", required=True, validate=_rule_texts), Param("numbers", kind="list", required=True)],
-    plan=_restore_plan, remote=same_argv(_restore_plan), guards=_restore_check,
-    verify=lambda a, ctx: [Check(T("Rule is listed again", "규칙이 다시 표시됨"), ["ufw", "status", "numbered"],
-                                 lambda r: {a["rules"][int(n) - 1] for n in a["numbers"]} <= set(_numbered(r.stdout).values()), privileged=True)],
-))
+    old = _same_match(a, ctx, required=True) if _lets_in(a) else None
+    return _saved_rules() if old and old["rule"] == a["rule"] else None         # no such rule: then nothing is deleted
 
 
 register(Action(
@@ -483,9 +460,9 @@ register(Action(
     summary=T("ufw --force delete N deletes rule number N from 'ufw status numbered'. The helper re-checks that N is still the same rule.",
               "ufw --force delete N 은 'ufw status numbered' 의 N 번 규칙을 삭제합니다. 헬퍼가 N 번이 같은 규칙인지 다시 확인합니다."),
     params=[Param("number", kind="int", required=True, validate=lambda v, c: V.int_range(v, 1, 10000, "number")),
-            Param("expect", required=True, validate=lambda v, c: V.safe_text(v, "expect", 300))],
-    plan=lambda a, ctx: [Step(["ufw", "--force", "delete", str(a["number"])])],
-    remote=same_argv(lambda a, ctx: [Step(["ufw", "--force", "delete", str(a["number"])])]),
+            Param("expect", required=True, validate=lambda v, c: V.safe_text(v, "expect", 300)), WAY_BACK],
+    plan=lambda a, ctx: [Step(_saved(a.get("way_back"), ["ufw", "--force", "delete", str(a["number"])]))],
+    remote=same_argv(lambda a, ctx: [Step(_saved(a.get("way_back"), ["ufw", "--force", "delete", str(a["number"])]))]),
     verify=lambda a, ctx: [Check(T("Rule text no longer at that position", "해당 위치에서 규칙 제거됨"), ["ufw", "status", "numbered"],
                                  lambda r: _flat(a["expect"]) not in _numbered(r.stdout).values(), privileged=True)],
     guards=_num_guards, rollback=_delete_rollback,
@@ -526,7 +503,8 @@ register(Action(
     plan=lambda a, ctx: [Step(["ufw", "default", a["policy"], a["direction"]])],
     remote=same_argv(lambda a, ctx: [Step(["ufw", "default", a["policy"], a["direction"]])]),
     verify=lambda a, ctx: [Check(T("Policy in ufw status verbose", "ufw status verbose 의 정책"), ["ufw", "status", "verbose"],
-                                 lambda r: f"{a['policy']} ({a['direction']})" in r.stdout or "Status: inactive" in r.stdout, privileged=True)],
+                                 lambda r: f"{a['policy']} ({a['direction']})" in r.stdout or "Status: inactive" in r.stdout
+                                 or a["direction"] == "routed" and a["policy"] != "allow" and "disabled (routed)" in r.stdout, privileged=True)],
     guards=_default_guards,
     precheck=lambda a, ctx: T("Already set.", "이미 설정되어 있습니다.") if _current_default(ctx, a["direction"]) == a["policy"] else None,
     rollback=_default_rollback,

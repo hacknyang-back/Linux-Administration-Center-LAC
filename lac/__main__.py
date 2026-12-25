@@ -8,6 +8,8 @@ import os
 import re
 import socket
 import errno
+import subprocess
+from pathlib import Path
 
 
 def main(argv=None):
@@ -20,6 +22,9 @@ def main(argv=None):
     sa = sub.add_parser("set-admin", help="create/reset the LAC admin account")
     sa.add_argument("username")
     sub.add_parser("helper-status", help="check the privileged helper")
+    wb = sub.add_parser("way-back", help="(started by LAC itself) run the way back of a change when LAC was killed")
+    wb.add_argument("id")
+    wb.add_argument("pid", type=int)
     a = p.parse_args(argv)
     from .config import settings
     if os.geteuid() == 0:
@@ -52,7 +57,11 @@ def main(argv=None):
                     sys.exit(f"{s.port} 포트를 사용 중입니다. LAC_PORT=<다른 포트> ./run.sh 로 실행하세요.")
                 sys.exit(f"{s.host}:{s.port} 연결 준비 실패 ({exc}).")
             raise_file_limit()
-            config = uvicorn.Config(create_app(s), http=Protocol, host=s.host, port=s.port, proxy_headers=False,
+            app = create_app(s)
+            app.state.lac.rollbacks.watch = lambda rid: subprocess.Popen(
+                [sys.executable, "-m", "lac", "way-back", rid, str(os.getpid())], cwd=Path(__file__).parent.parent, start_new_session=True,
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            config = uvicorn.Config(app, http=Protocol, host=s.host, port=s.port, proxy_headers=False,
                                     server_header=False, ws="websockets")
             server = uvicorn.Server(config)
             print(f"브라우저 접속 주소 http://{s.host}:{s.port}  (종료 Ctrl+C)", flush=True)
@@ -83,6 +92,14 @@ def main(argv=None):
         from .core.executor import LocalExecutor
         from .core.runner import Runner
         print(Runner(LocalExecutor(s.helper_path), None, s.app_user).helper_status())
+    elif a.cmd == "way-back":
+        from .core.audit import AuditLog
+        from .core.executor import LocalExecutor
+        from .core.rollback import RollbackManager, watch
+        from .core.runner import Runner
+        rb = RollbackManager(s.state_dir)
+        rb.runner = Runner(LocalExecutor(s.helper_path), AuditLog(s.db_path), s.app_user, str(s.state_dir), rb)
+        watch(rb, a.id, a.pid)
 
 
 if __name__ == "__main__":

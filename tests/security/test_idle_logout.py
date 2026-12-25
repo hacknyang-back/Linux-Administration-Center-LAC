@@ -139,12 +139,18 @@ def test_the_programs_own_answers_are_not_typing():
         assert terminal.typed_at({"t": "i", "d": "x", "idle": odd}, 1000.0, 200.0) == 200.0
 
 
+def test_the_terminal_page_says_how_long_ago_a_person_did_something():
+    assert "send({ t: 'i', d, idle: idle() })" in (ROOT / "lac/static/js/pages/terminal.js").read_text()
+
+
 def test_knocking_at_the_terminal_with_the_cookie_alone_is_not_use(lac):
     from starlette.websockets import WebSocketDisconnect
+    cookie = "; ".join(f"{k}={v}" for k, v in lac.client.cookies.items())
+    assert cookie, "starlette sends the cookie of 127.0.0.1 to no other name, and its web socket uses `testserver`"
     for _ in range(3):
         lac.clock.now += 1800
         with pytest.raises(WebSocketDisconnect):
-            with lac.client.websocket_connect("/ws/terminal", headers={"Origin": "http://127.0.0.1:9999"}) as ws:
+            with lac.client.websocket_connect("/ws/terminal", headers={"Origin": "http://127.0.0.1:9999", "Host": "127.0.0.1:9999", "Cookie": cookie}) as ws:
                 ws.receive_text()
     assert lac(1860, idle=3 * HOUR) == 401
 
