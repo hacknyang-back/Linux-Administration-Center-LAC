@@ -62,6 +62,7 @@ _GONE = f"""[ -e "/run/$0" ] && echo {RESTORE_RAN} || echo {RESTORE_LOST}; exit 
 KEEP = f"""systemctl stop "$0-now.timer" "$0-now.service" 2>/dev/null
 if systemctl stop "$0.timer"; then
   case "$(systemctl is-active "$0.service")" in failed) {_FAILED};; active|activating|deactivating|reloading) echo {RESTORE_RAN}; exit 3;; esac
+  rm -f "/run/$0"
 else
   [ "$(systemctl is-active "$0.service")" = failed ] && {{ {_FAILED}; }}
   case "$(systemctl is-active "$0.timer")" in inactive|unknown|failed) {_GONE};; *) exit 1;; esac
@@ -89,7 +90,7 @@ def restore_state(r: ExecResult) -> str | None:
     were changed by somebody else, so nothing was overwritten), "unknown" (it was started again, and its timers are gone), or None."""
     said = ansible_outcome(r.stdout)["msg"]
     if said.startswith(RESTORE_FAILED):
-        return "elsewhere" if said.split()[1:2] == ["93"] else "failed"
+        return "elsewhere" if re.match(rf"{RESTORE_FAILED} 93(?!\d)", said) else "failed"      # Ansible adds its own words without a space
     return "ran" if said.startswith(RESTORE_RAN) else "unknown" if said.startswith(RESTORE_LOST) else None
 
 

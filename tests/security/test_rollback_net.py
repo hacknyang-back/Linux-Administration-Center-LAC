@@ -293,7 +293,8 @@ def target(tmp_path):
             text = lambda x: x["__ansible_unsafe"] if isinstance(x, dict) else x  # noqa: E731
             cmd = [text(x).replace("/run/", f"{tmp_path}/") for x in json.loads(argv[argv.index("-a") + 1])["argv"]]
             p = subprocess.run(cmd, env={"PATH": f"{tmp_path}:/usr/bin:/bin", "LOG": str(log), "TIMER": timer, "SERVICE": service, "STATUS": status}, capture_output=True, text=True)
-            return ExecResult("exec", "", argv, 2 if p.returncode else 0, f"n | {'FAILED' if p.returncode else 'CHANGED'} | rc={p.returncode} >>\n{p.stdout}")
+            return ExecResult("exec", "", argv, 2 if p.returncode else 0, f"n | {'FAILED' if p.returncode else 'CHANGED'} | rc={p.returncode} >>\n"
+                              + (p.stdout.rstrip("\n") + "non-zero return code\n" if p.returncode else p.stdout))        # as ansible-core 2.17 prints it
         ex = N(remote=True, target="n", address="u@h", user="u", server={"id": 1, "name": "n", "port": 22},
                inv=N(ansible_bin="ansible", inventory_file="i", ansible_cfg="c"))
         return Runner(ex, manager=N(run=ansible)).remote_timer("lac-rollback-0", op), log.read_text().splitlines()
@@ -397,6 +398,26 @@ def test_a_lac_that_is_killed_during_the_change_still_goes_back(tmp_path, monkey
         t.cancel()
     (item,) = rb.pending()
     assert rb.rollback_now(item["id"]) and back.exists()
+
+
+def test_a_change_goes_on_when_the_watching_program_cannot_be_started(tmp_path):
+    """A way back that stays on disk although "nothing was done" would run at a later start of LAC."""
+    rb = RollbackManager(tmp_path)
+
+    def watch(rid):
+        raise BlockingIOError(11, "Resource temporarily unavailable")
+    rb.watch = watch
+    rid = rb.prepare(("file.touch", {"path": "/tmp/lac-test-x"}), 60, "x", "me")
+    assert rb.get(rid)
+    rb.drop(rid)
+    assert not list((tmp_path / "rollbacks").glob("*.json"))
+
+
+def test_a_kept_change_is_never_called_restored_later(target):
+    """The answer to Keep was lost on its way: LAC asks again, or the page does. The timer is gone, but not because the old state came back."""
+    from lac.core import runner
+    assert target("confirm")[0].returncode == 0
+    assert runner.restore_state(target("ask", "inactive")[0]) == "unknown"
 
 
 def test_what_is_only_written_down_does_not_wait_for_an_answer(tmp_path):

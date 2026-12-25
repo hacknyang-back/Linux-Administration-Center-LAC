@@ -446,6 +446,14 @@ def test_the_rules_come_back_exactly_and_the_kernel_gets_them(ufw):
     assert sorted(x.name for x in ufw.etc.iterdir()) == ["user.rules", "user6.rules"]
 
 
+def test_the_kernel_gets_the_rules_also_when_ufw_gives_no_status(ufw):
+    """Only "inactive" means that there is nothing to load."""
+    was = ufw.files()
+    ufw.change("delete")
+    ufw.tool("ufw", "echo 'ERROR: problem running' >&2; exit 1")
+    assert ufw.back().returncode == 0 and ufw.files() == was and (ufw.d / "kernel").read_text() == was[0]
+
+
 def test_what_somebody_else_changed_meanwhile_is_not_overwritten(ufw):
     ufw.change("delete")
     ufw.sh(["ufw", "add", "allow 443"])

@@ -82,7 +82,8 @@ class RollbackManager:
         self._written.add(rid)
         self._write(rid, spec, seconds, title, actor, begun=seconds)
         if self.watch:
-            self.watch(rid)
+            with contextlib.suppress(OSError):      # no process or memory left: the next start of LAC still finds what is written here
+                self.watch(rid)
         return rid
 
     def drop(self, rid: str) -> None:

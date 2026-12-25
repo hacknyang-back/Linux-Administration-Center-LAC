@@ -269,7 +269,7 @@ back() {{ same before "$1" || {{ cp -p "{_AT}/$0/before/$1" ".lac-$1" && mv -f "
 ours user.rules && ours user6.rules ||
   {{ echo "lac-rules-changed: the UFW rules were changed elsewhere meanwhile, so LAC did not overwrite them. Look at: ufw status numbered" >&2; exit {CHANGED_ELSEWHERE}; }}
 back user.rules && back user6.rules || exit 1
-ufw status | grep -q "^Status: active" || exit 0
+ufw status | grep -q "^Status: inactive" && exit 0
 iptables-restore -n < user.rules || exit 1
 if ip6tables -nL ufw6-user-input >/dev/null 2>&1; then ip6tables-restore -n < user6.rules; fi"""
 
