@@ -75,9 +75,12 @@ def test_deleting_a_connection_in_use_asks_for_its_name(ctype, default, level):
 
 # ------------------------------------------------------------------ firewall
 def fw(remote=False, active=True, port=22, in_helper=False, conf="ENABLED=yes"):
+    """This machine (its helper answers what root sees), or a server."""
     numbered = "Status: active\n\n[ 1] 22/tcp                     ALLOW IN    Anywhere\n[ 2] 2222                       LIMIT IN    Anywhere\n"
     ex = N(remote=remote, server={"port": port}, read_text=lambda p: conf + "\n",
-           run=lambda argv, **k: ExecResult("exec", "", argv, 0, numbered if "numbered" in argv else "Status: active\n" if active else "Status: inactive\n"))
+           run=lambda argv, **k: ExecResult("exec", "", argv, 0, numbered if "numbered" in argv else "" if argv[-1] == "added" or "nft" in argv else "Status: active\n" if active else "Status: inactive\n"))
+    ex.helper = lambda payload, timeout=0: {"ok": True, "steps_ok": True, "steps": [
+        {**ex.run(st.argv).to_dict(), "argv": st.argv} for st in R.get(payload["action"]).plan({}, N(executor=ex, in_helper=True))]}
     return N(executor=ex, in_helper=in_helper, app_user="u")
 
 
@@ -132,12 +135,13 @@ def test_delete_by_definition_too():
 def test_a_firewall_that_was_on_is_never_switched_off_by_the_way_back():
     act = R.get("firewall.enable")
     assert act.precheck({}, fw(remote=True)) and act.rollback({}, fw(remote=True)) is None
-    # off now but on at boot (`systemctl stop ufw`): switching it on is a change like any other
-    for conf in ("ENABLED=no", "ENABLED=yes"):
-        assert act.rollback({}, fw(remote=True, active=False, conf=conf)) == ("firewall.disable", {})
+    # off now but on at boot (`systemctl stop ufw`): switching it on is a change like any other, and the way back keeps the boot setting
+    for conf, back in (("ENABLED=no", "firewall.disable"), ("ENABLED=yes", "firewall.stop")):
+        for remote in (True, False):
+            assert act.rollback({}, fw(remote=remote, active=False, conf=conf)) == (back, {})
         assert [s.argv for s in act.plan({}, fw(active=False, conf=conf, in_helper=True))] == [["ufw", "--force", "enable"]]
-    # this machine: only the helper sees that it is on already. It then runs nothing, and without a step that ran no way back is armed
-    assert act.rollback({}, fw()) == ("firewall.disable", {}) and act.plan({}, fw(in_helper=True)) == []
+    # this machine: only the helper sees that it is on already. It then runs nothing (and see test_firewall_way_back.py)
+    assert act.rollback({}, fw()) is None and act.plan({}, fw(in_helper=True)) == []
 
 
 def test_no_way_back_when_the_helper_ran_nothing(tmp_path, monkeypatch):

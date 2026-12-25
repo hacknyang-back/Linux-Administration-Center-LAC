@@ -13,7 +13,7 @@ import re
 import shlex
 
 from .. import validators as V
-from ..models import join_argv
+from ..models import ExecResult, join_argv
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import root_argv, same_argv
 
@@ -34,25 +34,68 @@ register(Action(
 ))
 
 
+# What a way back depends on, read as root before the change. Few and short answers, unlike firewall.read: see _look.
+_LOOK = (["ufw", "status"], ["ufw", "show", "added"], ["nft", "-a", "list", "chain", "inet", "lac_filter", "input"])
+register(Action(
+    id="firewall.look", area="firewall", title=T("Read the state before a firewall change", "방화벽 변경 전 상태 읽기"), risk="read",
+    privileged=True, readonly=True, commands=["ufw", "nft"],
+    summary=T("What LAC needs to know to put the old state back: is UFW on, its rules, and the rules of LAC's own nft table.",
+              "원래 상태로 되돌리는 데 필요한 것: UFW 가 켜져 있는지, 그 규칙, LAC 전용 nft 테이블의 규칙."),
+    params=[], plan=lambda a, ctx: [Step(argv, continue_on_fail=True) for argv in _LOOK],
+))
+
+
+def _as_root(ctx) -> bool:
+    return ctx.in_helper or getattr(ctx.executor, "remote", False)
+
+
+def _look(ctx, argv: list[str]) -> ExecResult | None:
+    """One of the commands of _LOOK, run as root. LAC's own account asks its helper. None: no answer, so nothing is known."""
+    if _as_root(ctx):
+        return ctx.executor.run(root_argv(ctx, argv))
+    steps = ctx.executor.helper({"op": "run", "action": "firewall.look", "args": {}}, timeout=30).get("steps") or []
+    s = next((s for s in steps if s.get("argv") == argv), None)
+    return ExecResult(**{k: v for k, v in s.items() if k in ExecResult.__dataclass_fields__}) if s else None
+
+
+def _unknown(name: str) -> V.ValidationError:
+    """Without the present state there is no way back to it: the runner then does nothing and says so."""
+    return V.ValidationError(name, "its present state could not be read")
+
+
 def _ufw_on_check(on: bool):
     return Check(T(f"ufw status: {'active' if on else 'inactive'}", f"ufw 상태: {'active' if on else 'inactive'}"),
                  ["ufw", "status"], lambda r: (("Status: active" in r.stdout) == on), privileged=True)
 
 
-def _active(ctx) -> bool:
-    """`ufw status` needs root: known in the helper and on a remote server, not in LAC's own account."""
-    if not (ctx.in_helper or getattr(ctx.executor, "remote", False)):
-        return False
-    return "Status: active" in ctx.executor.run(root_argv(ctx, ["ufw", "status"])).stdout
+def _active(ctx) -> bool | None:
+    """Is UFW on now? None: it could not be read, which is not the same as off."""
+    r = _look(ctx, ["ufw", "status"])
+    said = re.match(r"Status: (active|inactive)$", r.stdout, re.M) if r and r.returncode == 0 else None
+    return said[1] == "active" if said else None
+
+
+def _enable_rollback(a, ctx):
+    """The state from before: a UFW that was on stays on, also when nobody reports how the change ended. One that was only stopped
+    (`systemctl stop ufw`) is stopped again and still starts at boot."""
+    on = _active(ctx)
+    if on is None:
+        raise _unknown("ufw")
+    if on:
+        return None
+    try:
+        at_boot = re.search(r"^ENABLED=[\"']?yes\b", ctx.executor.read_text("/etc/ufw/ufw.conf"), re.M | re.I)
+    except FileNotFoundError:
+        at_boot = None
+    return ("firewall.stop" if at_boot else "firewall.disable", {})
 
 
 register(Action(
     id="firewall.enable", area="firewall", title=T("Enable UFW", "UFW 활성화"), risk="high", privileged=True,
     commands=["ufw", "systemctl"],
     summary=T("ufw --force enable loads the rules and enables UFW at boot.", "ufw --force enable 은 규칙을 적용하고 부팅 시 활성화합니다."),
-    params=[], precheck=lambda a, ctx: T("UFW is already active.", "UFW 가 이미 활성화되어 있습니다.") if _active(ctx) else None,
-    # LAC's own account cannot see whether UFW is on (/etc/ufw/ufw.conf only says what happens at boot); the helper can, and then runs nothing.
-    # Without a step that ran, the runner arms no way back: "back to how it was" would switch a protection off that was on before.
+    params=[], precheck=lambda a, ctx: T("UFW is already active.", "UFW 가 이미 활성화되어 있습니다.") if _as_root(ctx) and _active(ctx) else None,
+    # On already: the helper runs nothing, and there is no way back, which would switch a protection off that was on before.
     plan=lambda a, ctx: [] if ctx.in_helper and _active(ctx) else [Step(["ufw", "--force", "enable"])],
     remote=same_argv(lambda a, ctx: [Step(["ufw", "--force", "enable"])]),
     verify=lambda a, ctx: [_ufw_on_check(True)],
@@ -60,7 +103,16 @@ register(Action(
                                               "Auto-rollback disables UFW again unless you confirm.",
                                               "기본 수신 정책이 즉시 적용됩니다. SSH 가 허용되지 않으면 접속이 막힐 수 있습니다. "
                                               "확인하지 않으면 UFW 가 자동으로 다시 비활성화됩니다."))],
-    rollback=lambda a, ctx: None if _active(ctx) else ("firewall.disable", {}),
+    rollback=_enable_rollback,
+))
+register(Action(
+    id="firewall.stop", area="firewall", title=T("Stop UFW until the next boot", "UFW 를 다음 부팅까지 중지"), risk="medium", privileged=True,
+    commands=["ufw"], summary=T("ufw-init force-stop unloads the rules and leaves the boot setting as it is: the auto-rollback for a UFW that was only stopped.",
+                                "ufw-init force-stop 은 규칙만 해제하고 부팅 설정은 그대로 둡니다. 멈춰 있기만 했던 UFW 의 자동 롤백입니다."),
+    params=[], plan=lambda a, ctx: [Step(["/lib/ufw/ufw-init", "force-stop"])],
+    remote=same_argv(lambda a, ctx: [Step(["/lib/ufw/ufw-init", "force-stop"])]),
+    verify=lambda a, ctx: [_ufw_on_check(False)],
+    guards=lambda a, ctx: [Guard("confirm", T("All UFW protection is removed until the next boot.", "다음 부팅까지 UFW 보호가 모두 해제됩니다."))],
 ))
 register(Action(
     id="firewall.disable", area="firewall", title=T("Disable UFW", "UFW 비활성화"), risk="medium", privileged=True,
@@ -138,11 +190,13 @@ def parse_added(line: str) -> dict | None:
     return r
 
 
-def _same_match(a, ctx) -> dict | None:
+def _same_match(a, ctx, required: bool = False) -> dict | None:
     """An existing rule for the same traffic. ufw REPLACES it (allow 22/tcp + deny 22/tcp = deny only), and the auto-rollback,
     which deletes the new rule, would leave neither: on a default-deny host that closes the port the old rule kept open."""
-    r = ctx.executor.run(root_argv(ctx, ["ufw", "show", "added"]))
-    if r.returncode != 0:
+    r = _look(ctx, ["ufw", "show", "added"])
+    if r is None or r.returncode != 0:
+        if required:
+            raise _unknown("ufw")
         return None
 
     def key(x):
@@ -158,7 +212,7 @@ def _same_match(a, ctx) -> dict | None:
 
 def _rule_guards(a, ctx):
     g = []
-    if ctx.in_helper or getattr(ctx.executor, "remote", False):      # needs root: checked right before running, as in _num_guards
+    if _as_root(ctx):      # needs root: checked right before running, as in _num_guards
         old = _same_match(a, ctx)
         if old:
             g.append(Guard("deny", T(f"UFW already has a rule for this traffic ({old['rule']}). Adding this one would replace it, and "
@@ -178,6 +232,8 @@ def _rule_guards(a, ctx):
 
 
 def _rule_rollback(a, ctx):
+    if _same_match(a, ctx, required=True):      # there before: the change is refused, and taking the rule out is not the old state
+        return None
     return ("firewall.rule_delete_spec", {k: a[k] for k in ("rule", "direction", "interface", "proto", "source", "destination", "port")})
 
 
@@ -294,7 +350,7 @@ def _numbered_rule(ctx, n: int) -> str | None:
 
 
 def _num_guards(a, ctx):
-    if ctx.in_helper or getattr(ctx.executor, "remote", False):    # re-check right before running (root reads)
+    if _as_root(ctx):    # re-check right before running (root reads)
         cur = _numbered_rule(ctx, a["number"])
         if cur is None or cur != re.sub(r"\s+", " ", a["expect"]).strip():
             return [Guard("deny", T(f"Rule #{a['number']} changed since it was displayed (now: {cur}). Reload and retry.",
@@ -413,13 +469,100 @@ def _nft_match(a) -> list[str]:
     return ([] if src == "any" else ["ip6" if ":" in src else "ip", "saddr", src]) + [a["proto"], "dport", a["port"]]
 
 
+def _nft_find(a) -> str:
+    """sed: the handles of the rules with this text, as nft prints them."""
+    text = re.escape(" ".join(_nft_match(a))).replace("\\ ", " ").replace("\\-", "-").replace("\\:", ":")
+    return f"s|^[[:space:]]*{text} counter packets [0-9]* bytes [0-9]* {a['verdict']} # handle \\([0-9]*\\)$|\\1|p"
+
+
+_NFT_ROWS = 'rows=$(nft -a list chain inet lac_filter input) || exit 1; '
+
+
 def _nft_undo_plan(a, ctx):
     """nft deletes by handle, and the handle exists only after the rule was added: look for the rule's own text when it is time to
-    delete, and take the newest one. An older rule with the same text does the same and stays."""
-    text = re.escape(" ".join(_nft_match(a))).replace("\\ ", " ").replace("\\-", "-").replace("\\:", ":")
-    find = f"s|^[[:space:]]*{text} counter packets [0-9]* bytes [0-9]* {a['verdict']} # handle \\([0-9]*\\)$|\\1|p"
-    return [Step(["sh", "-c", 'set -- $(nft -a list chain inet lac_filter input | sed -n "$0" | tail -n 1); '
-                              '[ -n "$1" ] && nft delete rule inet lac_filter input handle "$1"', find])]
+    delete, and take the newest one. The `keep` rules with the same text that were there before stay."""
+    return [Step(["sh", "-c", _NFT_ROWS + 'keep=$1; set -- $(echo "$rows" | sed -n "$0"); [ "$#" -gt "$keep" ] || exit 0; '
+                              'shift $(($# - 1)); nft delete rule inet lac_filter input handle "$1"', _nft_find(a), str(a["keep"] or 0)])]
+
+
+_NFT_OURS = re.compile(r"(?:ip6? saddr (\S+) )?(tcp|udp) dport ([0-9]+(?:-[0-9]+)?) counter packets [0-9]+ bytes [0-9]+ (accept|drop)")
+
+
+def _nft_rules(ctx) -> list[tuple[int, str]] | None:
+    """[(handle, text)] of LAC's nft table in their order, [] without a table. None: not known (or not all of it)."""
+    r = _look(ctx, _LOOK[2])
+    if r is None or r.truncated or "more characters truncated)" in r.stdout[-60:]:
+        return None
+    if r.returncode != 0:
+        return [] if "No such file or directory" in r.stderr else None
+    found = [re.fullmatch(r"\s*(.*\S) # handle ([0-9]+)", ln) for ln in r.stdout.splitlines()]
+    return [(int(m[2]), m[1]) for m in found if m and not m[1].endswith("{")]
+
+
+def _nft_args(text: str) -> dict | None:
+    """The rule as arguments of nft_rule_add. None: a rule in a form that LAC does not write, which it could not put back."""
+    m = _NFT_OURS.fullmatch(text)
+    try:
+        return {"proto": m[2], "port": m[3], "source": V.ip_or_net(m[1] or "any"), "verdict": m[4]} if m else None
+    except V.ValidationError:
+        return None
+
+
+def _nft_same(a, rules) -> int:
+    return sum(1 for _, text in rules if (r := _nft_args(text)) and (_nft_match(r), r["verdict"]) == (_nft_match(a), a["verdict"]))
+
+
+def _nft_add_rollback(a, ctx):
+    rules = _nft_rules(ctx)
+    if rules is None:
+        raise _unknown("nft")
+    # only this rule, never the table: other rules may be in it
+    return ("firewall.nft_rule_undo", {**a, "keep": _nft_same(a, rules)})
+
+
+def _nft_opens(r: dict, ctx) -> bool:
+    return r["verdict"] == "accept" and _hits(r["port"], _mgmt_ports(ctx))
+
+
+def _nft_delete_guards(a, ctx):
+    rules = _nft_rules(ctx)
+    if rules is None:
+        return [Guard("deny", T(f"LAC could not read which rule has handle {a['handle']}, so it is not deleted. {_CUTS['en']}On this machine, reading it needs "
+                                "the root helper of this version: ./run.sh status",
+                                f"핸들 {a['handle']} 이 어떤 규칙인지 읽지 못해 삭제하지 않습니다. {_CUTS['ko']}이 컴퓨터에서는 같은 버전의 root 헬퍼가 "
+                                "있어야 읽을 수 있습니다: ./run.sh status"))]
+    text = dict(rules).get(a["handle"])
+    if text is None:
+        return [Guard("deny", T(f"There is no rule with handle {a['handle']} in 'inet lac_filter'. Reload and look again.",
+                                f"'inet lac_filter' 에 핸들이 {a['handle']} 인 규칙이 없습니다. 새로고침해서 다시 확인하세요."))]
+    shown = re.sub(r" packets [0-9]+ bytes [0-9]+", "", text)        # the counter moves; the warning is still the same one
+    what = T(f"Delete the rule: {shown}. ", f"삭제할 규칙: {shown}. ")
+    r = _nft_args(text)
+    if r is None:
+        return [Guard("retype", T(f"{what['en']}{_CUTS['en']}This is not a rule in the form that LAC writes, so it could NOT put it back: there is no auto-rollback.",
+                                  f"{what['ko']}{_CUTS['ko']}LAC 가 만든 형식이 아니라 되돌릴 수 없습니다. 자동 롤백이 없습니다."), retype="delete")]
+    if _nft_opens(r, ctx):
+        return [Guard("retype", T(what["en"] + _CUTS["en"] + "Unless you confirm, it is put back at its place automatically.",
+                                  what["ko"] + _CUTS["ko"] + "확인하지 않으면 원래 자리에 자동으로 다시 들어갑니다."), retype="delete")]
+    return [Guard("confirm", what)]
+
+
+def _nft_delete_rollback(a, ctx):
+    rules = _nft_rules(ctx)
+    if rules is None:
+        raise _unknown("nft")
+    at = next((i for i, (handle, _) in enumerate(rules) if handle == a["handle"]), None)
+    r = _nft_args(rules[at][1]) if at is not None else None
+    return ("firewall.nft_rule_restore", {**r, "index": at, "count": _nft_same(r, rules)}) if r and _nft_opens(r, ctx) else None
+
+
+def _nft_restore_plan(a, ctx):
+    """At its old place: behind a drop it would let nobody in. Nothing when it is still there: then it was never deleted."""
+    rule = join_argv([*_nft_match(a), "counter", a["verdict"]])
+    # `index N` is refused when the rule was the last one: then it belongs at the end
+    return [Step(["sh", "-c", _NFT_ROWS + '[ "$(echo "$rows" | sed -n "$0" | wc -l)" -lt "$1" ] || exit 0; '
+                              f"nft insert rule inet lac_filter input index {int(a['index'])} {rule} || nft add rule inet lac_filter input {rule}",
+                  _nft_find(a), str(a["count"])])]
 
 
 def _nft_port(v, ctx):
@@ -437,7 +580,18 @@ register(Action(
     commands=["nft"],
     summary=T("Finds the newest rule with this text in 'inet lac_filter' and deletes it by its handle: the auto-rollback of an added rule.",
               "'inet lac_filter' 에서 같은 내용의 가장 최근 규칙을 찾아 핸들로 삭제합니다. 규칙 추가의 자동 롤백입니다."),
-    params=NFT_PARAMS, plan=_nft_undo_plan, remote=same_argv(_nft_undo_plan),
+    params=NFT_PARAMS + [Param("keep", kind="int", default=0, validate=lambda v, c: V.int_range(v, 0, 10000, "keep"))],
+    plan=_nft_undo_plan, remote=same_argv(_nft_undo_plan),
+))
+
+register(Action(
+    id="firewall.nft_rule_restore", area="firewall", title=T("Put a deleted nft rule back", "삭제한 nft 규칙 되돌리기"), risk="medium", privileged=True,
+    commands=["nft"],
+    summary=T("nft insert rule … index N: the auto-rollback of a deleted rule that may keep SSH or LAC reachable.",
+              "nft insert rule … index N: SSH 나 LAC 접속을 지키는 규칙을 삭제했을 때의 자동 롤백입니다."),
+    params=NFT_PARAMS + [Param("index", kind="int", required=True, validate=lambda v, c: V.int_range(v, 0, 10000, "index")),
+                         Param("count", kind="int", required=True, validate=lambda v, c: V.int_range(v, 1, 10000, "count"))],
+    plan=_nft_restore_plan, remote=same_argv(_nft_restore_plan),
 ))
 
 register(Action(
@@ -451,8 +605,7 @@ register(Action(
     guards=lambda a, ctx: [Guard("retype", T("Dropping management ports may block access. Unless you confirm, the rule is taken out again automatically.",
                                              "관리 포트를 drop 하면 접속이 막힐 수 있습니다. 확인하지 않으면 규칙이 자동으로 다시 빠집니다."), retype="drop")]
     if a["verdict"] == "drop" and _hits(a["port"], _mgmt_ports(ctx)) else [],
-    # only this rule, never the table: other rules may be in it (and LAC's own account cannot even see whether it exists)
-    rollback=lambda a, ctx: ("firewall.nft_rule_undo", dict(a)),
+    rollback=_nft_add_rollback,
 ))
 
 register(Action(
@@ -463,6 +616,7 @@ register(Action(
     remote=same_argv(lambda a, ctx: [Step(["nft", "delete", "rule"] + NFT_TABLE + ["input", "handle", str(a["handle"])])]),
     verify=lambda a, ctx: [Check(T("Handle gone", "핸들 제거 확인"), ["nft", "-a", "list", "table", "inet", "lac_filter"],
                                  lambda r: f"# handle {a['handle']}\n" not in r.stdout + "\n", privileged=True)],
+    guards=_nft_delete_guards, rollback=_nft_delete_rollback,
 ))
 
 register(Action(

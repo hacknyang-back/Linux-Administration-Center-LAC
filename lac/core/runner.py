@@ -244,7 +244,9 @@ class Runner:
             guards = action.all_guards(args, ctx)
             pre = action.precheck(args, ctx) if action.precheck else None
             steps = self._plan(action, args, ctx)
-            spec = action.rollback(args, ctx) if self.remote and action.rollback else None
+            spec, why = self._way_back(action, args, ctx, lang) if self.remote and action.rollback else (None, "")
+            if why:
+                return {"ok": False, "field": None, "error": why}
             if spec:     # show the on-target rollback timer that run() arms first
                 steps = [self._arm_step(spec, rollback_seconds or 120, tr(action.title, lang), ctx, lang)["step"]] + steps
             assert_no_secret_in_argv(steps, action.secrets(args))
@@ -319,17 +321,13 @@ class Runner:
             if not steps:
                 res.status, res.message = "no_change", tr(R.T("Nothing to change.", "변경할 내용이 없습니다."), lang)
                 return self._finish(res, action, t0, actor, source, secrets, audit=True)
-            rollback_spec = action.rollback(args, ctx) if action.rollback else None
-            if rollback_spec and source != "auto-rollback" and (self.remote or rollback_seconds):
-                try:                # a way back that would be refused when it is needed is found out before the change
-                    R.get(rollback_spec[0]).validate(rollback_spec[1], ctx)
-                except V.ValidationError as e:      # about the value that is there now, not about what was typed: no field to correct
-                    res.message = tr(R.T(f"Nothing was done: LAC could not put the present setting back by itself ({e.field}: {e.message}). "
-                                         "Make this change with the system's own tool.",
-                                         f"아무것도 실행하지 않았습니다. 지금 설정은 LAC 가 자동으로 되돌릴 수 없는 형태입니다 ({e.field}: {e.message}). "
-                                         "이 변경은 시스템 명령으로 직접 하세요."), lang)
-                    return self._finish(res, action, t0, actor, source, secrets, audit=True)
             res.privileged = self._privileged(action, args, ctx, steps)
+            if action.rollback and source != "auto-rollback" and (self.remote or rollback_seconds):      # a way back needs none of its own
+                if res.privileged and not self.remote and not self._helper_ready(res, lang):      # it may be asked for the present state
+                    return self._finish(res, action, t0, actor, source, secrets, audit=True)
+                rollback_spec, res.message = self._way_back(action, args, ctx, lang)
+                if res.message:
+                    return self._finish(res, action, t0, actor, source, secrets, audit=True)
             changed = started = True
             if self.remote and rollback_spec:
                 remote_rb = self._arm_step(rollback_spec, rollback_seconds or 120, res.title, ctx, lang)
@@ -420,6 +418,20 @@ class Runner:
             res.data["remote"] = {"server": self.executor.target, "address": self.executor.address, "via": "ssh" if action.readonly else "ansible+ssh"}
         return self._finish(res, action, t0, actor, source, secrets, audit=True)
 
+    @staticmethod
+    def _way_back(action, args, ctx, lang) -> tuple[tuple[str, dict] | None, str]:
+        """(what restores the present state, ""), or (None, why it cannot be restored): found out before the change, not when it is needed."""
+        try:
+            spec = action.rollback(args, ctx)
+            if spec:
+                R.get(spec[0]).validate(spec[1], ctx)
+            return spec, ""
+        except V.ValidationError as e:      # about the value that is there now, not about what was typed: no field to correct
+            return None, tr(R.T(f"Nothing was done: LAC could not put the present setting back by itself ({e.field}: {e.message}). "
+                                "Make this change with the system's own tool.",
+                                f"아무것도 실행하지 않았습니다. 지금 설정은 LAC 가 자동으로 되돌릴 수 없습니다 ({e.field}: {e.message}). "
+                                "이 변경은 시스템 명령으로 직접 하세요."), lang)
+
     def _arm_local(self, res, spec, seconds: int | None, actor: str) -> None:
         if spec and seconds and self.rollbacks is not None:
             res.data["rollback"] = self.rollbacks.arm(spec, seconds, res.title, actor)
@@ -489,14 +501,14 @@ class Runner:
         """Ansible was stopped or broke down before it could say what the server did (time, or memory for a very long output)."""
         return r.returncode < 0 or r.returncode == 124 or "MemoryError" in r.stdout[:2000] + r.stderr or "dead state" in r.stderr
 
-    def _run_via_helper(self, res, action, raw, lang, confirm, confirm_text, allow_outdated=False):
+    def _helper_ready(self, res, lang, allow_outdated=False) -> bool:
         if not self.executor.helper_available():
             res.status = "permission_required"
             res.message = tr(R.T("Administrator privileges are required, but the LAC privileged helper is not installed. "
                                  "Run: sudo scripts/setup-privileged.sh",
                                  "관리자 권한이 필요하지만 LAC 권한 헬퍼가 설치되지 않았습니다. "
                                  "실행: sudo scripts/setup-privileged.sh"), lang)
-            return None
+            return False
         # An outdated helper runs OLD validation/guard code as root: refuse (an armed auto-rollback still reverts).
         hs = self.helper_status()
         if hs.get("usable") and not hs.get("current") and not allow_outdated:
@@ -505,6 +517,11 @@ class Runner:
                                  f"({hs.get('app_version')}); it would run outdated checks as root. Run: sudo scripts/setup-privileged.sh",
                                  f"설치된 LAC 권한 헬퍼({hs.get('version')})가 현재 LAC 버전({hs.get('app_version')})과 다릅니다. "
                                  "이전 검사 코드를 root 로 실행하게 되므로 거부합니다. 실행: sudo scripts/setup-privileged.sh"), lang)
+            return False
+        return True
+
+    def _run_via_helper(self, res, action, raw, lang, confirm, confirm_text, allow_outdated=False):
+        if not self._helper_ready(res, lang, allow_outdated):
             return None
         resp = self.executor.helper({"op": "run", "action": action.id, "args": raw, "confirm": confirm,
                                      "confirm_text": confirm_text, "lang": lang})
