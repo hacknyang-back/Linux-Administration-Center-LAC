@@ -1,6 +1,6 @@
 # HackNyang LAC — 개발 역사 (Development Journey)
 
-2026-12-04 최초 요청서부터 2026-12-25 v1.3.0 까지의 기록이다. v1.1.0 까지는 §4~§8, 그 뒤의 v1.2.0~v1.3.0 은 [§10](#10-v120--v130-12-16--12-25), 앞으로 할 일은 [§11](#11-로드맵-2026-12-25) 에 있다. 버전별 전체 목록은 [CHANGELOG.md](../CHANGELOG.md), 결정과 이유는 [DEV_LOG.md](../DEV_LOG.md) 에 있다. 각 시기의 **당시 문서·커밋**을 근거로 정리했고, 근거가 없는 내용은 채우지 않았다.
+2026-12-04 최초 요청서부터 2026-12-26 v1.3.1 까지의 기록이다. v1.1.0 까지는 §4~§8, 그 뒤의 v1.2.0~v1.3.1 은 [§10](#10-v120--v131-12-16--12-26), 앞으로 할 일은 [§11](#11-로드맵-2026-12-25) 에 있다. 버전별 전체 목록은 [CHANGELOG.md](../CHANGELOG.md), 결정과 이유는 [DEV_LOG.md](../DEV_LOG.md) 에 있다. 각 시기의 **당시 문서·커밋**을 근거로 정리했고, 근거가 없는 내용은 채우지 않았다.
 
 | 표시 | 뜻 |
 |---|---|
@@ -19,7 +19,7 @@
 - [7. 실제 Linux 에서 검증한 것과 하지 못한 것](#7-실제-linux-에서-검증한-것과-하지-못한-것)
 - [8. 지금의 LAC 와 활용](#8-지금의-lac-와-활용)
 - [9. 남아 있지 않은 기록](#9-남아-있지-않은-기록)
-- [10. v1.2.0 ~ v1.3.0 (12-16 ~ 12-25)](#10-v120--v130-12-16--12-25)
+- [10. v1.2.0 ~ v1.3.1 (12-16 ~ 12-26)](#10-v120--v131-12-16--12-26)
 - [11. 로드맵 (2026-12-25)](#11-로드맵-2026-12-25)
 
 ## 1. 시작점과 목적
@@ -87,6 +87,7 @@
 | 12-23 | 업데이트 안내 수정, **v1.2.3 출시** | [Release v1.2.3](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.3) | [VERIFICATION.md](../VERIFICATION.md) "v1.2.3 release" |
 | 12-23 | 보안 업데이트(원격 GPG, 서버 응답 한도, 스왑 폴더), **v1.2.4 출시** | [Release v1.2.4](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.4) | [VERIFICATION.md](../VERIFICATION.md) "v1.2.4 release" |
 | 12-25 | 일곱 분야 보안 점검, 공통 디자인 넷과 Orbit, 22.04 와 실제 브라우저 확인, **v1.3.0 출시** | [Release v1.3.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.0) | [SECURITY_LESSONS.md](SECURITY_LESSONS.md), [VERIFICATION.md](../VERIFICATION.md) "v1.3.0 release" |
+| 12-26 | 마스코트를 홈페이지와 같은 새 고양이로 바꿈, **v1.3.1 출시** | [Release v1.3.1](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.1) | [brand/PROVENANCE.md](brand/PROVENANCE.md), [VERIFICATION.md](../VERIFICATION.md) "v1.3.1 release" |
 
 ## 4. 최초 개발과 첫 공개 (12-04 ~ 12-07)
 
@@ -332,7 +333,7 @@ LAC v1.1.0 은 Ubuntu 22.04 서버를 브라우저(와 TUI)에서 실제로 관�
   태그 `ui-polish-base`, `sec-base`, `v1.0.0` 은 이 저장소와 GitHub 에 없다. 날짜별 내용은 당시 DEV_LOG·PROJECT_STATUS·VERIFICATION 으로 남아 있다.
 - **Phase 1~3, 7~10 의 정의**: [§2](#2-phase-번호에-대하여).
 
-## 10. v1.2.0 ~ v1.3.0 (12-16 ~ 12-25)
+## 10. v1.2.0 ~ v1.3.1 (12-16 ~ 12-26)
 
 ### 10.1 디자인과 실행 효율 — v1.2.0, v1.2.1 (12-16 ~ 12-17)
 
@@ -381,7 +382,13 @@ v1.2.1 코드를 처음부터 다시 읽고, 시험으로 재현된 결함 17건
 
 - **배운 것**: (1) 되돌리기는 반대로 하기가 아니라 전의 상태로 가는 것이다. (2) 응답 머리글이 맞다는 시험은 브라우저가 그렇게 움직인다는 뜻이 아니다. (3) "환경 때문에 실패"라는 설명도 조건을 하나씩 바꿔 확인해야 한다. 여섯 가운데 둘은 다른 이유였다.
 
-**근거** — [CHANGELOG.md](../CHANGELOG.md) `[1.2.0]`~`[1.3.0]`, [DEV_LOG.md](../DEV_LOG.md), [VERIFICATION.md](../VERIFICATION.md) 의 버전별 "release" 절.
+### 10.6 새 마스코트 — v1.3.1 (12-26)
+
+제품군의 홈페이지가 새 만화 고양이로 바뀌어, LAC 안의 프롬프트도 같은 고양이로 맞추었다. 그림만 바꾼 작은 버전이다. 그림의 출처와 만드는 법: [brand/PROVENANCE.md](brand/PROVENANCE.md).
+
+- **배운 것**: 그림도 소스처럼 다시 만들 수 있어야 한다. 옛 마스코트는 원본이 저장소에 없어 크기 하나를 더 만들 수도 없었다. 이제 얼굴 원본 하나와 스크립트 하나로 모든 크기가 나온다
+
+**근거** — [CHANGELOG.md](../CHANGELOG.md) `[1.2.0]`~`[1.3.1]`, [DEV_LOG.md](../DEV_LOG.md), [VERIFICATION.md](../VERIFICATION.md) 의 버전별 "release" 절.
 
 ## 11. 로드맵 (2026-12-25)
 

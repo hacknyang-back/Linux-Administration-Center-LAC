@@ -70,7 +70,7 @@ Push·Tag·Release 없음. 이 문서도 다른 문서처럼 **검증한 것보�
 
 | 요구 | 판정 | 근거 | 실측 |
 |---|---|---|---|
-| 정식 마스코트만, 크롭만(가짜 고해상도 없음), FAC 이미지 혼입 없음 | 충족 | `scripts/brand_crop.py` (원본 sha256 확인), [brand/PROVENANCE.md](brand/PROVENANCE.md) | 대시보드 72px(2026-12-13 문서 수정: 56px 로 잘못 적혀 있었음) |
+| 정식 마스코트만, 크롭만(가짜 고해상도 없음), FAC 이미지 혼입 없음 | 충족 | `scripts/brand_crop.py` (v1.3.1 부터 저장소 안의 얼굴 원본에서 만듦), [brand/PROVENANCE.md](brand/PROVENANCE.md) | 대시보드 72px(2026-12-13 문서 수정: 56px 로 잘못 적혀 있었음) |
 | 사이드바·대시보드·로그인·파비콘·README | 충족 | PROVENANCE.md 표 | — |
 | 대표 화면 4개 시안(대시보드·탐색기+편집기·토폴로지·서비스 상세) | **부분** | 대시보드 2방향 + 파일 탐색기 1개. 토폴로지·서비스 상세 시안은 크레딧 부족으로 **만들지 않음** (JUICE_USAGE.md). 이번 작업에서도 Juice 를 호출하지 않음 | — |
 | Before/After 같은 조건 캡처 | 충족 | V1.1_UX_REVIEW.md | — |

@@ -1,44 +1,45 @@
 #!/usr/bin/env python3
-"""Reproduce the Prompt brand assets from the official reference card (crop + downscale only, nothing redrawn).
+"""Make the Prompt pictures of LAC from docs/brand/prompt-face.png (placed on a tile and scaled down, nothing redrawn).
 
-usage: python3 scripts/brand_crop.py /path/to/LAC_Prompt_Official_Reference.png
-needs Pillow (system python3-pil is enough; not a runtime dependency of LAC).
-Expected input: 740x472 RGB, sha256 e995f2c1a1d5f3ee0a0632c7157a70e78384cb94495bda6c26a3894d7f07834b.
+usage: python3 scripts/brand_crop.py        needs Pillow (system python3-pil is enough; not a runtime dependency of LAC)
+  lac/static/img/prompt-{64,96,176}.png   the face on a mint tile, for the menu, the sign-in page and the dashboard
+  lac/static/img/prompt-32.png, prompt-tab-64.png   the face alone (transparent), for the browser tab
+  docs/brand/prompt.png                   the round picture of the README
+Where the face comes from: docs/brand/PROVENANCE.md.
 """
-import hashlib
-import sys
-from collections import Counter
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
-REF_SHA = "e995f2c1a1d5f3ee0a0632c7157a70e78384cb94495bda6c26a3894d7f07834b"
 ROOT = Path(__file__).resolve().parent.parent
-MASCOT_BOX = (40, 36, 216, 178)     # cat head + terminal badge on the dark header (176 x 142 px of real pixels)
-HEADER_BOX = (19, 30, 711, 180)     # dark header: mascot, "HackNyang LAC", "Prompt (프롬프트)", "리눅스·운영", subtitle
+MINT = "#a8e8bf"
+BIG = 1408          # work size: every picture below is a downscale of it
 
 
-def main(src: str) -> None:
-    raw = Path(src).read_bytes()
-    digest = hashlib.sha256(raw).hexdigest()
-    if digest != REF_SHA:
-        sys.exit(f"unexpected reference image (sha256 {digest}); refusing to produce brand assets from another picture")
-    im = Image.open(src).convert("RGB")
-    assert im.size == (740, 472), im.size
-    bg = Counter(im.getpixel((x, y)) for x in range(25, 45) for y in range(150, 175)).most_common(1)[0][0]
-    tile = Image.new("RGB", (176, 176), bg)              # square tile: the crop centred on the header's own colour
-    tile.paste(im.crop(MASCOT_BOX), (0, 17))
-    out = ROOT / "lac/static/img"
-    out.mkdir(parents=True, exist_ok=True)
-    tile.save(out / "prompt-176.png", optimize=True)
-    for n in (32, 64, 96):                               # downscale only (LANCZOS); never enlarged
-        tile.resize((n, n), Image.LANCZOS).save(out / f"prompt-{n}.png", optimize=True)
-    docs = ROOT / "docs/brand"
-    docs.mkdir(parents=True, exist_ok=True)
-    im.crop(HEADER_BOX).save(docs / "prompt-header.png", optimize=True)
-    tile.save(docs / "prompt.png", optimize=True)
-    print("background", bg, "→", out, docs)
+def on_canvas(face, width, bottom, back=(0, 0, 0, 0)):
+    """The face, `width` of the canvas wide, centred; the chin reaches the lower edge unless there is a `bottom` gap."""
+    w = round(BIG * width)
+    im = face.resize((w, round(face.height * w / face.width)), Image.LANCZOS)
+    c = Image.new("RGBA", (BIG, BIG), back)
+    c.alpha_composite(im, ((BIG - w) // 2, BIG - im.height - bottom))
+    return c
+
+
+def main() -> None:
+    face = Image.open(ROOT / "docs/brand/prompt-face.png").convert("RGBA")
+    tile = on_canvas(face, .9, 0, MINT)                         # .9: the ears stay inside when a design cuts the tile round
+    alone = on_canvas(face, 1, (BIG - round(BIG * face.height / face.width)) // 2)
+    ring = Image.new("L", (BIG, BIG), 0)
+    ImageDraw.Draw(ring).ellipse((2, 2, BIG - 3, BIG - 3), fill=255)
+    round_tile = tile.copy()
+    round_tile.putalpha(ring)
+    img = ROOT / "lac/static/img"
+    for im, size, path in ((tile.convert("RGB"), 176, img / "prompt-176.png"), (tile.convert("RGB"), 96, img / "prompt-96.png"),
+                           (tile.convert("RGB"), 64, img / "prompt-64.png"), (alone, 64, img / "prompt-tab-64.png"),
+                           (alone, 32, img / "prompt-32.png"), (round_tile, 352, ROOT / "docs/brand/prompt.png")):
+        im.resize((size, size), Image.LANCZOS).save(path, optimize=True)
+        print(path.relative_to(ROOT), size)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main()
