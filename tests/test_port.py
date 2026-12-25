@@ -6,6 +6,7 @@ import socket
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -43,9 +44,11 @@ def served_port(monkeypatch, *argv):
 
     monkeypatch.setattr(C, "_settings", None)
     monkeypatch.setattr(uvicorn, "Server", Server)
-    monkeypatch.setattr(A, "create_app", lambda s: seen.__setitem__("app", s.port))
+    app = SimpleNamespace(state=SimpleNamespace(lac=SimpleNamespace(rollbacks=SimpleNamespace(watch=None))))
+    monkeypatch.setattr(A, "create_app", lambda s: seen.__setitem__("app", s.port) or app)
     M.main(list(argv))
     assert seen["bound"] == ("127.0.0.1", seen["uvicorn"]) and seen["app"] == seen["uvicorn"]
+    assert callable(app.state.lac.rollbacks.watch), "nobody would run the way back when LAC is killed"
     return seen["uvicorn"]
 
 

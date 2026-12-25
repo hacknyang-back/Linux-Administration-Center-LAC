@@ -5,7 +5,7 @@
   <p>Manage real Linux servers from the browser, and see the <b>real command, result and system structure</b> behind every action.</p>
   <p>English · <a href="README.md">한국어</a></p>
   <p>
-    <img src="https://img.shields.io/badge/version-1.2.4-3EC08A" alt="version 1.2.4">
+    <img src="https://img.shields.io/badge/version-1.3.0-3EC08A" alt="version 1.3.0">
     <img src="https://img.shields.io/badge/Ubuntu-22.04_LTS-E95420?logo=ubuntu&logoColor=white" alt="Ubuntu 22.04 LTS">
     <img src="https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white" alt="Python 3.10">
     <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache License 2.0">
@@ -42,6 +42,15 @@ The pictures below were **taken with v1.2.0**. Classic looks different since the
 | **Ember** (default) — large figures and one verdict | ![Ember light dashboard](docs/screenshots/v1.2.0/ember.webp) | ![Ember dark dashboard](docs/screenshots/v1.2.0/ember-dark.webp) |
 | **Orbit** — labelled menu, three columns, for moving between screens | ![Orbit light dashboard](docs/screenshots/v1.2.0/orbit.webp) | ![Orbit dark dashboard](docs/screenshots/v1.2.0/orbit-dark.webp) |
 | **Classic** — the v1.1.0 screen | ![Classic light dashboard](docs/screenshots/v1.2.0/classic.webp) | ![Classic dark dashboard](docs/screenshots/v1.2.0/classic-dark.webp) |
+
+### v1.3.0 security review and shared designs
+
+> **Update if you run v1.2.4 or older.** After `./run.sh update`, **reinstall the root helper** with the `setup-privileged.sh` command it prints, and **reload** open LAC tabs (F5). Scripts that call the web API must send the token for reading too — [what changes (Korean)](docs/UPGRADE.md).
+
+- The code was reviewed in seven areas and every weakness that could be reproduced was fixed. What was wrong and how it was fixed: [lessons (Korean)](docs/SECURITY_LESSONS.md).
+- Creating the first administrator asks for a set-up code. A page that is only left open is signed out after two hours.
+- A firewall change that nobody confirms returns to the state from before. The next change waits until the last one is kept or undone.
+- There are five designs now. Your choice stays; Classic has a new look.
 
 ### v1.2.4 security update
 
@@ -141,8 +150,9 @@ LAC began on 2026-12-04 with one brief: manage a real Linux system from the brow
 | **12-23** **v1.2.2** | security update: 17 defects fixed, root helper must be reinstalled | 629 automated tests ([results and limits](VERIFICATION.md)), 22.04 VM not checked at the release, [v1.2.2](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.2) |
 | **12-23** **v1.2.3** | upgrade instructions of the installer and the guides fixed | [v1.2.3](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.3) |
 | **12-23** **v1.2.4** | security update: GPG on managed servers without root, bounded output of servers, root helper must be reinstalled | [verification record](VERIFICATION.md), [v1.2.4](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.4) |
+| **12-25** **v1.3.0** | security review of seven areas, four shared designs next to Orbit, root helper must be reinstalled | [verification record](VERIFICATION.md), [v1.3.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.0) |
 
-**Next**: fixes from the classroom (ongoing), then [use on two real Ubuntu 22.04 machines with real services](docs/TO_VERIFY.md) (planned for February and March 2027), then a new assessment of the 10 security areas, then Phase 6 Docker (planned only). See the [roadmap (Korean)](docs/DEVELOPMENT_JOURNEY.md#11-로드맵-2026-12-23).
+**Next**: fixes from the classroom (ongoing), then [use on two real Ubuntu 22.04 machines with real services](docs/TO_VERIFY.md) (planned for February and March 2027), then a new assessment of the 10 security areas, then Phase 6 Docker (planned only). See the [roadmap (Korean)](docs/DEVELOPMENT_JOURNEY.md#11-로드맵-2026-12-25).
 
 Goals, implementation, problems solved, verification and sources for each stage: **[development history](docs/DEVELOPMENT_JOURNEY.md)** (Korean). In the original records the early roadmap has Phases 4, 5 and 6 only; no Phases 1–3 or 7–10 were made up.
 
@@ -150,15 +160,15 @@ Goals, implementation, problems solved, verification and sources for each stage:
 
 Supported: **Ubuntu 22.04 LTS (x86_64)**, a normal account with sudo.
 
-The current release is **[v1.2.4](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.4)**. On a new Ubuntu, run this from top to bottom.
+The current release is **[v1.3.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.0)**. On a new Ubuntu, run this from top to bottom.
 
 ```bash
 # 1. base packages
 sudo apt update && sudo apt install -y wget python3-venv openssh-client
 
-# 2. download and check ("lac-1.2.4.tar.gz: OK")
+# 2. download and check ("lac-1.3.0.tar.gz: OK")
 mkdir -p ~/lac && cd ~/lac
-V=1.2.4
+V=1.3.0
 wget https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v$V/lac-$V.tar.gz
 wget https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v$V/SHA256SUMS
 sha256sum -c SHA256SUMS && tar xzf lac-$V.tar.gz && cd lac-$V
@@ -174,7 +184,7 @@ sudo loginctl enable-linger $USER
 ./run.sh status
 ```
 
-Then open **http://127.0.0.1:18710** and create the administrator (there is no default password). If it asks for a set-up code, `./run.sh setup-code` in the LAC folder shows it (up to v1.2.4 it does not ask); the code keeps other accounts of the server from becoming the administrator first. LAC listens on `127.0.0.1` only, so the server's IP address does not answer (by design; no firewall port to open). From another computer, keep `ssh -N -L 18710:127.0.0.1:18710 USER@HOST` running (same port on both sides; the server needs `openssh-server`) and open the same address there. Up to v1.1.0 the default port is 8000.
+Then open **http://127.0.0.1:18710** and create the administrator (there is no default password). It asks for a set-up code, which `./run.sh setup-code` in the LAC folder shows; the code keeps other accounts of the server from becoming the administrator first. LAC listens on `127.0.0.1` only, so the server's IP address does not answer (by design; no firewall port to open). From another computer, keep `ssh -N -L 18710:127.0.0.1:18710 USER@HOST` running (same port on both sides; the server needs `openssh-server`) and open the same address there. Up to v1.1.0 the default port is 8000.
 
 - **Upgrading from v1.2.0 or newer**: run `./run.sh update` in the folder you use now (it installs the latest release). Then run the `setup-privileged.sh` command it prints at the end.
 - **Upgrading from v1.1.0 or older**: `LAC_PORT=18710 ./run.sh update`. The default port moved from 8000 to 18710; without `LAC_PORT` the health check fails and the update rolls itself back (the database is restored). Then reinstall the helper as it tells you, and point SSH tunnels and Tailscale Serve at 18710 — [upgrade guide](docs/UPGRADE.md)
@@ -197,7 +207,7 @@ For v1.1.0: 6 of 10 areas pass, 1 needs a retest and 3 were not run (DAST, malwa
 
 - Manager and managed servers: **Ubuntu 22.04**. Other releases and distributions are not claimed.
 - Real remote verification used one node ([record](docs/REMOTE_NODE_VERIFICATION.md)). Set-ups that need several machines (DNS secondary, NFS/Samba clients, MariaDB replication) are unverified.
-- On an Ubuntu 22.04.5 virtual machine a new installation (v1.2.3), the update to v1.2.4, reinstalling the root helper, rollback and the start at boot after a reboot were checked (2026-12-23). A physical server and a browser on 22.04 were not ([what was checked with which version, Korean](docs/INSTALLATION.md#ubuntu-2204-에서-확인한-것)). The 10 security areas were assessed on v1.1.0.
+- On an Ubuntu 22.04.5 virtual machine a new installation (v1.2.3), the update to v1.2.4, reinstalling the root helper, rollback and the start at boot after a reboot were checked (2026-12-23), and the update to v1.3.0, the helper, the pages in a browser and the automatic rollback of the firewall (2026-12-25). A physical server and two separate machines were not ([what was checked with which version, Korean](docs/INSTALLATION.md#ubuntu-2204-에서-확인한-것)). The 10 security areas were assessed on v1.1.0.
 - Not measured for v1.1.0: automatic recovery of a firewall rule that cuts SSH (it was measured during development on 2026-12-09), changes to the management NIC/DNS/default route, full package upgrade. Whether server settings (fstab, sysctl …) persist across a reboot, and physical disks, were never checked.
 - Service configuration is syntax-checked **after** saving (before saving: JSON, YAML and systemd units only). Tomcat has no per-application stop.
 - One administrator account model, no role-based access control, no built-in HTTPS. Use an SSH tunnel or [Tailscale Serve](docs/PHASE5_TAILSCALE.md).

@@ -3,15 +3,16 @@
 이 문서는 **지금의 상태와, 그 상태에 이르기까지의 영역별 상태표**다. 전체 흐름은 [개발 역사](docs/DEVELOPMENT_JOURNEY.md), 작업 이유와 결정은 [DEV_LOG.md](DEV_LOG.md),
 버전별 변경은 [CHANGELOG.md](CHANGELOG.md), 검증 결과는 [VERIFICATION.md](VERIFICATION.md).
 
-**Not released yet (2026-12-25)** — a security review of seven areas with its corrections ([docs/SECURITY_LESSONS.md](docs/SECURITY_LESSONS.md)), and the four designs of the
+**Current release: v1.3.0 (2026-12-25)** — a security review of seven areas with its corrections ([docs/SECURITY_LESSONS.md](docs/SECURITY_LESSONS.md)), and the four designs of the
 shared foundation HSF 1.3.0 next to Orbit ([docs/DESIGNS.md](docs/DESIGNS.md) §5). `lac/core` changed, so the root helper must be reinstalled. Scope: [CHANGELOG.md](CHANGELOG.md)
-[Unreleased]; evidence: [VERIFICATION.md](VERIFICATION.md) "Unreleased"; not checked on Ubuntu 22.04 or in a browser: [docs/TO_VERIFY.md](docs/TO_VERIFY.md).
+[1.3.0]; evidence: [VERIFICATION.md](VERIFICATION.md) "v1.3.0 release"; still to be done: [docs/TO_VERIFY.md](docs/TO_VERIFY.md); what comes next: the roadmap in
+[docs/DEVELOPMENT_JOURNEY.md](docs/DEVELOPMENT_JOURNEY.md) §11. The 10 security areas were not assessed again.
 
-**Current release: v1.2.4 (2026-12-23)** — security update: GPG on managed servers no longer uses root, the output of managed servers is bounded, swap files
+**Previous release: v1.2.4 (2026-12-23)** — security update: GPG on managed servers no longer uses root, the output of managed servers is bounded, swap files
 only where nobody else can replace them. `lac/core` changed, so the root helper must be reinstalled. Scope: [CHANGELOG.md](CHANGELOG.md) [1.2.4]; evidence:
-[VERIFICATION.md](VERIFICATION.md) "v1.2.4 release"; still to be done: [docs/TO_VERIFY.md](docs/TO_VERIFY.md); what comes next: the roadmap in [docs/DEVELOPMENT_JOURNEY.md](docs/DEVELOPMENT_JOURNEY.md) §11. The 10 security areas were not assessed again.
+[VERIFICATION.md](VERIFICATION.md) "v1.2.4 release"; the 10 security areas were not assessed again.
 
-**Previous release: v1.2.3 (2026-12-23)** — upgrade instructions only: `install.sh` and the guides sent users of v1.1.0 or older to v1.2.0.
+**Earlier: v1.2.3 (2026-12-23)** — upgrade instructions only: `install.sh` and the guides sent users of v1.1.0 or older to v1.2.0.
 `lac/`, `lac/core` and the root helper are those of v1.2.2. Scope: [CHANGELOG.md](CHANGELOG.md) [1.2.3]; evidence:
 [VERIFICATION.md](VERIFICATION.md) "v1.2.3 release"; still to be done on real machines: [docs/TO_VERIFY.md](docs/TO_VERIFY.md).
 

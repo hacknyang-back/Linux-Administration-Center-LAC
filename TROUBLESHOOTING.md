@@ -104,7 +104,10 @@
 - [AI-PITFALL] Remote firewall/network changes can cut the manager's SSH (DB-01: `ufw --force enable` with default deny
   and no SSH rule → new SSH connections time out, so the verification after the change fails too). A manager-side
   timer could never send the revert; the restore must be armed on the target (`systemd-run --on-active`) before the
-  change, and kept armed when the run reports a failure.
+  change, and kept armed when the run reports a failure. Its time must not be the answer time: a change through Ansible took 123 s on a
+  slow VM, longer than the 60 s, and the restore ran in the middle of it. The change itself starts the short timer when it is done.
+- **"Not put back: the firewall rules were changed elsewhere meanwhile"** — another program or a terminal changed UFW while LAC waited for
+  the answer. LAC overwrote nothing. Look at `sudo ufw status numbered` and correct the rules by hand.
 - [AI-PITFALL] `"10.255.99.2" in ip_output` also matches the broadcast `10.255.99.255` — compare full `ADDR/PREFIX`.
 - [AI-PITFALL] One `pkill -u USER; sleep 1` was not always enough on DB-01 (userdel still saw a process of that user):
   loop `pkill -KILL -u USER` until it finds nothing before `userdel`.

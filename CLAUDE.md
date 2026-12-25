@@ -109,7 +109,8 @@ tests/                     pytest (core, archive, web, helper protocol)
 - SSH: LAC key + LAC known_hosts only, StrictHostKeyChecking=yes, BatchMode; host keys are trusted only after the admin
   compares the fingerprint. No password auth, no TOFU. Remote privilege = passwordless sudo of that account (`--become`).
 - Network/firewall remote plans exist only together with the on-target rollback (runner `_arm_step`: a
-  `systemd-run --on-active` timer on the server, armed before the change). Restore plans must be argv-only, no stdin.
+  `systemd-run --on-active` timer on the server, armed before the change; `COUNT` starts the short one at its end). Restore plans must be
+  argv-only, no stdin. Scripts for servers use no named shell variables: Ansible would expand them.
 - `command_step(stdin=…)` must never get an empty string: Ansible then sends no stdin and e.g. `crontab -` waits forever.
 - Tests use a throwaway non-root sshd on 127.0.0.1 (tests/test_remote.py) — same host, not a real remote node.
 

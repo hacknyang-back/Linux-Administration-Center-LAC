@@ -23,15 +23,15 @@
 ```bash
 sudo apt update && sudo apt install -y wget python3-venv openssh-client     # 새 Ubuntu 에 없을 수 있는 것
 mkdir -p ~/lac && cd ~/lac
-V=1.2.4
+V=1.3.0
 wget https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v$V/lac-$V.tar.gz
 wget https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v$V/SHA256SUMS
 sha256sum -c SHA256SUMS && tar xzf lac-$V.tar.gz && cd lac-$V
 ```
 
-- `lac-1.2.4.tar.gz: OK`(한국어 로캘은 "성공") 가 나와야 합니다. 아니면 거기서 멈추며, 그 파일은 설치하지 마세요.
+- `lac-1.3.0.tar.gz: OK`(한국어 로캘은 "성공") 가 나와야 합니다. 아니면 거기서 멈추며, 그 파일은 설치하지 마세요.
 - `SHA256SUMS` 는 같은 릴리스 페이지에서 받으므로 **전송 중 손상·변조 여부**만 확인합니다. 배포자 신원을 증명하는 서명은 아직 제공하지 않습니다.
-- Git 사용 시: `git clone https://github.com/hacknyang-back/Linux-Administration-Center-LAC.git && cd Linux-Administration-Center-LAC && git checkout v1.2.4` (이때 `git` 이 필요합니다). 설치 뒤의 단계는 같습니다.
+- Git 사용 시: `git clone https://github.com/hacknyang-back/Linux-Administration-Center-LAC.git && cd Linux-Administration-Center-LAC && git checkout v1.3.0` (이때 `git` 이 필요합니다). 설치 뒤의 단계는 같습니다.
 - 원격 스크립트를 내려받아 바로 실행하는 `curl | bash` 설치는 제공하지 않습니다.
 
 ## 3. 설치 스크립트 (일반 사용자)
@@ -109,6 +109,9 @@ rm -rf ~/lac/lac-X.Y.Z                  # 프로그램 폴더, X.Y.Z 는 설치�
 | 재부팅 뒤 자동 시작(`enable-linger`), 헬퍼 일치 | v1.2.4 | 22.04.5 가상 머신, 2026-12-23 | 확인 |
 | 자동 시험 792개 | v1.2.4 | 22.04.5 가상 머신, 2026-12-23 | 777 통과, 6 실패, 9 건너뜀. 실패한 6개는 시험과 환경의 문제였고, 고친 뒤 그 6개만 다시 돌려 통과 |
 | 깨끗한 시스템에 설치(처음에 `python3-venv` 가 없음), 관리자 만들기, 조회 API, 재시작 | v1.2.0 | Canonical 의 22.04.5 루트 파일시스템을 쓴 샌드박스(systemd 와 sudo 없음) | 확인 |
-| 브라우저 화면 | v1.2.1 까지 | 22.04 개발 VM | 확인. v1.2.2 부터는 22.04 에서 **NOT RUN** |
+| 브라우저 화면 | v1.3.0 | 22.04 개발 VM 의 Chromium, 2026-12-25. 다섯 디자인, 밝기 둘, 폭 1440·1024·390 | 확인. v1.2.2 ~ v1.2.4 는 22.04 에서 **NOT RUN** |
 | 물리 서버, SSH 로만 접속한 서버에서 `--service` | | | **NOT RUN** |
-| **아직 발행하지 않은 변경**([CHANGELOG](../CHANGELOG.md) `[Unreleased]`) | | | 22.04 와 브라우저 모두 **NOT RUN** |
+| 새 설치 | v1.3.0 | | 발행 전에는 **NOT RUN**. 공개 파일로 한 결과는 [릴리스 글](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.0)에 적음 |
+| 업데이트 1.2.4 → 1.3.0(열어 둔 브라우저 탭 5개 포함), root 헬퍼 재설치 | v1.3.0 | 22.04.5 가상 머신, 2026-12-25. 발행 전 파일로 | 확인 |
+| 방화벽·네트워크 자동 롤백, LAC 강제 종료 뒤의 롤백 | v1.3.0 | 22.04.5 가상 머신, 2026-12-25. 관리 대상 서버는 같은 머신의 다른 계정 | 확인 |
+| 자동 시험 전체 | v1.3.0 | 22.04 개발 VM, 2026-12-25 | 1,517 통과, 실패 0, 1 건너뜀(MariaDB) |

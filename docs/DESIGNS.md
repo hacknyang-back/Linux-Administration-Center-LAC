@@ -110,7 +110,7 @@ python3 tools/vendor.py /path/to/LAC/lac/static/hsf --check    # 0 = 고치지 �
 | Ember → Orbit / Orbit → Ember | 33 / 21 | 39 / 26 |
 | Ember ↔ 아레나, 클래식 ↔ 한 화면(구성이 같은 짝) | — | 6~7 |
 
-시작이 15~26 ms 늘어난 까닭은 HSF 의 `createShell` 이 LAC 의 옛 틀보다 요소를 더 만들기 때문이다(요소 548 → 600개). 페이지를 열 때 한 번만 드는 값이고, 화면 이동과 2초마다의 갱신은 LAC 코드 그대로다. 실제 브라우저에서 얼마인지는 재지 않았다(**NOT RUN**).
+시작이 15~26 ms 늘어난 까닭은 HSF 의 `createShell` 이 LAC 의 옛 틀보다 요소를 더 만들기 때문이다(요소 548 → 600개). 페이지를 열 때 한 번만 드는 값이고, 화면 이동과 2초마다의 갱신은 LAC 코드 그대로다. 실제 브라우저에서는 v1.2.4 와 차이가 나지 않았다([PERFORMANCE.md](PERFORMANCE.md) §9).
 
 ## 6. 검사
 
@@ -123,11 +123,12 @@ LAC_JSDOM=~/lac-dom/node_modules .venv/bin/python -m pytest -q tests/test_design
 MODES=ember,light,arena,dense,orbit LANGS=ko,en WIDTHS=1440,390 LAC_PASS=… .venv/bin/python scripts/screenshots.py OUT dashboard users
 ```
 
-**NOT RUN (2026-12-25).** 이 변경은 브라우저로 본 적이 없다. 마지막 두 줄(`ui_audit.py`, `screenshots.py`)과 `e2e_*.py` 는 새 이름과 선택자만 맞추고 실행하지 않았다. 사람이 브라우저에서 볼 것:
+**확인함 (2026-12-25, Ubuntu 22.04 의 Chromium).** `ui_audit.py` 로 다섯 디자인 × 두 밝기 × 폭 1440·1024·390 의 모든 화면을 열었다. 1440 에서는 탭, 옆 창, 입력 창도 열었다. 화면 1,640개에서 겹침, 잘린 글자, 가로 넘침, 스크립트 오류는 없었다. 열이 많은 표(프로세스, 사용자, 명령어 가이드)는 자기 틀 안에서 옆으로 민다. 로그인과 최초 설정, v1.2.4 에서 고른 디자인이 이어지는 것도 보았다.
 
-* 다섯 디자인 × 두 밝기: 대시보드, 통합 대시보드, 권한(탐색기와 편집기), 서비스 콘솔, 토폴로지, 로그인·최초 설정. 겹침, 잘린 글자, 가로 넘침.
-* 폭 1440, 1240, 1024, 860, 390 px: 상단 바의 버튼이 한 줄에 들어가는지, 휴대폰 폭에서 메뉴 서랍과 상단 바 둘째 줄.
-* Ember·아레나의 구역 목록(마우스, 화살표 키, Esc), 클래식·한 화면·Orbit 의 접은 메뉴.
+**NOT RUN.** 사람이 볼 것:
+
+* 폭 1240, 860 px.
+* Ember·아레나의 구역 목록을 화살표 키와 Esc 로 쓰기, 클래식·한 화면·Orbit 의 접은 메뉴.
 * 편집 중·웹 터미널을 연 채로 디자인 바꾸기, 되돌리기 막대가 스크롤할 때 위에 붙어 있는지.
 * 저장된 디자인으로 새로 고칠 때의 깜빡임(특히 Orbit).
-* Firefox 와 Chromium. 아레나의 깎인 모서리는 `corner-shape` 를 지원하는 브라우저에서만 보인다(다른 브라우저는 네모).
+* Firefox. 아레나의 깎인 모서리는 `corner-shape` 를 지원하는 브라우저에서만 보인다(다른 브라우저는 네모).
