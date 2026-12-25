@@ -113,10 +113,14 @@ def create_app(s: Settings | None = None) -> FastAPI:
     allowed_hosts = {f"127.0.0.1:{s.port}", "127.0.0.1", *s.allowed_hosts}
 
     def session_of(request: Request) -> dict | None:
-        """Without the header (a script that calls the API) the call itself is use. An odd value is not: it proves nothing."""
+        """Only a request with the token is use: the cookie alone also comes from an old tab, or from another program on 127.0.0.1.
+        Without the header (a script that calls the API) the call itself is use. An odd value is not: it proves nothing."""
         said = request.headers.get(IDLE_HEADER)
         idle = 0 if said is None else int(said) if re.fullmatch(r"[0-9]{1,12}", said) else float("inf")
-        return st.auth.get_session(request.cookies.get(COOKIE), idle)
+        sess = st.auth.get_session(request.cookies.get(COOKIE), float("inf"))
+        if sess and has_token(request, sess):
+            st.auth.get_session(request.cookies.get(COOKIE), idle)
+        return sess
 
     def has_token(request: Request, sess: dict) -> bool:
         return hmac.compare_digest(request.headers.get("x-csrf-token", "").encode(), sess["csrf"].encode())

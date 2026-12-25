@@ -101,7 +101,7 @@ def test_deleting_the_rule_that_lets_ssh_in_asks_for_a_word_and_comes_back(text)
     aid, raw = act.rollback(a, ctx)
     back = R.get(aid)
     argv = back.plan(back.validate(raw, ctx), ctx)[0].argv
-    assert argv == ["sh", "-c", f"ufw insert 3 {RULES[text]} || ufw {RULES[text]}"]
+    assert argv[:2] == ["sh", "-c"] and argv[2].endswith(f'|| at=3; ufw insert "$at" {RULES[text]} || ufw {RULES[text]}') and argv[4] == text
 
 
 @pytest.mark.parametrize("text", ["9999 ALLOW IN Anywhere", "22/tcp DENY IN Anywhere", "25/tcp ALLOW OUT Anywhere (out)"])

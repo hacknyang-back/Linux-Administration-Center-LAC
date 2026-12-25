@@ -35,7 +35,7 @@ def lac(tmp_data, monkeypatch):
         """`after` seconds later: a request of a page that nobody has touched for `idle` seconds."""
         clock.now += after
         return c.get(url, headers={} if idle is None else {"X-LAC-Idle": str(idle)}).status_code
-    ask.app, ask.clock = app, clock
+    ask.app, ask.clock, ask.client = app, clock, c
     return ask
 
 
@@ -64,6 +64,14 @@ def test_the_session_question_of_a_page_follows_the_same_rule(lac):
     for i in range(1, 5):
         lac(1800, idle=1800 * i, url="/api/session")
     assert lac(60, idle=2 * HOUR + 60) == 401
+
+
+def test_a_request_without_the_token_is_not_use(lac):
+    """The cookie alone comes from an open tab of an older version, or from another program on 127.0.0.1."""
+    token = lac.client.headers.pop("X-CSRF-Token")
+    assert [lac(1800) for _ in range(3)] == [403] * 3 and lac(60, url="/api/session") == 200
+    lac.client.headers["X-CSRF-Token"] = token
+    assert lac(1800, idle=3 * HOUR) == 401
 
 
 def test_a_script_that_calls_the_api_is_use(lac):

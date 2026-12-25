@@ -231,7 +231,7 @@ class Runner:
             return {"installed": False, "usable": False, "current": False}
         resp = self.executor.helper({"op": "ping"}, timeout=20)
         if not resp.get("ok"):
-            return {"installed": True, "usable": False, "current": False, "detail": resp.get("detail", "")}
+            return {"installed": True, "usable": False, "current": False, "detail": resp.get("detail", ""), "error": resp.get("error", "")}
         return {"installed": True, "usable": True, "version": resp.get("version"),
                 "current": resp.get("version") == core_version(), "app_version": core_version()}
 
@@ -511,6 +511,9 @@ class Runner:
             return False
         # An outdated helper runs OLD validation/guard code as root: refuse (an armed auto-rollback still reverts).
         hs = self.helper_status()
+        if hs.get("error") in ("helper_unavailable", "helper_error"):
+            self._helper_refused(res, lang, hs["detail"])
+            return False
         if hs.get("usable") and not hs.get("current") and not allow_outdated:
             res.status = "permission_required"
             res.message = tr(R.T(f"The installed LAC privileged helper ({hs.get('version')}) does not match this LAC version "
@@ -520,15 +523,19 @@ class Runner:
             return False
         return True
 
+    @staticmethod
+    def _helper_refused(res, lang, detail: str) -> None:
+        res.status = "permission_required"
+        res.message = tr(R.T("The privileged helper could not be used (sudo rule missing?): ",
+                             "권한 헬퍼를 사용할 수 없습니다 (sudo 규칙 누락?): "), lang) + detail[-300:]
+
     def _run_via_helper(self, res, action, raw, lang, confirm, confirm_text, allow_outdated=False):
         if not self._helper_ready(res, lang, allow_outdated):
             return None
         resp = self.executor.helper({"op": "run", "action": action.id, "args": raw, "confirm": confirm,
                                      "confirm_text": confirm_text, "lang": lang})
         if not resp.get("ok") and resp.get("error") in ("helper_unavailable", "helper_error"):
-            res.status = "permission_required"
-            res.message = tr(R.T("The privileged helper could not be used (sudo rule missing?): ",
-                                 "권한 헬퍼를 사용할 수 없습니다 (sudo 규칙 누락?): "), lang) + resp.get("detail", "")[-300:]
+            self._helper_refused(res, lang, resp.get("detail", ""))
             return None
         if resp.get("error") == "helper_no_report":
             res.message = f"{tr(MAY_RUN, lang)} ({resp.get('detail', '')})"

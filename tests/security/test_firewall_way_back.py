@@ -35,6 +35,8 @@ class Machine:
             return self.shell(argv)
         if line == "ufw status":
             return 0, f"Status: {'active' if self.on else 'inactive'}\n"
+        if line == "ufw status numbered":
+            return 0, "Status: inactive\n"
         if line == "ufw show added":
             return 0, "Added user rules (see 'ufw status' for running firewall):\n" + "".join(r + "\n" for r in self.rules)
         if line == "ufw --force enable":
@@ -64,11 +66,9 @@ class Machine:
         if line.startswith(("add table", "add chain")):
             self.nft = self.nft or []
             return 0, ""
-        m = re.fullmatch(f"(add|insert) rule {LAC} (?:index ([0-9]+) )?(.*) counter (accept|drop)", line)
+        m = re.fullmatch(f"(add|insert) rule {LAC} (?:handle ([0-9]+) )?(.*) counter (accept|drop)", line)
         if m:
-            at = len(self.nft) if m[2] is None else int(m[2])
-            if m[2] is not None and at >= len(self.nft):
-                return 1, "", "Error: Could not process rule: No such file or directory\n"
+            at = (len(self.nft) if m[1] == "add" else 0) if m[2] is None else [h for h, _ in self.nft].index(int(m[2])) + (m[1] == "add")
             self.nft.insert(at, (self.next, f"{m[3]} counter packets 0 bytes 0 {m[4]}"))
             self.next += 1
             return 0, ""
@@ -84,10 +84,8 @@ class Machine:
         with tempfile.TemporaryDirectory() as d:
             rc, text, *err = self.nft_run(["-a", "list", "chain", *LAC.split()])
             open(f"{d}/list", "w").write(text)
-            last = len(self.nft or []) - 1
             open(f"{d}/nft", "w").write(f"""#!/bin/sh
 case "$*" in *list*) cat {d}/list; exit {rc};; esac
-prev=; for w in "$@"; do [ "$prev" = index ] && [ "$w" -gt {last} ] && exit 1; prev=$w; done
 echo "$*" >> {d}/log
 """)
             open(f"{d}/log", "w").close()
@@ -116,11 +114,15 @@ echo "$*" >> {d}/log
 
     def helper(self, payload, timeout=900):
         if payload["op"] == "ping":
+            if self.mode == "no sudo":
+                return {"ok": False, "error": "helper_unavailable", "detail": "sudo: a password is required"}
             return {"ok": True, "version": "0" if self.mode == "old" else N_VERSION}
         self.asked.append(payload["action"])
         silent = {"ok": False, "error": "helper_no_report", "detail": "timeout"}
         act = R.REGISTRY.get(payload["action"])
         change = not (act and act.readonly)
+        if self.mode == "no sudo":
+            return {"ok": False, "error": "helper_unavailable", "detail": "sudo: a password is required"}
         if act is None or (self.mode == "deaf") or (change and self.mode == "dies before"):
             return silent
         self.inside = True
@@ -177,7 +179,7 @@ def test_ufw_is_not_switched_on_while_its_state_cannot_be_read(tmp_path):
     assert m.asked == ["firewall.look"]
 
 
-@pytest.mark.parametrize("helper,why", [("missing", "not installed"), ("old", "does not match")])
+@pytest.mark.parametrize("helper,why", [("missing", "not installed"), ("old", "does not match"), ("no sudo", "a password is required")])
 def test_a_missing_or_old_helper_is_named_as_before(tmp_path, helper, why):
     r, _ = do(tmp_path, Machine(helper=helper), "firewall.enable")
     assert r.status == "permission_required" and why in r.message
@@ -264,6 +266,26 @@ def test_the_deleted_nft_rule_is_there_exactly_once_again(tmp_path, helper, rule
     assert now(m) == was
 
 
+@pytest.mark.parametrize("rules,first,second", [([WEB, SSH, SHUT], 3, 2), (["ip saddr 10.0.0.5 " + SSH, SSH, SHUT], 3, 2), ([SSH, WEB, SHUT], 2, 3), ([WEB, SSH, SHUT, SHUT], 3, 4)])
+def test_it_never_comes_back_behind_the_drop(tmp_path, rules, first, second):
+    """Another rule is deleted before the time is up: a place that was only a number is then a different place."""
+    m = Machine(nft=rules)
+    a = do(tmp_path, m, "firewall.nft_rule_delete", {"handle": first}, confirm_text="delete")
+    b = do(tmp_path, m, "firewall.nft_rule_delete", {"handle": second}, confirm_text="delete")
+    for r, rb in (a, b):
+        time_is_up(m, r, rb)
+    left = now(m)
+    assert left.index(now(Machine(nft=[SSH]))[0]) < left.index(now(Machine(nft=[SHUT]))[0]), left
+
+
+@pytest.mark.parametrize("address", ["::ffff:1.2.3.4", "::1.2.3.4", "::ffff:1.2.3.0/120", "fd00::/8", "10.1.2.3"])
+def test_an_address_is_written_as_nft_prints_it(address):
+    """Otherwise the undo does not find the rule that LAC added. Python writes ::ffff:102:304."""
+    from lac.core.actions import firewall as F
+    a = R.get("firewall.nft_rule_add").validate({"port": "80", "source": address}, R.Context(executor=Machine(), app_user="u"))
+    assert F._nft_match(a)[2] == address
+
+
 def test_the_port_of_the_server_counts():
     m = Machine(nft=[SSH.replace("22", "2222")], remote=True)
     m.server = {**m.server, "port": 2222}
@@ -275,8 +297,10 @@ def test_other_nft_rules_are_named_and_confirmed(tmp_path, rule):
     m = Machine(nft=[SSH, rule])
     (g,) = guards(m, 3)
     assert g.level == "confirm" and " ".join(rule.split()[:3]) in g.message["en"] and "packets" not in g.message["en"]     # a counter that moves is no new situation
-    r, _ = do(tmp_path, m, "firewall.nft_rule_delete", {"handle": 3})
-    assert r.status == "success" and "rollback" not in r.data and now(m) == now(Machine(nft=[SSH]))
+    r, rb = do(tmp_path, m, "firewall.nft_rule_delete", {"handle": 3})
+    assert r.status == "success" and now(m) == now(Machine(nft=[SSH]))
+    # LAC cannot know every way in (sshd on 2222, a proxy on 443): what opened something comes back, what closed something does not
+    assert ("rollback" in r.data) is ("put back" in g.message["en"]) is rule.endswith("accept")
 
 
 @pytest.mark.parametrize("rule", ["ct state established,related accept", "accept", "tcp dport { 22, 80 } accept", "tcp dport 22 jump other", SSH + ' comment "x"'])
@@ -303,6 +327,15 @@ def test_nothing_is_deleted_while_the_nft_table_cannot_be_read(tmp_path, monkeyp
     assert r.status == "failed" and "Nothing was done" in r.message and len(m.nft) == 2
 
 
+def test_the_number_of_the_table_is_not_taken_for_the_deleted_rule():
+    """nft numbers tables, chains and rules apart: `table inet lac_filter { # handle 3`."""
+    act = R.get("firewall.nft_rule_delete")
+    (gone,) = act.verify({"handle": 3}, R.Context(executor=Machine(), app_user="u"))
+    listing = "table inet lac_filter { # handle 3\n\tchain input { # handle 1\n\t\ttcp dport { 22, 80 } accept # handle %d\n\t}\n}\n"
+    assert gone.expect(ExecResult("exec", "", [], 0, listing % 30, ""))
+    assert not gone.expect(ExecResult("exec", "", [], 0, listing % 3, ""))
+
+
 @pytest.mark.parametrize("nft", [None, [SSH]])
 def test_a_handle_that_does_not_exist_is_refused(nft):
     assert [g.level for g in guards(Machine(nft=nft), 9)] == ["deny"]
@@ -313,8 +346,39 @@ def test_the_restore_takes_only_rules_that_lac_writes():
     """It runs as root with what LAC's own account sends."""
     from lac.core.validators import ValidationError
     act, ctx = R.get("firewall.nft_rule_restore"), R.Context(executor=Machine(), app_user="u")
-    good = {"proto": "tcp", "port": "22", "source": "any", "verdict": "accept", "index": 0, "count": 1}
+    good = {"proto": "tcp", "port": "22", "source": "any", "verdict": "accept", "before": "2 7", "count": 1}
     assert act.validate(good, ctx)
-    for bad in ({"port": "22 accept; flush ruleset"}, {"source": "$(id)"}, {"verdict": "jump x"}, {"index": -1}, {"count": 0}, {"proto": "tcp;"}):
+    for bad in ({"port": "22 accept; flush ruleset"}, {"source": "$(id)"}, {"verdict": "jump x"}, {"before": "2; id"}, {"before": "$(id)"}, {"before": " 2"}, {"count": 0}, {"proto": "tcp;"}):
         with pytest.raises(ValidationError):
             act.validate({**good, **bad}, ctx)
+
+
+# ------------------------------------------------------------------ a deleted UFW rule
+UFW = ["80/tcp ALLOW IN Anywhere", "22/tcp ALLOW IN Anywhere", "22/tcp DENY IN Anywhere", "443/tcp ALLOW IN Anywhere", "22/tcp (v6) ALLOW IN Anywhere (v6)", "22/tcp (v6) DENY IN Anywhere (v6)"]
+
+
+@pytest.mark.parametrize("number,left,place", [
+    (2, [0, 2, 3, 4, 5], "2"), (2, [2, 3, 4, 5], "1"), (2, [0, 3, 4, 5], "2"), (2, [0, 4, 5], None), (2, [0, 1, 2, 3, 4, 5], "2"),
+    (5, [0, 1, 2, 3, 5], "5"), (5, [2, 5], "2"), (5, [0, 1], None), (2, None, "2")])
+def test_a_deleted_ufw_rule_never_comes_back_behind_the_deny(tmp_path, number, left, place):
+    """`left`: the rules when the time is up (None: UFW is off and lists nothing); `place`: the number to insert at, None = at the end."""
+    table = lambda rows: "Status: active\n\n" + "".join(f"[{i:2}] {t}\n" for i, t in enumerate(rows, 1))  # noqa: E731
+    act = R.get("firewall.rule_delete")
+    m = Machine(on=True)
+    m.root = lambda argv, real=m.root: (0, table(UFW)) if argv == ["ufw", "status", "numbered"] else real(argv)
+    ctx = R.Context(executor=m, app_user="u")
+    back, spec = act.rollback(act.validate({"number": number, "expect": UFW[number - 1]}, ctx), ctx)
+    undo = R.get(back)
+    (step,) = undo.plan(undo.validate(spec, ctx), ctx)
+    (tmp_path / "list").write_text("Status: inactive\n" if left is None else table([UFW[i] for i in left]))
+    (tmp_path / "ufw").write_text(f'#!/bin/sh\n[ "$1" = status ] && exec cat {tmp_path}/list\necho "$*" >> {tmp_path}/log\n')
+    (tmp_path / "ufw").chmod(0o755)
+    assert subprocess.run(step.argv, env={"PATH": f"{tmp_path}:/usr/bin:/bin"}).returncode == 0
+    assert not re.search(r"\$\{|\$\$|%", step.argv[2])        # systemd reads these in the command of a timer
+    (did,) = (tmp_path / "log").read_text().splitlines()
+    assert did.startswith("allow in " if place is None else f"insert {place} allow in "), did
+
+
+def test_a_ufw_rule_is_not_deleted_while_its_place_cannot_be_read(tmp_path):
+    r, _ = do(tmp_path, Machine(on=True, helper="deaf"), "firewall.rule_delete", {"number": 2, "expect": UFW[1]}, confirm_text="delete")
+    assert r.status == "failed" and "Nothing was done" in r.message
