@@ -22,6 +22,7 @@ class RollbackManager:
         self.timers: dict[str, threading.Timer] = {}
         self.history: list[dict] = []
         self._lock = threading.Lock()
+        self._written: set[str] = set()                 # prepare()d, and the change is still being made
         self._busy: set[tuple[str, str]] = set()        # (machine, area) that is being changed right now
 
     def attach(self, runner):
@@ -57,11 +58,29 @@ class RollbackManager:
         with self._lock:
             self._busy.discard((place, area))
 
-    def arm(self, spec: tuple[str, dict], seconds: int, title: str, actor: str) -> dict:
-        rid = secrets.token_hex(6)
+    def _write(self, rid: str, spec: tuple[str, dict], seconds: int, title: str, actor: str) -> dict:
         item = {"id": rid, "action": spec[0], "args": spec[1], "title": title, "actor": actor,
                 "created": time.time(), "deadline": time.time() + seconds}
-        (self.dir / f"{rid}.json").write_text(json.dumps(item))
+        new = self.dir / f"{rid}.new"
+        new.write_text(json.dumps(item))
+        new.replace(self.dir / f"{rid}.json")           # never half of it
+        return item
+
+    def prepare(self, spec: tuple[str, dict], seconds: int, title: str, actor: str) -> str:
+        """Before the change: if LAC is killed while it is being made, the next start finds the way back. Then arm(…, rid) or drop(rid)."""
+        rid = secrets.token_hex(6)
+        self._written.add(rid)
+        self._write(rid, spec, seconds, title, actor)
+        return rid
+
+    def drop(self, rid: str) -> None:
+        (self.dir / f"{rid}.json").unlink(missing_ok=True)
+        self._written.discard(rid)
+
+    def arm(self, spec: tuple[str, dict], seconds: int, title: str, actor: str, rid: str | None = None) -> dict:
+        rid = rid or secrets.token_hex(6)
+        item = self._write(rid, spec, seconds, title, actor)
+        self._written.discard(rid)
         self._schedule(item, seconds)
         return {"id": rid, "deadline": item["deadline"], "seconds": seconds, "restore_action": spec[0]}
 
@@ -166,12 +185,14 @@ class RollbackManager:
         for f in self.dir.glob("*.json"):
             try:
                 item = json.loads(f.read_text())
+                if item["id"] in self._written:
+                    continue
                 if item.get("remote") and time.time() > item["deadline"] + 30:
                     self.forget(item["id"], "fired_on_target")   # the target's timer ran the restore
                     continue
                 out.append(item if raw else {"id": item["id"], "title": item["title"], "deadline": item["deadline"],
                             "remaining": max(0, int(item["deadline"] - time.time())),
                             "remote": (item.get("remote") or {}).get("name")})
-            except ValueError:
+            except (ValueError, FileNotFoundError):       # answered or dropped a moment ago
                 pass
         return out

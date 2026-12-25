@@ -285,6 +285,7 @@ class Runner:
         secrets: list[str] = []
         remote_rb = rollback_spec = None
         started = holds = False
+        written = None
         try:
             args = action.validate(raw, ctx)
             secrets = action.secrets(args)
@@ -335,6 +336,8 @@ class Runner:
                     res.message = self._one_at_a_time(waiting, lang)
                     return self._finish(res, action, t0, actor, source, secrets, audit=True)
                 holds = True
+            if rollback_spec and not self.remote and self.rollbacks is not None:
+                written = self.rollbacks.prepare(rollback_spec, rollback_seconds, res.title, actor)
             changed = started = True
             if self.remote and rollback_spec:
                 remote_rb = self._arm_step(rollback_spec, rollback_seconds or 120, res.title, ctx, lang)
@@ -364,16 +367,17 @@ class Runner:
                 ok = self._run_via_helper(res, action, raw, lang, confirm, confirm_text, allow_outdated=source == "auto-rollback")
                 if ok is None:
                     if res.data.get("no_report"):        # it may have run, so the way back is armed as well
-                        self._arm_local(res, rollback_spec, rollback_seconds, actor)
+                        self._arm_local(res, rollback_spec, rollback_seconds, actor, written)
                     return self._finish(res, action, t0, actor, source, secrets, audit=True)
             else:
                 results, ok = execute_steps(steps, self.executor, readonly=action.readonly)
                 res.steps = results
                 if not ok and undo_steps:
                     res.steps += run_undo(undo_steps, self.executor)
-            if not self.remote and any(r.returncode == 0 for r in res.steps if not r.display.startswith("[undo]")):
-                # not only after a success: a change that was done halfway, or that broke what the check looks at, needs the way back most
-                self._arm_local(res, rollback_spec, rollback_seconds, actor)
+            if not self.remote and any(r.returncode != 127 for r in res.steps if not r.display.startswith("[undo]")):
+                # not only after a success: a change that was done halfway, or that broke what the check looks at, needs the way back most.
+                # One command alone can do half of its work: `ufw --force enable` with a fault in its files leaves everything blocked
+                self._arm_local(res, rollback_spec, rollback_seconds, actor, written)
             # privileged run: helper already ran the privileged checks, the rest run here.
             # local run: every check runs here.
             res.checks += run_checks(checks, self.executor, lang,
@@ -393,7 +397,7 @@ class Runner:
                                      "Ansible 결과 변경 없음 (이미 요청한 상태) — 서버에서 검증했습니다."), lang)
             else:
                 res.status = "success"
-            if remote_rb:           # also on failure: a change that cut SSH looks like a failure, and the armed timer is then the only way back
+            if remote_rb and self._timer_set(res):      # also on failure: a change that cut SSH looks like a failure, and the armed timer is then the only way back
                 self._armed_remote(res, remote_rb, rollback_spec, actor)
             if action.result and (res.status == "success" or res.verified is False):   # commands ran, verification failed: show what they found
                 res.data.update(action.result(args, ctx, res.steps) or {})
@@ -421,7 +425,14 @@ class Runner:
                 f"LAC could not work with what it read, so nothing was done ({why}).", f"읽은 내용을 처리할 수 없어 아무것도 실행하지 않았습니다 ({why})."), lang)
             if remote_rb and started:
                 self._armed_remote(res, remote_rb, rollback_spec, actor)
+            if written:
+                self._arm_local(res, rollback_spec, rollback_seconds, actor, written)
+        except BaseException:       # LAC itself is ending: what was written down is found at the next start
+            written = None
+            raise
         finally:
+            if written and "rollback" not in res.data:
+                self.rollbacks.drop(written)
             if holds:
                 self.rollbacks.end(self._place(), action.area)
         if self.remote:
@@ -451,9 +462,14 @@ class Runner:
         return tr(R.T(f"Nothing was done: an earlier change waits for your answer ({waiting}). Keep it or undo it first.",
                       f"아무것도 실행하지 않았습니다. 앞서 한 변경({waiting})이 답을 기다리고 있습니다. 먼저 유지하거나 되돌리세요."), lang)
 
-    def _arm_local(self, res, spec, seconds: int | None, actor: str) -> None:
-        if spec and seconds and self.rollbacks is not None:
-            res.data["rollback"] = self.rollbacks.arm(spec, seconds, res.title, actor)
+    def _arm_local(self, res, spec, seconds: int | None, actor: str, written: str | None = None) -> None:
+        if spec and seconds and self.rollbacks is not None and "rollback" not in res.data:
+            res.data["rollback"] = self.rollbacks.arm(spec, seconds, res.title, actor, written)
+
+    def _timer_set(self, res) -> bool:
+        """Did the first step set the timer on the server, or may it have? Not when there is no Ansible, or when the server refused it."""
+        first = res.steps[0] if res.steps else None
+        return first is not None and (first.returncode == 0 or self._no_report(first) or ansible_outcome(first.stdout)["state"] == "unreachable")
 
     def _armed_remote(self, res, rb: dict, spec, actor: str) -> None:
         if self.rollbacks is not None and "rollback" not in res.data:

@@ -104,11 +104,40 @@ def test_deleting_the_rule_that_lets_ssh_in_asks_for_a_word_and_comes_back(text)
     assert argv[:2] == ["sh", "-c"] and argv[2].endswith(f'|| at=3; ufw insert "$at" {RULES[text]} || ufw {RULES[text]}') and argv[4] == text
 
 
-@pytest.mark.parametrize("text", ["9999 ALLOW IN Anywhere", "22/tcp DENY IN Anywhere", "25/tcp ALLOW OUT Anywhere (out)"])
+@pytest.mark.parametrize("text", ["22/tcp DENY IN Anywhere", "25/tcp ALLOW OUT Anywhere (out)"])
 def test_other_rules_are_deleted_as_before(text):
-    act, ctx = R.get("firewall.rule_delete"), fw()
-    a = act.validate({"number": 1, "expect": text}, ctx)
+    act, ctx = R.get("firewall.rule_delete"), fw(third=text)
+    a = act.validate({"number": 3, "expect": text}, ctx)
     assert [g.level for g in act.guards(a, ctx)] == ["confirm"] and act.rollback(a, ctx) is None
+
+
+@pytest.mark.parametrize("text", ["2222/tcp ALLOW IN Anywhere", "443/tcp LIMIT IN 10.0.0.0/8", "9999 (v6) ALLOW IN Anywhere (v6)"])
+def test_every_rule_that_lets_something_in_comes_back(text):
+    """LAC knows the usual ports of SSH and its own, not each way in: sshd on 2222, LAC on another port, a proxy."""
+    act, ctx = R.get("firewall.rule_delete"), fw(third=text)
+    a = act.validate({"number": 3, "expect": text}, ctx)
+    (g,) = act.guards(a, ctx)
+    assert g.level == "confirm" and "put back" in g.message["en"] and "cut" in g.message["en"] and act.rollback(a, ctx)[1]["numbers"] == [3]
+
+
+def test_every_rule_deleted_by_its_definition_comes_back_too():
+    act, ctx = R.get("firewall.rule_delete_spec"), fw(third="2222/tcp ALLOW IN Anywhere")
+    a = act.validate({"rule": "allow", "proto": "tcp", "port": "2222"}, ctx)
+    assert [g.level for g in act.all_guards(a, ctx)] == ["confirm"] and act.rollback(a, ctx)[1]["numbers"] == [3]
+    a = act.validate({"rule": "deny", "proto": "tcp", "port": "2222"}, ctx)
+    assert act.all_guards(a, ctx) == [] and act.rollback(a, ctx) is None
+
+
+@pytest.mark.parametrize("line,there", [("ufw allow 80/tcp", True), ("ufw allow 8080/tcp", False), ("ufw allow 80/udp", False), ("ufw deny 80/tcp", False),
+                                        ("ufw allow log 80/tcp comment 'x'", True), ("ufw allow from 10.0.0.0/8 to any port 80 proto tcp", False)])
+def test_a_rule_is_not_taken_for_another_one_when_it_is_checked(line, there):
+    act, ctx = R.get("firewall.rule_add"), fw()
+    a = act.validate({"rule": "allow", "proto": "tcp", "port": "80"}, ctx)
+    say = ExecResult("exec", "", [], 0, "Added user rules (see 'ufw status' for running firewall):\n" + line + "\n", "")
+    assert act.verify(a, ctx)[0].expect(say) is there
+    act = R.get("firewall.rule_delete_spec")
+    a = act.validate({"rule": "allow", "proto": "tcp", "port": "80"}, ctx)
+    assert act.verify(a, ctx)[0].expect(say) is not there
 
 
 def test_a_rule_that_cannot_be_read_is_not_called_reversible():
@@ -271,7 +300,58 @@ def test_a_change_done_halfway_keeps_its_way_back(tmp_path, monkeypatch):
     assert res.status == "failed" and "rollback" in res.data
     res, _ = arm(tmp_path, monkeypatch, lambda a, c: [done], lambda a, c: [R.Check("x", ["false"])])
     assert res.status == "failed" and "rollback" in res.data
-    assert "rollback" not in arm(tmp_path, monkeypatch, lambda a, c: [fails])[0].data      # nothing was changed
+    # one command can do half of its work and then fail: `ufw --force enable` with a fault in before.rules leaves INPUT on DROP
+    res, _ = arm(tmp_path / "one", monkeypatch, lambda a, c: [fails])
+    assert res.status == "failed" and "rollback" in res.data
+    res, rb = arm(tmp_path / "none", monkeypatch, lambda a, c: [R.Step(["/no/such/program"])])
+    assert "rollback" not in res.data and rb.pending() == []                                # it never started
+
+
+def test_a_lac_that_is_killed_during_the_change_still_goes_back(tmp_path, monkeypatch):
+    """The way back is written down before the change. When LAC starts again, it is due."""
+    back, seen = tmp_path / "back", []
+    monkeypatch.setitem(R.REGISTRY, "t.back", R.Action(id="t.back", area="network", title=R.T("b", "b"), params=[], plan=lambda a, c: [R.Step(["touch", str(back)])]))
+
+    class Killed(BaseException):
+        pass
+
+    def plan(a, c):
+        return [R.Step(["true"])]
+    import lac.core.runner as RN
+    real = RN.execute_steps
+
+    def execute(*a, **k):
+        real(*a, **k)
+        seen.append([p.name for p in (tmp_path / "rollbacks").glob("*.json")])
+        raise Killed
+    monkeypatch.setattr(RN, "execute_steps", execute)
+    with pytest.raises(Killed):
+        arm(tmp_path, monkeypatch, plan, rollback=("t.back", {}))
+    monkeypatch.setattr(RN, "execute_steps", real)
+    assert len(seen[0]) == 1
+    rb = RollbackManager(tmp_path)
+    from lac.core.executor import LocalExecutor
+    rb.runner = Runner(LocalExecutor("/x"), None, "u", str(tmp_path), rb)
+    rb.attach(rb.runner)
+    for t in rb.timers.values():
+        t.cancel()
+    (item,) = rb.pending()
+    assert rb.rollback_now(item["id"]) and back.exists()
+
+
+def test_what_is_only_written_down_does_not_wait_for_an_answer(tmp_path):
+    rb = RollbackManager(tmp_path)
+    rid = rb.prepare(("firewall.disable", {}), 60, "t", "")
+    assert rb.pending() == [] and rb.waiting("local", "firewall") == ""
+    rb.drop(rid)
+    assert not list((tmp_path / "rollbacks").glob("*.json"))
+
+
+@pytest.mark.parametrize("action,args", [("firewall.disable", {}), ("firewall.nft_table_delete", {}), ("firewall.default", {"direction": "incoming", "policy": "deny"}),
+                                         ("firewall.rule_delete_spec", {"rule": "allow", "direction": "in", "interface": "", "proto": "tcp", "source": "any", "destination": "any", "port": "22"})])
+def test_a_way_back_that_version_1_2_4_wrote_down_is_still_understood(action, args):
+    act = R.get(action)
+    assert act.validate(args, fw()) is not None
 
 
 def test_no_change_without_a_way_back_that_works(tmp_path, monkeypatch):
@@ -321,3 +401,36 @@ def test_one_word_goes_to_the_helper_as_text(tmp_path, monkeypatch):
                                                         guards=lambda a, c, words=words: [R.Guard("retype", R.T("x", "x"), retype=w) for w in words]))
         got = rb._retype_value({"action": "t.w", "args": {}})
         assert (sorted(got) if isinstance(got, list) else got) == sent
+
+
+# ------------------------------------------------------------------ on a server: only what was really armed waits for an answer
+ANS = "n | {} => {{\"changed\": true, \"rc\": 0, \"msg\": \"{}\"}}"
+
+
+@pytest.mark.parametrize("first,rc,waits", [(None, 0, False), (ANS.format("FAILED!", "sudo: a password is required"), 2, False),
+                                            (ANS.format("CHANGED", ""), 0, True), ("", 124, True), (ANS.format("UNREACHABLE!", "x"), 4, True)])
+def test_a_timer_that_was_never_set_does_not_block_the_next_change(tmp_path, monkeypatch, first, rc, waits):
+    """first: Ansible's answer to the step that sets the timer. None: there is no Ansible, so nothing ran at all."""
+    ctx = fw(remote=True, active=False, conf="ENABLED=no")
+    ex = ctx.executor
+    ex.server = {"id": 7, "name": "n", "port": 22}
+    ex.target, ex.address, ex.user = "n", "u@h", "u"
+    ex.inv = N(ansible_bin=None if first is None else "ansible", inventory_file="i", ansible_cfg="c")
+    asked = []
+
+    def manager(argv, **k):
+        asked.append(argv)
+        return ExecResult("exec", "", argv, rc if len(asked) == 1 else 2, first if len(asked) == 1 else ANS.format("FAILED!", "x"), "")
+    rb = RollbackManager(tmp_path)
+    r = Runner(ex, None, "u", str(tmp_path), rb, manager=N(run=manager, remote=False))
+    res = r.run("firewall.enable", {}, confirm=True, rollback_seconds=60)
+    assert res.status in ("failed", "permission_required") and bool(rb.pending()) is waits, (res.message, rb.pending())
+
+
+@pytest.mark.parametrize("typed,ufw,nft", [("0080", "80", "80"), ("00022", "22", "22"), ("90:90", "90", "90"), ("0020:030", "20:30", "20-30")])
+def test_a_port_reaches_the_firewall_as_a_plain_number(typed, ufw, nft):
+    """ufw writes 0080 into its files as it is, ip6tables then refuses the whole file. And ufw refuses 90:90."""
+    ctx = fw()
+    for x in ("firewall.rule_add", "firewall.rule_delete_spec"):
+        assert R.get(x).validate({"rule": "allow", "proto": "tcp", "port": typed}, ctx)["port"] == ufw
+    assert R.get("firewall.nft_rule_add").validate({"proto": "tcp", "port": typed, "verdict": "accept"}, ctx)["port"] == nft

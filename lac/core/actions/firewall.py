@@ -289,15 +289,33 @@ def _again(r: dict) -> list[str]:
     return out + (["comment", r["comment"]] if r["comment"] and not r["comment"].startswith("-") else [])
 
 
+def _lets_in(r: dict) -> bool:
+    """Every such rule comes back unless it is confirmed: LAC knows the usual ports of SSH and its own, not each way in (sshd on 2222,
+    LAC on another port, a proxy)."""
+    return r["rule"] in ("allow", "limit") and r["direction"] == "in"
+
+
 def _keeps_access(r: dict | None, ctx) -> bool:
     """Deleting this rule may close the way in: an allow/limit rule for a management port, for every port, or for a named
     application (which ports that means is written in /etc/ufw/applications.d). None = a rule LAC cannot read: assume so."""
     if r is None:
         return True
-    return r["rule"] in ("allow", "limit") and r["direction"] == "in" and (not r["port"] or _hits(r["port"], _mgmt_ports(ctx)))
+    return _lets_in(r) and (not r["port"] or _hits(r["port"], _mgmt_ports(ctx)))
 
 
 _CUTS = T("This rule may be what lets you reach this machine (SSH / LAC). ", "이 컴퓨터에 접속하게 해 주는 규칙(SSH / LAC)일 수 있습니다. ")
+_BACK = T("Unless you confirm, it is put back at its place automatically.", "확인하지 않으면 원래 자리에 자동으로 다시 들어갑니다.")
+_MAY_CUT = T("If you reach this machine through it, the connection will be cut. ", "이 규칙으로 접속하고 있다면 연결이 끊깁니다. ")
+
+
+def _port(v) -> str:
+    """'0080' -> '80', '90:90' -> '90': ufw writes the port into its files as it is typed, and iptables then refuses the whole file."""
+    v = V.port_spec(v)
+    if not v:
+        return ""
+    first, _, last = v.partition(":")
+    a, b = int(first), int(last or first)
+    return str(a) if a == b else f"{a}:{b}"
 
 
 RULE_PARAMS = [
@@ -307,16 +325,14 @@ RULE_PARAMS = [
     Param("proto", kind="choice", choices=["any", "tcp", "udp"], default="tcp"),
     Param("source", default="any", validate=_addr),
     Param("destination", default="any", validate=_addr),
-    Param("port", validate=lambda v, c: V.port_spec(v)),
+    Param("port", validate=lambda v, c: _port(v)),
 ]
 
 
 def _rule_check(a, present=True):
-    port = a["port"] or ""
     def expect(r):
-        found = any(port in line and a["rule"].upper() in line.upper() for line in r.stdout.splitlines()) if port else \
-            any(a["rule"].upper() in line.upper() and (a["source"] in line or a["source"] == "any") for line in r.stdout.splitlines())
-        return found == present
+        rules = [x for x in map(parse_added, r.stdout.splitlines()) if x]
+        return any(x["rule"] == a["rule"] and _traffic(x) == _traffic(a) for x in rules) == present
     return Check(T("Rule listed in 'ufw status' / 'ufw show added'" if present else "Rule no longer listed",
                    "ufw 규칙 목록에 표시" if present else "ufw 규칙 목록에서 제거됨"),
                  ["ufw", "show", "added"], expect, privileged=True)
@@ -347,9 +363,7 @@ register(Action(
     params=RULE_PARAMS,
     plan=lambda a, ctx: [Step(_rule_argv(a, delete=True))], remote=same_argv(lambda a, ctx: [Step(_rule_argv(a, delete=True))]),
     verify=lambda a, ctx: [_rule_check(a, False)],
-    guards=lambda a, ctx: [Guard("retype", T(_CUTS["en"] + "Unless you confirm, it is put back at its place automatically.",
-                                             _CUTS["ko"] + "확인하지 않으면 원래 자리에 자동으로 다시 들어갑니다."), retype="delete")]
-    if _keeps_access(a, ctx) else [],
+    guards=lambda a, ctx: _delete_guards(T("", ""), a, ctx) if _lets_in(a) else [],
     rollback=lambda a, ctx: _delete_spec_rollback(a, ctx),
 ))
 
@@ -376,10 +390,14 @@ def _num_guards(a, ctx):
     if r is None:
         return [Guard("retype", T(what["en"] + _CUTS["en"] + "LAC cannot read this kind of rule, so it could NOT put it back: there is no auto-rollback.",
                                   what["ko"] + _CUTS["ko"] + "LAC 가 해석할 수 없는 형식이라 되돌릴 수 없습니다. 자동 롤백이 없습니다."), retype="delete")]
-    if _keeps_access(r, ctx):
-        return [Guard("retype", T(what["en"] + _CUTS["en"] + "Unless you confirm, it is put back at its place automatically.",
-                                  what["ko"] + _CUTS["ko"] + "확인하지 않으면 원래 자리에 자동으로 다시 들어갑니다."), retype="delete")]
-    return [Guard("confirm", what)]
+    return _delete_guards(what, r, ctx) if _lets_in(r) else [Guard("confirm", what)]
+
+
+def _delete_guards(what: dict, r: dict, ctx) -> list[Guard]:
+    """For a rule that lets something in: a word for the usual ways to this machine, a plain question for the others."""
+    known = _keeps_access(r, ctx)
+    text = T(*(what[x] + (_CUTS if known else _MAY_CUT)[x] + _BACK[x] for x in ("en", "ko")))
+    return [Guard("retype", text, retype="delete") if known else Guard("confirm", text)]
 
 
 def _back_to(rules: dict[int, str], numbers: list[int]) -> tuple[str, dict]:
@@ -388,7 +406,7 @@ def _back_to(rules: dict[int, str], numbers: list[int]) -> tuple[str, dict]:
 
 def _delete_rollback(a, ctx):
     r = parse_numbered(a["expect"])
-    if not r or not _keeps_access(r, ctx):
+    if not r or not _lets_in(r):
         return None
     rules = _numbered_rules(ctx)
     if rules is None:
@@ -400,7 +418,7 @@ def _delete_rollback(a, ctx):
 
 def _delete_spec_rollback(a, ctx):
     """One definition can stand for two rules, IPv4 and IPv6. None when there is no such rule: then nothing is deleted."""
-    if not _keeps_access(a, ctx):
+    if not _lets_in(a):
         return None
     rules = _numbered_rules(ctx)
     if rules is None:
@@ -450,8 +468,8 @@ def _restore_check(a, ctx):
 register(Action(
     id="firewall.rule_restore", area="firewall", title=T("Put a deleted UFW rule back", "삭제한 UFW 규칙 되돌리기"), risk="medium", privileged=True,
     commands=["ufw"],
-    summary=T("ufw insert N <rule>: the auto-rollback of a deleted rule that may keep SSH or LAC reachable.",
-              "ufw insert N <규칙>: SSH 나 LAC 접속을 지키는 규칙을 삭제했을 때의 자동 롤백입니다."),
+    summary=T("ufw insert N <rule>: the auto-rollback of a deleted rule that let something in.",
+              "ufw insert N <규칙>: 허용 규칙을 삭제했을 때의 자동 롤백입니다."),
     params=[Param("rules", kind="list", required=True, validate=_rule_texts), Param("numbers", kind="list", required=True)],
     plan=_restore_plan, remote=same_argv(_restore_plan), guards=_restore_check,
     verify=lambda a, ctx: [Check(T("Rule is listed again", "규칙이 다시 표시됨"), ["ufw", "status", "numbered"],
@@ -588,10 +606,6 @@ def _nft_add_rollback(a, ctx):
     return ("firewall.nft_rule_undo", {**a, "keep": _nft_same(a, rules)})
 
 
-def _nft_opens(r: dict, ctx) -> bool:
-    return r["verdict"] == "accept" and _hits(r["port"], _mgmt_ports(ctx))
-
-
 def _nft_delete_guards(a, ctx):
     rules = _nft_rules(ctx)
     if rules is None:
@@ -611,14 +625,11 @@ def _nft_delete_guards(a, ctx):
                                   f"{what['ko']}{_CUTS['ko']}LAC 가 만든 형식이 아니라 되돌릴 수 없습니다. 자동 롤백이 없습니다."), retype="delete")]
     if r["verdict"] != "accept":
         return [Guard("confirm", what)]
-    back = T("Unless you confirm, it is put back at its place automatically.", "확인하지 않으면 원래 자리에 자동으로 다시 들어갑니다.")
-    if _nft_opens(r, ctx):
-        return [Guard("retype", T(what["en"] + _CUTS["en"] + back["en"], what["ko"] + _CUTS["ko"] + back["ko"]), retype="delete")]
-    return [Guard("confirm", T(what["en"] + back["en"], what["ko"] + back["ko"]))]
+    return _delete_guards(what, {"rule": "allow", "direction": "in", "port": r["port"]}, ctx)
 
 
 def _nft_delete_rollback(a, ctx):
-    """For every accept rule: LAC knows the usual ports for SSH and itself, not each way in (another port of sshd, a proxy)."""
+    """For every accept rule, as in _lets_in."""
     rules = _nft_rules(ctx)
     if rules is None:
         raise _unknown("nft")
@@ -653,8 +664,7 @@ def _handles(v, ctx):
 
 
 def _nft_port(v, ctx):
-    """'0022' is 18 for nft (octal): plain numbers only."""
-    return "-".join(str(int(x)) for x in V.port_spec(str(v).replace("-", ":")).split(":") if x)
+    return _port(str(v).replace("-", ":")).replace(":", "-")
 
 
 NFT_PARAMS = [Param("proto", kind="choice", choices=["tcp", "udp"], default="tcp"),
