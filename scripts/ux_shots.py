@@ -14,6 +14,8 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+from first_setup import setup_code
+
 URL = os.environ.get("LAC_URL", "http://127.0.0.1:8041")
 USER = os.environ.get("LAC_USER", "admin")
 PASS = os.environ["LAC_PASS"]
@@ -31,15 +33,16 @@ def login(page, lang, theme):
     page.goto(URL + "/")
     page.evaluate(f"localStorage.setItem('lac.lang','{lang}'); localStorage.setItem('lac.theme','{theme}'); sessionStorage.removeItem('lac.target'); localStorage.setItem('lac.target','local')")
     page.goto(URL + "/")
-    page.wait_for_selector("form, .app", timeout=15000)
+    page.wait_for_selector("form, .main", timeout=15000)
     if page.query_selector("form"):
         inputs = page.query_selector_all("form input")
         inputs[0].fill(USER)
         inputs[1].fill(PASS)
         if len(inputs) > 2:
             inputs[2].fill(PASS)
+            inputs[3].fill(setup_code())        # needs the LAC_DATA_DIR of the LAC at LAC_URL
         page.click("form button[type=submit]")
-        page.wait_for_selector(".app", timeout=15000)
+        page.wait_for_selector(".main", timeout=15000)
 
 
 def main():

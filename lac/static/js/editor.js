@@ -4,7 +4,7 @@
 // configuration check and "apply" are separate buttons that run their own actions.
 import { api } from './api.js';
 import { t, addStrings } from './i18n.js';
-import { h, clear, icon, fmt, toast, cmdLine, modal, confirmBox, copyText } from './ui.js';
+import { h, clear, icon, fmt, toast, cmdLine, shq, modal, confirmBox, copyText } from './ui.js';
 import { runAction } from './actions.js';
 import { pick, MODES, LABELS } from './syntax.js';
 
@@ -70,7 +70,7 @@ addStrings({
 });
 
 let CMP = null;
-export const loadCM = () => CMP || (CMP = import('/static/vendor/codemirror/cm6.js'));
+export const loadCM = () => CMP || (CMP = import('/ui/vendor/codemirror/cm6.js'));
 
 const ACC = { direct: 'ok', helper: 'perm-req', remote: 'info', remote_sudo: 'perm-req', read_only: '', none: 'err' };
 const ACC_ICON = { direct: 'edit', helper: 'shield', remote: 'globe', remote_sudo: 'shield', read_only: 'eye', none: 'lock' };
@@ -390,7 +390,7 @@ export function createEditor({ onOpenPath, onState = () => {}, showFilesLink = f
 
   function nextSteps(f, svc) {
     const target = f.target;
-    const cli = [`cat ${f.path}`, `ls -l ${f.path}`];
+    const cli = [`cat -- ${shq(f.path)}`, `ls -l -- ${shq(f.path)}`];
     const actions = [], apply = [];
     // a service with a configuration check: applying (reload/restart) is offered only after that check passed on the
     // server — a broken file is saved but never loaded by the running service from here

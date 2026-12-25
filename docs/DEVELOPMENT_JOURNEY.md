@@ -1,6 +1,6 @@
 # HackNyang LAC — 개발 역사 (Development Journey)
 
-2026-12-04 최초 요청서부터 2026-12-23 v1.2.4 까지의 기록이다. v1.1.0 까지는 §4~§8, 그 뒤의 v1.2.0~v1.2.4 는 [§10](#10-v120--v124-12-16--12-23), 앞으로 할 일은 [§11](#11-로드맵-2026-12-23) 에 있다. 버전별 전체 목록은 [CHANGELOG.md](../CHANGELOG.md), 결정과 이유는 [DEV_LOG.md](../DEV_LOG.md) 에 있다. 각 시기의 **당시 문서·커밋**을 근거로 정리했고, 근거가 없는 내용은 채우지 않았다.
+2026-12-04 최초 요청서부터 2026-12-25 v1.3.0 까지의 기록이다. v1.1.0 까지는 §4~§8, 그 뒤의 v1.2.0~v1.3.0 은 [§10](#10-v120--v130-12-16--12-25), 앞으로 할 일은 [§11](#11-로드맵-2026-12-25) 에 있다. 버전별 전체 목록은 [CHANGELOG.md](../CHANGELOG.md), 결정과 이유는 [DEV_LOG.md](../DEV_LOG.md) 에 있다. 각 시기의 **당시 문서·커밋**을 근거로 정리했고, 근거가 없는 내용은 채우지 않았다.
 
 | 표시 | 뜻 |
 |---|---|
@@ -19,8 +19,8 @@
 - [7. 실제 Linux 에서 검증한 것과 하지 못한 것](#7-실제-linux-에서-검증한-것과-하지-못한-것)
 - [8. 지금의 LAC 와 활용](#8-지금의-lac-와-활용)
 - [9. 남아 있지 않은 기록](#9-남아-있지-않은-기록)
-- [10. v1.2.0 ~ v1.2.4 (12-16 ~ 12-23)](#10-v120--v124-12-16--12-23)
-- [11. 로드맵 (2026-12-23)](#11-로드맵-2026-12-23)
+- [10. v1.2.0 ~ v1.3.0 (12-16 ~ 12-25)](#10-v120--v130-12-16--12-25)
+- [11. 로드맵 (2026-12-25)](#11-로드맵-2026-12-25)
 
 ## 1. 시작점과 목적
 
@@ -75,17 +75,18 @@
 | 날짜 | 시기 | 결과 | 공개 기록 |
 |---|---|---|---|
 | 12-04 | 최초 요청서, Standalone 18개 영역, 디자인 시스템 | 첫 동작 제품 | [REQUIREMENTS.md](REQUIREMENTS.md) |
-| 12-07 | 학생용 설치·배포 검수, GitHub 첫 공개 | 커밋 [`d9cc6ba`](https://github.com/hacknyang-back/linux-administration-center/commit/d9cc6ba) · [`720f65f`](https://github.com/hacknyang-back/linux-administration-center/commit/720f65f) | |
+| 12-07 | 학생용 설치·배포 검수, GitHub 첫 공개 | 커밋 [`d9cc6ba`](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/commit/d9cc6ba) · [`720f65f`](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/commit/720f65f) | |
 | 12-09 | Phase 4(중앙 관리), Phase 5(Tailscale), 운영 영역 확장 ①~⑪ | 원격 노드 실측 시작 | [REQUIREMENTS_PHASE4_6.md](REQUIREMENTS_PHASE4_6.md) |
 | 12-10 | 확장 ⑫~⑰ 와 후속 기능, UI/UX 품질 개선 | | |
-| 12-11 | Security Assurance & Trust, v1.0.0 기준선, **v1.0.1 출시** | [Release v1.0.1](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.0.1) | |
+| 12-11 | Security Assurance & Trust, v1.0.0 기준선, **v1.0.1 출시** | [Release v1.0.1](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.0.1) | |
 | 12-12 | 설정 편집기·탐색기·토폴로지·브랜드, 디자인 시스템, 통합 대시보드, 서비스 콘솔 10종, 전체 제품 감사 | | |
-| 12-13 | 요구사항 대조, 실제 원격 노드 검증, 관계 시각화, **v1.1.0 출시** | [Release v1.1.0](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.1.0) | |
-| 12-16~17 | Ember·Orbit 디자인, 기본 포트 18710, 1차 성능·경량화 개선, **v1.2.0 출시** | [Release v1.2.0](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.0) | [PERFORMANCE.md](PERFORMANCE.md) 1~7장 |
-| 12-17 | 학원 노드 실측, 2차 성능 개선, systemd 병목 해결, **v1.2.1 출시** | [Release v1.2.1](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.1) | [PERFORMANCE.md](PERFORMANCE.md) 8장 |
-| 12-23 | 보안 점검, 결함 17건 수정, **v1.2.2 출시** | [Release v1.2.2](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.2) | [VERIFICATION.md](../VERIFICATION.md) "v1.2.2 release" |
-| 12-23 | 업데이트 안내 수정, **v1.2.3 출시** | [Release v1.2.3](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.3) | [VERIFICATION.md](../VERIFICATION.md) "v1.2.3 release" |
-| 12-23 | 보안 업데이트(원격 GPG, 서버 응답 한도, 스왑 폴더), **v1.2.4 출시** | [Release v1.2.4](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.4) | [VERIFICATION.md](../VERIFICATION.md) "v1.2.4 release" |
+| 12-13 | 요구사항 대조, 실제 원격 노드 검증, 관계 시각화, **v1.1.0 출시** | [Release v1.1.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.1.0) | |
+| 12-16~17 | Ember·Orbit 디자인, 기본 포트 18710, 1차 성능·경량화 개선, **v1.2.0 출시** | [Release v1.2.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.0) | [PERFORMANCE.md](PERFORMANCE.md) 1~7장 |
+| 12-17 | 학원 노드 실측, 2차 성능 개선, systemd 병목 해결, **v1.2.1 출시** | [Release v1.2.1](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.1) | [PERFORMANCE.md](PERFORMANCE.md) 8장 |
+| 12-23 | 보안 점검, 결함 17건 수정, **v1.2.2 출시** | [Release v1.2.2](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.2) | [VERIFICATION.md](../VERIFICATION.md) "v1.2.2 release" |
+| 12-23 | 업데이트 안내 수정, **v1.2.3 출시** | [Release v1.2.3](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.3) | [VERIFICATION.md](../VERIFICATION.md) "v1.2.3 release" |
+| 12-23 | 보안 업데이트(원격 GPG, 서버 응답 한도, 스왑 폴더), **v1.2.4 출시** | [Release v1.2.4](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.4) | [VERIFICATION.md](../VERIFICATION.md) "v1.2.4 release" |
+| 12-25 | 일곱 분야 보안 점검, 공통 디자인 넷과 Orbit, 22.04 와 실제 브라우저 확인, **v1.3.0 출시** | [Release v1.3.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.0) | [SECURITY_LESSONS.md](SECURITY_LESSONS.md), [VERIFICATION.md](../VERIFICATION.md) "v1.3.0 release" |
 
 ## 4. 최초 개발과 첫 공개 (12-04 ~ 12-07)
 
@@ -119,7 +120,7 @@
 **검증(당시)** — pytest 51, i18n 593 키 누락 0, 별도 clone 에서 설치→관리자 생성→재시작→실제 chmod/AES ZIP/백업 복원, 20개 화면 촬영 JS 오류 0.
 깨끗한 OS 의 apt 설치와 공개 커밋에서 시작하는 설치는 남은 항목으로 기록했다.
 
-**공개** — [`d9cc6ba`](https://github.com/hacknyang-back/linux-administration-center/commit/d9cc6ba)(110개 파일, 부모 없는 단일 커밋), 곧이어 실제 화면 20장의 README([`720f65f`](https://github.com/hacknyang-back/linux-administration-center/commit/720f65f)).
+**공개** — [`d9cc6ba`](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/commit/d9cc6ba)(110개 파일, 부모 없는 단일 커밋), 곧이어 실제 화면 20장의 README([`720f65f`](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/commit/720f65f)).
 
 **근거** — [DEV_LOG.md](../DEV_LOG.md) `2026-12-07`, [VERIFICATION.md](../VERIFICATION.md) "공개 후보 재검수".
 
@@ -235,11 +236,11 @@ CSP `form-action` 누락, 미사용 HTML 삽입 옵션. 결과를 화면에 보�
 **남아 있던 것** — 깨끗한 Ubuntu 설치, 게시 후 내려받기 설치, 재부팅 후 설정 유지, 다중 노드, 프로젝터·스크린 리더, Phase 6.
 
 **근거** — [CHANGELOG.md](../CHANGELOG.md) `[1.0.0]` `[1.0.1]`, [VERIFICATION.md](../VERIFICATION.md) `Security Assurance & Trust`, `v1.0.0`, `v1.0.1`,
-태그 [`v1.0.1`](https://github.com/hacknyang-back/linux-administration-center/tree/v1.0.1)(커밋 `26a21ba`).
+태그 [`v1.0.1`](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/tree/v1.0.1)(커밋 `26a21ba`).
 
 ## 6. v1.1.0 (12-12 ~ 12-13)
 
-v1.0.1 이후 80개 커밋([v1.0.1...v1.1.0](https://github.com/hacknyang-back/linux-administration-center/compare/v1.0.1...v1.1.0)).
+v1.0.1 이후 80개 커밋([v1.0.1...v1.1.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/compare/v1.0.1...v1.1.0)).
 
 ### 6.1 설정 편집기·탐색기·토폴로지·브랜드 (12-12)
 
@@ -283,7 +284,7 @@ SSH/SFTP·DNS·DHCP·시간·NFS·Samba·Nginx·Apache·Tomcat·MariaDB([SERVICE
 - 새 그림을 독립 리뷰에 맡겨 8건을 출시 전에 수정(증거보다 확실하게 그린 것, 읽지 못했거나 빠뜨린 것이 "없음" 으로 보인 것 등)
 - 런타임 추적 분석기가 두 줄로 나뉜 `execve` 를 세지 않아 셸 실행을 0 으로 셀 수 있던 결함을 고침
 - 문서·화면 재정비, 내부 작업 자료를 저장소 최신 상태에서 제거
-- 태그 [`v1.1.0`](https://github.com/hacknyang-back/linux-administration-center/tree/v1.1.0)(커밋 `ea3142e`)
+- 태그 [`v1.1.0`](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/tree/v1.1.0)(커밋 `ea3142e`)
 
 **근거** — [CHANGELOG.md](../CHANGELOG.md) `[1.1.0]`, [DEV_LOG.md](../DEV_LOG.md), [PROJECT_STATUS.md](../PROJECT_STATUS.md), [VERIFICATION.md](../VERIFICATION.md).
 
@@ -305,7 +306,7 @@ SSH/SFTP·DNS·DHCP·시간·NFS·Samba·Nginx·Apache·Tomcat·MariaDB([SERVICE
 - DAST(ZAP)·ClamAV·TShark 통과 — 12-11 v1.0.x 평가
 - Tailscale HTTPS·실제 휴대폰 접속 — 12-09
 
-### 검증한 적 없음
+### 검증한 적 없음 (v1.1.0 때의 목록. 지금 상태는 [설치 문서의 표](INSTALLATION.md#ubuntu-2204-에서-확인한-것))
 
 - 깨끗한 Ubuntu 22.04 에서의 설치(`install.sh` 의 시스템 패키지 단계와 `setup-privileged.sh` 를 처음부터)
 - 재부팅 후 설정 유지(fstab, sysctl.d, mdadm.conf, 부팅 대상)
@@ -331,7 +332,7 @@ LAC v1.1.0 은 Ubuntu 22.04 서버를 브라우저(와 TUI)에서 실제로 관�
   태그 `ui-polish-base`, `sec-base`, `v1.0.0` 은 이 저장소와 GitHub 에 없다. 날짜별 내용은 당시 DEV_LOG·PROJECT_STATUS·VERIFICATION 으로 남아 있다.
 - **Phase 1~3, 7~10 의 정의**: [§2](#2-phase-번호에-대하여).
 
-## 10. v1.2.0 ~ v1.2.4 (12-16 ~ 12-23)
+## 10. v1.2.0 ~ v1.3.0 (12-16 ~ 12-25)
 
 ### 10.1 디자인과 실행 효율 — v1.2.0, v1.2.1 (12-16 ~ 12-17)
 
@@ -371,16 +372,25 @@ v1.2.1 코드를 처음부터 다시 읽고, 시험으로 재현된 결함 17건
 - **배운 것**: (1) root 로 실행하는 명령은 결과를 **어디에** 쓰는지도 권한이다. (2) 관리 대상 서버는 믿는 상대가 아니라 입력이다. 크기와 시간과 **횟수**에 모두 한도가 있어야 한다. (3) 한도를 넘은 답은 "없음"이 아니라 "모름"이다. (4) 파일은 이름으로 두 번 열지 않는다. 확인한 파일과 쓰는 파일이 같다는 보장이 없다.
   (5) 고친 뒤의 검토가 고치기 전의 점검만큼 중요하다. 6번과 7번은 첫 수정만으로는 남아 있었고, 7번은 두 번을 더 고쳐야 했다. (6) 한도는 공격자뿐 아니라 **가장 큰 정상 서버**로도 시험한다. 처음 정한 줄 수 한도는 레코드가 많은 DNS 서버의 화면을 막았다
 
-**근거** — [CHANGELOG.md](../CHANGELOG.md) `[1.2.0]`~`[1.2.4]`, [DEV_LOG.md](../DEV_LOG.md), [VERIFICATION.md](../VERIFICATION.md) 의 버전별 "release" 절.
+### 10.5 일곱 분야 점검과 공통 디자인 — v1.3.0 (12-25)
 
-## 11. 로드맵 (2026-12-23)
+로그인, 세션, root 도우미, 명령 실행, SSH 와 Ansible, 파일 경로, 원격 접속 안내를 차례로 점검했다. 재현된 것만 고쳤고, 고친 코드를 두 번 따로 검토해 새로 생긴 결함까지 고쳤다. 약점마다 찾은 방법과 고친 방법: [SECURITY_LESSONS.md](SECURITY_LESSONS.md).
+같은 변경에서 HSF 1.3.0 의 네 디자인을 넣고 Orbit 을 LAC 만의 디자인으로 남겼다: [DESIGNS.md](DESIGNS.md) §5.
+
+발행하기 전에 일회용 Ubuntu 22.04 가상 머신과 실제 브라우저에서 써 보았다. 자동 시험이 모두 통과한 코드에서 네 가지가 더 나와 고쳤다: 켜 둔 화면이 로그인을 붙잡던 것, 방화벽 롤백이 전의 상태로 가지 않던 것(세 번 고친 끝에 규칙 파일을 통째로 저장했다가 되돌리는 방식으로 바꾸었다), SetUID 찾기의 실패를 "없음"으로 읽던 것, 업데이트 때 열려 있던 탭이 새로 고쳐도 로그인되지 않던 것.
+
+- **배운 것**: (1) 되돌리기는 반대로 하기가 아니라 전의 상태로 가는 것이다. (2) 응답 머리글이 맞다는 시험은 브라우저가 그렇게 움직인다는 뜻이 아니다. (3) "환경 때문에 실패"라는 설명도 조건을 하나씩 바꿔 확인해야 한다. 여섯 가운데 둘은 다른 이유였다.
+
+**근거** — [CHANGELOG.md](../CHANGELOG.md) `[1.2.0]`~`[1.3.0]`, [DEV_LOG.md](../DEV_LOG.md), [VERIFICATION.md](../VERIFICATION.md) 의 버전별 "release" 절.
+
+## 11. 로드맵 (2026-12-25)
 
 날짜를 약속하는 표가 아니라 순서다. 새 기능은 사용자의 지시가 있을 때 시작한다.
 
 | 순서 | 할 일 | 상태 |
 |---|---|---|
-| 1 | 수업에서 나온 문제 수정(`1.2.x`). 접속 불가·데이터 손상·보안은 바로 고친다 — [CLASSROOM_FEEDBACK.md](CLASSROOM_FEEDBACK.md) | 계속 |
-| 2 | 실사용 확인: 관리 서버와 시험 서버를 따로 둔 Ubuntu 22.04 두 대, 실제 브라우저, 실제 서비스 — [TO_VERIFY.md](TO_VERIFY.md) | 2027년 2~3월 예정 |
+| 1 | 수업에서 나온 문제 수정(`1.3.x`). 접속 불가·데이터 손상·보안은 바로 고친다 — [CLASSROOM_FEEDBACK.md](CLASSROOM_FEEDBACK.md) | 계속 |
+| 2 | 실사용 확인: 관리 서버와 시험 서버를 따로 둔 Ubuntu 22.04 두 대, 실제 서비스 — [TO_VERIFY.md](TO_VERIFY.md) | 가상 머신 한 대와 실제 브라우저로는 v1.3.0 에서 확인함. 남은 것은 2027년 2~3월 예정 |
 | 3 | 실사용 확인에서 나온 것을 고치고, 보안 10개 영역을 현재 코드로 다시 평가 — [SECURITY_AND_TRUST.md](SECURITY_AND_TRUST.md) | 2 다음 |
 | 4 | Phase 6 Docker 배포 — [REQUIREMENTS_PHASE4_6.md](REQUIREMENTS_PHASE4_6.md) | 계획만 있음 |
 

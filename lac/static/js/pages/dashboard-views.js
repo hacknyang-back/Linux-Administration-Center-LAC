@@ -6,7 +6,7 @@ import { t, addStrings } from '../i18n.js';
 import { h, clear, icon, fmt, sourceLine, statusBadge } from '../ui.js';
 import { lineChart } from '../chart.js';
 import { quick } from '../actions.js';
-import { THRESHOLDS, CPU_WINDOW, usageState, gauge } from '../../hn/hn-gauge.js';
+import { THRESHOLDS, CPU_WINDOW, usageState, gauge } from '../../hsf/dist/hn-foundation.esm.js';
 import { stateText, isReadOnlyFs } from './dashboard.js';
 
 addStrings({
@@ -84,7 +84,7 @@ function checkRows(checks) {
   });
 }
 const remoteBadge = ctx => ctx.target ? h('span.badge.accent', icon('globe', 'sm'), `ssh ${ctx.target.user}@${ctx.target.host}`) : null;
-const mascot = size => h('img.mascot', { src: '/static/img/prompt-176.png', width: size, height: size, alt: 'Prompt', title: 'Prompt', draggable: 'false' });
+const mascot = size => h('img.mascot', { src: '/ui/img/prompt-176.png', width: size, height: size, alt: 'Prompt', title: 'Prompt', draggable: 'false' });
 
 // ================================================================ ember
 export function emberView(root, ctx) {

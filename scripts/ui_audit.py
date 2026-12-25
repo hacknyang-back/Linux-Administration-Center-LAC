@@ -7,7 +7,7 @@ Starts LAC on 127.0.0.1:8011 with a temporary LAC_DATA_DIR (the LAC SSH key is s
 the remote server of the db-* variants (--server, default DB-01) from the real inventory with its already-trusted host keys, then for every page and every tab (.tabs buttons) in each
 variant records: JS errors, failed /api calls (status >= 400 except expected 409), horizontal page overflow, elements that run
 past their card / panel / clipping container, text smaller than 12px, and a screenshot. Writes OUTDIR/report.json and prints a
-summary. mode-<light|dark|ember|orbit>-<1440|820|390> compare the design modes on local pages and need no server; they run only
+summary. mode-<light|dark|ember|arena|dense|orbit>-<1440|820|390> compare the design modes on local pages and need no server; they run only
 when named. Read-only: it only opens pages and tabs, it does not submit forms.
 """
 from __future__ import annotations
@@ -28,12 +28,13 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from lac.config import settings  # noqa: E402
 from lac.core.inventory import Inventory, parse_keyscan  # noqa: E402
+from scripts.first_setup import first_admin  # noqa: E402
 
 
 def split_mode(mode):
-    """light | dark = the classic design; ember, ember-dark, orbit, orbit-dark = the new designs -> (design, brightness)"""
+    """light | dark = the classic design; ember, arena, dense, orbit, each also with -dark -> (design, brightness)"""
     name, _, dark = mode.partition("-")
-    return (name, "dark" if dark else "light") if name in ("ember", "orbit") else ("classic", mode)
+    return (name, "dark" if dark else "light") if name in ("ember", "classic", "arena", "dense", "orbit") else ("classic", mode)
 
 
 def set_mode(pg, lang, mode):     # as lac/static/js/theme.js stores it
@@ -56,7 +57,7 @@ VARIANTS = {   # name: (target, lang, design mode, width, height, visit tabs); m
     "db-1440-dark": ("DB-01", "en", "dark", 1440, 900, False),
     "db-390": ("DB-01", "en", "light", 390, 844, True),
 }
-for _m in ("light", "dark", "ember", "ember-dark", "orbit", "orbit-dark"):      # the same local pages in every design mode (no remote server needed)
+for _m in ("light", "dark", *(f"{d}{b}" for d in ("ember", "arena", "dense", "orbit") for b in ("", "-dark"))):      # the same local pages in every design mode (no remote server needed)
     VARIANTS |= {f"mode-{_m}-1440": ("local", "ko", _m, 1440, 900, True), f"mode-{_m}-820": ("local", "ko", _m, 820, 1180, False),
                  f"mode-{_m}-390": ("local", "en", _m, 390, 844, False)}
 DEFAULT = [v for v in VARIANTS if not v.startswith("mode-")]
@@ -116,7 +117,7 @@ def start_instance(remote=True):
         except httpx.HTTPError:
             time.sleep(0.5)
     c = httpx.Client(base_url=URL, timeout=120)
-    c.headers["X-CSRF-Token"] = c.post("/api/setup", json={"username": "admin", "password": PASS}).json()["csrf"]
+    first_admin(c, PASS, d).raise_for_status()
     if not remote:
         return proc, d, None
     s = c.post("/api/servers", json={"name": SERVER, "host": srv["host"], "port": srv["port"], "user": srv["user"], "role": "DB"}).json()
@@ -164,7 +165,7 @@ def main():
                 ins[0].fill("admin")
                 ins[1].fill(PASS)
                 pg.click("form button[type=submit]")
-                pg.wait_for_selector(".app")
+                pg.wait_for_selector(".main")
                 for page in pages:
                     pg.goto(f"{URL}/#/{page}")
                     settle(pg, 1500)

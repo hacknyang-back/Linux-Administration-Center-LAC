@@ -7,6 +7,7 @@ from types import SimpleNamespace as N
 import pytest
 
 from lac.core import registry as R
+from scripts.first_setup import first_admin
 
 R.load_all()
 A = {"user": "lac_t", "host": "localhost", "database": "lact_1", "privileges": "readwrite"}
@@ -47,7 +48,7 @@ def test_the_console_lists_plain_names(tmp_data, monkeypatch):
     s = load_settings()
     s.helper_path = "/nonexistent/lac-helper"
     c = TestClient(create_app(s), base_url=f"http://127.0.0.1:{s.port}")
-    c.post("/api/setup", json={"username": "admin", "password": "Test-Password-1"})
+    first_admin(c, "Test-Password-1")
     n = next(i for i, q in enumerate(WB.MARIADB_SQL) if "FROM mysql.db" in q)
     steps = [N(display="mariadb", returncode=0, stdout="app\tlocalhost\tshop\\\\_1\tread\n" if i == n else "", stderr="") for i in range(len(WB.MARIADB_SQL) + 1)]
     monkeypatch.setattr(Runner, "read", lambda self, *a, **k: N(status="success", steps=steps, message="", to_dict=lambda: {}))

@@ -8,6 +8,7 @@ from ..queries import accounts as Q
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import ansible_step, command_step, secret_file
 from .common import check_contains, check_rc, csv_names
+from .sudo import has_rule, path as sudo_file
 
 
 def _shell(v, ctx):
@@ -62,8 +63,33 @@ def _priv_group_guards(groups: list[str], ctx, user: str) -> list[Guard]:
     return g
 
 
+def _sudo_rule_gone(a, ctx) -> list[list[str]]:
+    """A sudo rule names the account, not its UID: what LAC wrote for this name goes with the account, and before a new account gets
+    the name. Otherwise whoever is called that next has the root rights of the one before."""
+    return [["rm", "-f", "--", sudo_file(a["username"])], ["visudo", "-c"]] if has_rule(ctx, a["username"]) else []
+
+
+SUDO_NOTE = T("LAC's sudo rule for this name goes too: it would count for the next account with the same name",
+              "이 이름에 대한 LAC 의 sudo 규칙도 지웁니다. 남으면 같은 이름의 다음 계정에 적용됩니다")
+
+
+def _sudo_rule_steps(a, ctx) -> list[Step]:
+    if getattr(ctx.executor, "remote", False):
+        return [command_step(ctx, x, become=True) for x in _sudo_rule_gone(a, ctx)]
+    return [Step(x, note=SUDO_NOTE if x[0] == "rm" else None) for x in _sudo_rule_gone(a, ctx)]
+
+
+def _sudo_rule_check(a, ctx) -> list[Check]:
+    p = sudo_file(a["username"])
+    return [Check(T(f"{p} gone", f"{p} 없음"), ["test", "-e", p], lambda r: r.returncode != 0)] if _sudo_rule_gone(a, ctx) else []
+
+
 # ------------------------------------------------------------------ user.create
 def _create_plan(a, ctx):
+    return _sudo_rule_steps(a, ctx) + _useradd_steps(a)
+
+
+def _useradd_steps(a):
     argv = ["useradd"]
     argv += ["-m"] if a["create_home"] else ["-M"]
     if a["home"]:
@@ -109,7 +135,7 @@ def _remote_create(a, ctx):
             m[key] = a[k]
     if a["groups"]:
         m["groups"] = a["groups"]
-    return [ansible_step(ctx, "ansible.builtin.user", m, become=True)] + (_remote_chpasswd(a, ctx) if a["password"] else [])
+    return _sudo_rule_steps(a, ctx) + [ansible_step(ctx, "ansible.builtin.user", m, become=True)] + (_remote_chpasswd(a, ctx) if a["password"] else [])
 
 
 def _create_verify(a, ctx):
@@ -124,7 +150,23 @@ def _create_verify(a, ctx):
                                ["stat", "-c", "%A %U:%G %n", a["home"] or f"/home/{u}"]))
     if a["password"]:
         checks.append(check_regex_status(u, "P"))
-    return checks
+    return checks + _sudo_rule_check(a, ctx)
+
+
+def _create_guards(a, ctx):
+    g = _priv_group_guards(a["groups"], ctx, a["username"])
+    if a["primary_group"] and a["primary_group"] not in (a["groups"] or []):
+        g += _priv_group_guards([a["primary_group"]], ctx, a["username"])
+    elif not a["primary_group"] and a["username"] in policy.PRIVILEGED_GROUPS:
+        g.append(Guard("confirm", T(f"A group '{a['username']}' is created with the account, and '{a['username']}' is a privileged group: "
+                                    "on Ubuntu the sudo rules name it.",
+                                    f"계정과 함께 '{a['username']}' 그룹이 만들어지는데, '{a['username']}' 는 특권 그룹입니다. "
+                                    "Ubuntu 의 sudo 규칙이 이 이름을 씁니다.")))
+    if _sudo_rule_gone(a, ctx):
+        g.append(Guard("warn", T(f"{sudo_file(a['username'])} is left over from an earlier account with this name and would give the new one its "
+                                 "root rights. LAC deletes it first.",
+                                 f"{sudo_file(a['username'])} 는 같은 이름의 예전 계정이 남긴 것이고, 새 계정에 그 root 권한을 주게 됩니다. LAC 가 먼저 지웁니다.")))
+    return g
 
 
 def check_regex_status(user: str, code: str) -> Check:
@@ -151,7 +193,7 @@ register(Action(
             Param("groups", kind="list", default=[], validate=_groups, label=T("Supplementary groups", "보조 그룹")),
             Param("system", kind="bool", default=False, label=T("System account", "시스템 계정"))],
     plan=_create_plan, verify=_create_verify, remote=lambda a, ctx: _remote_create(a, ctx), undo=_remote_pw_undo,
-    guards=lambda a, ctx: _priv_group_guards(a["groups"], ctx, a["username"]),
+    guards=_create_guards,
 ))
 
 
@@ -210,6 +252,9 @@ def _supp(ctx, user):
 
 def _modify_guards(a, ctx):
     g = policy.account_guards(a["username"], ctx, T("Modifying it can break the system.", "수정하면 시스템이 손상될 수 있습니다."))
+    pg = Q.group(ctx.executor, a["primary_group"]) if a["primary_group"] else None
+    if pg and pg["gid"] != (Q.user(ctx.executor, a["username"]) or {}).get("gid"):
+        g += _priv_group_guards([a["primary_group"]], ctx, a["username"])
     if a["groups"] is not None:
         current = set(_supp(ctx, a["username"]))
         added = set(a["groups"]) - current
@@ -317,11 +362,11 @@ register(Action(
     params=[Param("username", required=True, validate=_existing_user),
             Param("remove_home", kind="bool", default=False)],
     plan=lambda a, ctx: [Step(["userdel"] + (["-r"] if a["remove_home"] else []) + ["--", a["username"]],
-                              ok_codes=(0, 12) if a["remove_home"] else (0,))],
+                              ok_codes=(0, 12) if a["remove_home"] else (0,))] + _sudo_rule_steps(a, ctx),
     remote=lambda a, ctx: [ansible_step(ctx, "ansible.builtin.user", {"name": a["username"], "state": "absent",
-                                                                      "remove": a["remove_home"]}, become=True)],
+                                                                      "remove": a["remove_home"]}, become=True)] + _sudo_rule_steps(a, ctx),
     verify=lambda a, ctx: [check_rc(T("Account no longer resolves", "계정이 더 이상 조회되지 않음"),
-                                    ["getent", "passwd", a["username"]], ok=False)],
+                                    ["getent", "passwd", a["username"]], ok=False)] + _sudo_rule_check(a, ctx),
     guards=_delete_guards,
 ))
 

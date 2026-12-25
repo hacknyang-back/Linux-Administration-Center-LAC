@@ -5,7 +5,7 @@
   <p>실제 Linux 서버를 브라우저에서 관리하면서, 모든 작업의 <b>실제 명령 · 결과 · 시스템 구조</b>를 그대로 보여 줍니다.</p>
   <p>한국어 · <a href="README.en.md">English</a></p>
   <p>
-    <img src="https://img.shields.io/badge/version-1.2.4-3EC08A" alt="버전 1.2.4">
+    <img src="https://img.shields.io/badge/version-1.3.0-3EC08A" alt="버전 1.3.0">
     <img src="https://img.shields.io/badge/Ubuntu-22.04_LTS-E95420?logo=ubuntu&logoColor=white" alt="Ubuntu 22.04 LTS">
     <img src="https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white" alt="Python 3.10">
     <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache License 2.0">
@@ -29,15 +29,26 @@ Cockpit이나 Windows Admin Center처럼 브라우저에서 서버를 관리합�
 
 ## 화면
 
-### 디자인 3종 × 라이트/다크
+### 디자인 5종 × 라이트/다크
 
-색만 바꾼 테마가 아니라 **메뉴·머리글·대시보드 배치가 서로 다릅니다.** 데이터, 명령, 권한 검사, 감사 기록은 같은 코드가 처리하므로 어떤 디자인에서도 기능은 같습니다. 열어 둔 화면과 입력 중인 내용을 유지한 채 상단 바의 팔레트 버튼으로 바꿉니다 — [디자인 안내](docs/DESIGNS.md).
+색만 바꾼 테마가 아니라 **메뉴·머리글·대시보드 배치가 서로 다릅니다.** 데이터, 명령, 권한 검사, 감사 기록은 같은 코드가 처리하므로 어떤 디자인에서도 기능은 같습니다. **Ember, 클래식, 아레나, 한 화면**은 HackNyang 제품이 함께 쓰는 디자인이고 **Orbit**은 LAC에만 있습니다. 열어 둔 화면과 입력 중인 내용을 유지한 채 상단 바의 팔레트 버튼으로 바꿉니다 — [디자인 안내](docs/DESIGNS.md).
 
-| | 라이트 | 다크 |
+아래 그림은 **v1.2.0에서 찍은 것**입니다. 클래식은 그 뒤 모양이 달라졌고, 아레나와 한 화면은 아직 그림이 없습니다.
+
+| v1.2.0 | 라이트 | 다크 |
 |---|---|---|
 | **Ember** (기본) — 큰 숫자와 종합 판정으로 상태를 한눈에 | ![Ember 라이트 대시보드](docs/screenshots/v1.2.0/ember.webp) | ![Ember 다크 대시보드](docs/screenshots/v1.2.0/ember-dark.webp) |
 | **Orbit** — 이름이 보이는 메뉴와 3열 배치, 화면을 오가는 작업용 | ![Orbit 라이트 대시보드](docs/screenshots/v1.2.0/orbit.webp) | ![Orbit 다크 대시보드](docs/screenshots/v1.2.0/orbit-dark.webp) |
 | **Classic** — v1.1.0과 같은 화면 | ![Classic 라이트 대시보드](docs/screenshots/v1.2.0/classic.webp) | ![Classic 다크 대시보드](docs/screenshots/v1.2.0/classic-dark.webp) |
+
+### v1.3.0 보안 점검과 공통 디자인
+
+> **v1.2.4 이하를 쓰고 있다면 업데이트하세요.** `./run.sh update` 뒤에 안내되는 `setup-privileged.sh`로 **root 헬퍼를 다시 설치**하고, 열어 둔 LAC 탭은 **새로 고침**(F5)합니다. 웹 API를 직접 부르는 스크립트는 조회에도 토큰을 보내야 합니다 — [달라지는 것](docs/UPGRADE.md).
+
+- 코드를 일곱 분야로 나누어 점검하고 재현된 약점을 고쳤습니다. 무엇이 문제였고 어떻게 고쳤는지는 [고친 약점으로 배우기](docs/SECURITY_LESSONS.md)에 하나씩 적었습니다.
+- 최초 관리자를 만들 때 설정 코드를 묻습니다. 화면을 켜 두기만 하면 두 시간 뒤 로그인이 끝납니다.
+- 확인하지 않은 방화벽 변경은 전의 상태로 돌아갑니다. 앞의 변경에 답해야 다음 변경을 할 수 있습니다.
+- 디자인이 다섯 가지가 됐습니다. 고른 디자인은 그대로 이어지고, 클래식은 새로 다듬은 모양으로 바뀝니다.
 
 ### v1.2.4 보안 업데이트
 
@@ -58,7 +69,7 @@ Cockpit이나 Windows Admin Center처럼 브라우저에서 서버를 관리합�
 
 - 결함 17건(중간 5, 낮음 12)을 고쳤습니다. 중간 5건은 호스트 키 신뢰, root의 파일 교체, 스왑 파일 권한, 폴더 GPG 암호화의 임시 파일, UFW 자동 롤백입니다. 전체 목록은 [변경 이력](CHANGELOG.md)에 있습니다.
 - 등록한 서버의 호스트 키 다시 비교, MariaDB 권한 다시 주기 등 [업데이트 뒤에 할 일](docs/UPGRADE.md)이 있습니다.
-- 자동 테스트와 SSH·Ansible 시험은 Ubuntu 24.04 컨테이너에서 했습니다. 실제 Ubuntu 22.04 VM과 브라우저에서는 **아직 확인하지 않았고**, [확인할 항목](docs/TO_VERIFY.md)에 적어 두었습니다.
+- 출시할 때 자동 테스트와 SSH·Ansible 시험은 Ubuntu 24.04 컨테이너에서 했습니다. Ubuntu 22.04 에서 무엇을 확인했는지는 [설치 문서의 표](docs/INSTALLATION.md#ubuntu-2204-에서-확인한-것)에 있습니다.
 
 ### v1.2.1에서 달라진 것
 
@@ -104,7 +115,7 @@ Apache, Nginx, sshd, systemd 유닛, INI, named·dhcpd, DNS zone, YAML, JSON, Sh
 - **시스템** — 프로세스·포트, systemd 서비스, journalctl, apt 패키지, cron·at·타이머, 커널 파라미터
 - **저장소와 데이터** — 파티션, RAID, LVM, fstab, 스왑, 쿼터, LUKS·GPG, AES-256 압축, 백업·복원, 해시·무결성
 - **여러 서버** — SSH(조회·검증)와 Ansible(변경)로 원격 서버 관리, 통합 대시보드. 대상 서버에는 LAC를 설치하지 않습니다
-- **기록과 학습** — 감사 이력, 명령어 가이드, 웹 터미널, 한국어/영어, 디자인 3종 × 라이트/다크, Textual TUI
+- **기록과 학습** — 감사 이력, 명령어 가이드, 웹 터미널, 한국어/영어, 디자인 5종 × 라이트/다크, Textual TUI
 
 ## 어떻게 동작하나
 
@@ -132,15 +143,16 @@ LAC는 2026-12-04, "실제 Linux를 관리하면서 GUI 작업이 어떤 명령�
 | **12-09** Phase 5 · 원격 접속 | Tailscale Serve HTTPS | 실제 휴대폰 로그인 확인 |
 | Phase 6 · Docker | 계획만 | **구현하지 않음** |
 | **12-09~10** 운영 영역 확장 | RAID·LVM·쿼터·ACL·NFS·Samba·DNS·DHCP·NTP·웹·DB·백업·파티션·스왑·타이머 등 | 영역마다 원격 노드에서 실제 변경 후 재확인 |
-| **12-11** 보안 평가 · **v1.0.1** | 10개 영역 검사, 7건 수정, 설치·업데이트·롤백 | [v1.0.1](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.0.1) |
-| **12-12~13** **v1.1.0** | 설정 편집기, 탐색기, 실시간 토폴로지, 통합 대시보드, 서비스 콘솔 10종, 제품 감사, 원격 노드 검증, 관계 시각화 | 원격 노드 930 검사(관계 시각화 추가 전 코드), [v1.1.0](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.1.0) |
-| **12-16~17** **v1.2.0** | Ember·Orbit 디자인, 기본 포트 18710, 실행 효율 개선(측정 전후 비교), 화면 누수 수정 | [성능 보고서](docs/PERFORMANCE.md), [v1.2.0](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.0) |
-| **12-17** **v1.2.1** | systemd 병목 해결(서비스·타이머 조회), 실행 상태와 부팅 설정 분리, 2차 성능 개선 | 격리된 실제 systemd 47/47, 브라우저 27/27, [v1.2.1](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.1) |
-| **12-23** **v1.2.2** | 보안 업데이트: 결함 17건 수정, root 헬퍼 재설치 필요 | 자동 테스트 629개([결과와 한계](VERIFICATION.md)), 실제 22.04 VM 확인 전, [v1.2.2](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.2) |
-| **12-23** **v1.2.3** | 설치 스크립트와 문서의 업데이트 안내 수정 | [v1.2.3](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.3) |
-| **12-23** **v1.2.4** | AI 보안 점검에서 나온 약점 2건과 같은 종류의 문제 수정: 원격 GPG 를 root 없이 실행, 서버 응답의 크기 한도, root 헬퍼 재설치 필요 ([무엇이 문제였나](docs/DEVELOPMENT_JOURNEY.md#104-보안-점검에서-나온-약점-수정--v124-12-23)) | [검증 기록](VERIFICATION.md), [v1.2.4](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.4) |
+| **12-11** 보안 평가 · **v1.0.1** | 10개 영역 검사, 7건 수정, 설치·업데이트·롤백 | [v1.0.1](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.0.1) |
+| **12-12~13** **v1.1.0** | 설정 편집기, 탐색기, 실시간 토폴로지, 통합 대시보드, 서비스 콘솔 10종, 제품 감사, 원격 노드 검증, 관계 시각화 | 원격 노드 930 검사(관계 시각화 추가 전 코드), [v1.1.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.1.0) |
+| **12-16~17** **v1.2.0** | Ember·Orbit 디자인, 기본 포트 18710, 실행 효율 개선(측정 전후 비교), 화면 누수 수정 | [성능 보고서](docs/PERFORMANCE.md), [v1.2.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.0) |
+| **12-17** **v1.2.1** | systemd 병목 해결(서비스·타이머 조회), 실행 상태와 부팅 설정 분리, 2차 성능 개선 | 격리된 실제 systemd 47/47, 브라우저 27/27, [v1.2.1](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.1) |
+| **12-23** **v1.2.2** | 보안 업데이트: 결함 17건 수정, root 헬퍼 재설치 필요 | 자동 테스트 629개([결과와 한계](VERIFICATION.md)), 출시 때 22.04 VM 확인 전, [v1.2.2](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.2) |
+| **12-23** **v1.2.3** | 설치 스크립트와 문서의 업데이트 안내 수정 | [v1.2.3](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.3) |
+| **12-23** **v1.2.4** | AI 보안 점검에서 나온 약점 2건과 같은 종류의 문제 수정: 원격 GPG 를 root 없이 실행, 서버 응답의 크기 한도, root 헬퍼 재설치 필요 ([무엇이 문제였나](docs/DEVELOPMENT_JOURNEY.md#104-보안-점검에서-나온-약점-수정--v124-12-23)) | [검증 기록](VERIFICATION.md), [v1.2.4](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.4) |
+| **12-25** **v1.3.0** | 일곱 분야 보안 점검에서 재현된 약점 수정, 공통 디자인 넷과 Orbit, root 헬퍼 재설치 필요 ([무엇이 문제였나](docs/SECURITY_LESSONS.md)) | [검증 기록](VERIFICATION.md), [v1.3.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.0) |
 
-**다음 순서**: 수업에서 나온 문제 수정(계속) → Ubuntu 22.04 두 대와 실제 서비스로 [실사용 확인](docs/TO_VERIFY.md)(2027년 2~3월 예정) → 보안 10개 영역 재평가 → Phase 6 Docker 배포(계획만). 자세한 표는 [로드맵](docs/DEVELOPMENT_JOURNEY.md#11-로드맵-2026-12-23)에 있습니다.
+**다음 순서**: 수업에서 나온 문제 수정(계속) → Ubuntu 22.04 두 대와 실제 서비스로 [실사용 확인](docs/TO_VERIFY.md)(2027년 2~3월 예정) → 보안 10개 영역 재평가 → Phase 6 Docker 배포(계획만). 자세한 표는 [로드맵](docs/DEVELOPMENT_JOURNEY.md#11-로드맵-2026-12-25)에 있습니다.
 
 단계별 목표·구현·해결한 문제·검증·근거는 **[개발 역사 문서](docs/DEVELOPMENT_JOURNEY.md)** 에 있습니다. 초기 개발 로드맵의 "Phase" 번호는 원본 기록에 4·5·6만 남아 있어, 1~3과 7~10은 만들지 않았습니다.
 
@@ -148,17 +160,17 @@ LAC는 2026-12-04, "실제 Linux를 관리하면서 GUI 작업이 어떤 명령�
 
 지원 환경은 **Ubuntu 22.04 LTS (x86_64)**, sudo 가능한 일반 계정입니다.
 
-최신 정식 버전은 **[v1.2.4](https://github.com/hacknyang-back/linux-administration-center/releases/tag/v1.2.4)** 입니다. 새 Ubuntu에서는 아래를 위에서부터 그대로 실행합니다.
+최신 정식 버전은 **[v1.3.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.0)** 입니다. 새 Ubuntu에서는 아래를 위에서부터 그대로 실행합니다.
 
 ```bash
 # 1. 기본 패키지
 sudo apt update && sudo apt install -y wget python3-venv openssh-client
 
-# 2. 릴리스 받기 + 무결성 확인 ("lac-1.2.4.tar.gz: OK" / "성공" 이 나와야 합니다)
+# 2. 릴리스 받기 + 무결성 확인 ("lac-1.3.0.tar.gz: OK" / "성공" 이 나와야 합니다)
 mkdir -p ~/lac && cd ~/lac
-V=1.2.4
-wget https://github.com/hacknyang-back/linux-administration-center/releases/download/v$V/lac-$V.tar.gz
-wget https://github.com/hacknyang-back/linux-administration-center/releases/download/v$V/SHA256SUMS
+V=1.3.0
+wget https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v$V/lac-$V.tar.gz
+wget https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v$V/SHA256SUMS
 sha256sum -c SHA256SUMS && tar xzf lac-$V.tar.gz && cd lac-$V
 
 # 3. 설치하고 백그라운드로 시작 (sudo 없이 일반 사용자로. 원격 서버 관리를 안 쓰면 --with-ansible 생략)
@@ -172,7 +184,7 @@ sudo loginctl enable-linger $USER
 ./run.sh status
 ```
 
-그다음 **http://127.0.0.1:18710** 에서 관리자 계정을 만듭니다(기본 비밀번호 없음). 처음 여는 브라우저는 Ember 디자인으로 시작하며, 상단 바의 팔레트 버튼에서 바꿉니다.
+그다음 **http://127.0.0.1:18710** 에서 관리자 계정을 만듭니다(기본 비밀번호 없음). 화면이 묻는 설정 코드는 LAC 폴더에서 `./run.sh setup-code` 로 봅니다. 같은 서버의 다른 계정이 먼저 관리자가 되지 못하게 하는 코드입니다. 처음 여는 브라우저는 Ember 디자인으로 시작하며, 상단 바의 팔레트 버튼에서 바꿉니다.
 
 **다른 PC에서 접속**: LAC는 `127.0.0.1`에만 열리므로 서버 IP로는 접속되지 않습니다(의도한 동작, 방화벽에서 18710을 열 필요도 없습니다). 서버에 SSH 서버가 있어야 하며(`sudo apt install -y openssh-server`), 내 PC(Windows PowerShell·macOS·Linux)에서 아래를 켜 둔 채 내 브라우저로 `http://127.0.0.1:18710` 을 엽니다. 양쪽 포트를 같게 하세요.
 
@@ -182,7 +194,7 @@ ssh -N -L 18710:127.0.0.1:18710 사용자이름@서버IP
 
 - **v1.2.0 이상에서 올릴 때**: 지금 쓰는 설치 폴더에서 `./run.sh update`를 실행합니다(최신 버전을 받습니다). 마지막에 안내되는 `setup-privileged.sh` 명령으로 root 헬퍼를 다시 설치합니다.
 - **v1.1.0 이하에서 올릴 때**: `LAC_PORT=18710 ./run.sh update` — 기본 포트가 8000에서 18710으로 바뀌어, `LAC_PORT` 없이 실행하면 상태 확인이 실패해 이전 버전으로 자동 롤백됩니다(DB는 복원). 이어서 안내되는 헬퍼 재설치를 실행하고 SSH 터널·Tailscale Serve도 18710으로 바꾸세요 — [업그레이드](docs/UPGRADE.md)
-- 원격 서버 등록(호스트 키 지문 비교 → 연결 테스트): [설치 문서 5절](docs/INSTALLATION.md)
+- 원격 서버 등록(호스트 키 지문 비교 → 연결 테스트): [설치 문서 7절](docs/INSTALLATION.md#7-관리-대상-서버-연결-lac-설치-불필요)
 
 ## 안전 원칙과 보안
 
@@ -198,15 +210,15 @@ ssh -N -L 18710:127.0.0.1:18710 사용자이름@서버IP
 ## 지원 환경과 알려진 제한
 
 - 관리 서버와 원격 대상 모두 **Ubuntu 22.04** 기준입니다. 다른 배포판·버전은 지원한다고 표시하지 않습니다.
-- v1.2.0 은 새 Ubuntu 22.04 루트 파일시스템을 쓴 샌드박스와 개발 VM 에서 설치를 확인했습니다. 물리 서버 설치와 재부팅 뒤 자동 시작은 확인하지 못했습니다([검증 상태](docs/INSTALLATION.md)). 보안 10개 영역 평가는 v1.1.0 기준입니다.
+- Ubuntu 22.04.5 가상 머신에서 새 설치(v1.2.3), v1.2.4 로 업데이트, root 헬퍼 재설치, 롤백, 재부팅 뒤 자동 시작을 확인했고(2026-12-23), v1.3.0 으로 업데이트와 헬퍼 재설치, 브라우저 화면, 방화벽 자동 롤백을 확인했습니다(2026-12-25). 물리 서버와 서로 다른 두 컴퓨터로는 확인하지 못했습니다([무엇을 어느 버전에서 확인했나](docs/INSTALLATION.md#ubuntu-2204-에서-확인한-것)). 보안 10개 영역 평가는 v1.1.0 기준입니다.
 - 원격 실측은 노드 1대에서 했습니다(v1.1.0)([기록](docs/REMOTE_NODE_VERIFICATION.md)). DNS 보조 서버, NFS/Samba 클라이언트, MariaDB 복제처럼 여러 대가 필요한 구성은 검증하지 않았습니다.
-- v1.1.0 검증에서는 SSH를 끊는 방화벽 규칙의 자동 복구(2026-12-09 개발 시점에는 실측), `ens32`·DNS·기본 경로 변경, 전체 패키지 업그레이드를 실측하지 않았습니다. 재부팅 후 설정 유지와 물리 디스크 작업은 확인한 적이 없습니다.
+- v1.1.0 검증에서는 SSH를 끊는 방화벽 규칙의 자동 복구(2026-12-09 개발 시점에는 실측), `ens32`·DNS·기본 경로 변경, 전체 패키지 업그레이드를 실측하지 않았습니다. 재부팅 후 서버 설정(fstab, sysctl 등)의 유지와 물리 디스크 작업은 확인한 적이 없습니다.
 - 서비스 문법 검사는 저장 **후** 실행합니다(저장 전 검사는 JSON·YAML·systemd 유닛만). Tomcat은 애플리케이션 단위 중지가 없습니다.
 - 여러 관리자 계정, 역할 기반 접근 제어, HTTPS 종단은 없습니다. 외부에서는 SSH 터널이나 [Tailscale Serve](docs/PHASE5_TAILSCALE.md)를 쓰세요.
 
 ## 문서
 
-[설치](docs/INSTALLATION.md) · [업그레이드·롤백](docs/UPGRADE.md) · [배포·운영](docs/DEPLOYMENT.md) · [화면 디자인](docs/DESIGNS.md) · [성능](docs/PERFORMANCE.md) · [문제 해결](TROUBLESHOOTING.md) · [서비스 콘솔](docs/SERVICE_CONSOLES.md) · [편집기](docs/EDITOR_GUIDE.md) · [토폴로지](docs/TOPOLOGY.md) · [통합 대시보드](docs/FLEET_OVERVIEW.md) · [강사 가이드](docs/INSTRUCTOR_GUIDE.md) · [개발 역사](docs/DEVELOPMENT_JOURNEY.md) · [검증 기록](VERIFICATION.md) · [변경 이력](CHANGELOG.md)
+[설치](docs/INSTALLATION.md) · [업그레이드·롤백](docs/UPGRADE.md) · [배포·운영](docs/DEPLOYMENT.md) · [화면 디자인](docs/DESIGNS.md) · [성능](docs/PERFORMANCE.md) · [문제 해결](TROUBLESHOOTING.md) · [서비스 콘솔](docs/SERVICE_CONSOLES.md) · [편집기](docs/EDITOR_GUIDE.md) · [토폴로지](docs/TOPOLOGY.md) · [통합 대시보드](docs/FLEET_OVERVIEW.md) · [강사 가이드](docs/INSTRUCTOR_GUIDE.md) · [개발 역사](docs/DEVELOPMENT_JOURNEY.md) · [고친 약점으로 배우기](docs/SECURITY_LESSONS.md) · [검증 기록](VERIFICATION.md) · [변경 이력](CHANGELOG.md)
 
 개발: `./install.sh --with-tests` 뒤 `.venv/bin/python -m pytest -q tests`, `python3 scripts/check_i18n.py`.
 

@@ -250,7 +250,7 @@ def test_fstab_entries_and_line():
             "# BEGIN LAC mount-mnt-x\nUUID=bb  /mnt/x  ext4  defaults,nofail  0  2\n# END LAC mount-mnt-x\n")
     e = ST.fstab_entries(SimpleNamespace(read_text=lambda p: text))
     assert [(x["target"], x["lac"]) for x in e] == [("/", False), ("none", False), ("/mnt/x", True)]
-    assert ST.fstab_line({"mountpoint": "/mnt/x", "readonly": True}, "bb", "ext4") == "UUID=bb  /mnt/x  ext4  ro,defaults,nofail  0  2"
+    assert ST.fstab_line({"mountpoint": "/mnt/x", "readonly": True, "trusted": False}, "bb", "ext4") == "UUID=bb  /mnt/x  ext4  ro,defaults,nosuid,nodev,nofail  0  2"
 
 
 def test_shadow_aging_and_chage_argv():
@@ -313,7 +313,7 @@ def test_network_routes_validation():
     from lac.core.actions import network as N
     assert N._routes(["10.50.1.7/16 10.99.9.254", "10.60.1.0/24  10.99.9.253 200", "172.16.0.0/12"], None) == \
         ["10.50.0.0/16 10.99.9.254", "10.60.1.0/24 10.99.9.253 200", "172.16.0.0/12"]
-    for bad in (["0.0.0.0/0 10.0.0.1"], ["10.0.0.0/8 nope"], ["x/8"], ["10.0.0.0/8 10.0.0.1 1 extra"], ["10.0.0.0/8 10.0.0.1 99999"]):
+    for bad in (["0.0.0.0/0 10.0.0.1"], ["10.0.0.0/8 nope"], ["x/8"], ["10.0.0.0/8 10.0.0.1 1 extra"], ["10.0.0.0/8 10.0.0.1 4294967296"]):
         with pytest.raises(V.ValidationError):
             N._routes(bad, None)
     assert N.split_routes("10.50.0.0/16 10.99.9.254, 10.60.1.0/24 10.99.9.253 200") == ["10.50.0.0/16 10.99.9.254", "10.60.1.0/24 10.99.9.253 200"]

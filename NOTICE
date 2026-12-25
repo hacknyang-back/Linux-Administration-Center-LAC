@@ -8,3 +8,5 @@ Bundled third-party components keep their own licenses:
 - CodeMirror 6 and Lezer (MIT)            lac/static/vendor/codemirror/LICENSE
 - JetBrains Mono font (SIL OFL 1.1)       lac/static/vendor/fonts/LICENSE.JetBrainsMono.txt
 - Pretendard font (SIL OFL 1.1)           lac/static/vendor/fonts/LICENSE.Pretendard.txt
+- HackNyang Shared Foundation 1.3.0       lac/static/hsf/LICENSE and NOTICE (Apache-2.0, unmodified dist files without fonts;
+                                          versions and checksums: lac/static/hsf/hn-foundation.lock.json)

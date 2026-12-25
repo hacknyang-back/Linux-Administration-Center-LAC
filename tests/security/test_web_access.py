@@ -9,6 +9,7 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 from starlette.routing import Route, WebSocketRoute
+from scripts.first_setup import first_admin, sign_in
 
 PUBLIC = {("GET", "/api/session"), ("POST", "/api/setup"), ("POST", "/api/login")}
 PW = "Test-Password-1"
@@ -28,7 +29,7 @@ def client(app):
 
 
 def setup_admin(c):
-    r = c.post("/api/setup", json={"username": "admin", "password": PW})
+    r = first_admin(c, PW)
     assert r.status_code == 200
     return r.json()["csrf"]
 
@@ -62,6 +63,7 @@ def test_every_api_route_needs_a_session(app):
 def test_every_state_changing_route_needs_the_csrf_token(app):
     c = client(app)
     csrf = setup_admin(c)
+    del c.headers["X-CSRF-Token"]
     missing = []
     for m, path, url in api_routes(app):
         if m == "GET" or (m, path) in PUBLIC:
@@ -83,7 +85,7 @@ def test_csrf_token_of_another_session_is_refused(app):
 
 def test_session_cookie_flags_and_logout_revokes(app):
     c = client(app)
-    r = c.post("/api/setup", json={"username": "admin", "password": PW})
+    r = first_admin(c, PW)
     sc = r.headers["set-cookie"].lower()
     assert "httponly" in sc and "samesite=strict" in sc and "path=/" in sc
     token = c.cookies.get("lac_session") or next(iter(c.cookies.values()))
@@ -106,7 +108,7 @@ def test_setup_cannot_be_repeated_and_login_does_not_enumerate_users(app):
 def test_password_change_revokes_other_sessions(app):
     a, b = client(app), client(app)
     csrf = setup_admin(a)
-    b.post("/api/login", json={"username": "admin", "password": PW})
+    sign_in(b, PW)
     assert b.get("/api/users").status_code == 200
     assert a.post("/api/password", json={"current": PW, "new": "Changed-Pass-77"}, headers={"X-CSRF-Token": csrf}).status_code == 200
     assert b.get("/api/users").status_code == 401

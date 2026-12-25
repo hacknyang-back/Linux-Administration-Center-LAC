@@ -18,7 +18,7 @@
 ## 0. 배경 및 개발 환경
 
 LAC 는 Ubuntu 22.04 환경에서 **실제 Linux 시스템을 조회·설정·운영하는 관리 프로그램**이다.
-저장소: https://github.com/hacknyang-back/linux-administration-center
+저장소: https://github.com/hacknyang-back/Linux-Administration-Center-LAC
 
 - 운영체제: VMware Ubuntu 22.04 Desktop · 호스트명 `dev-linux-01` · 개발 계정 `guru` · 경로 `~/linux-administration-center`
 - Web GUI `http://127.0.0.1:8000`, 기존 LAC 설치·실행 확인, FastAPI Web GUI, 기존 Standalone 관리 기능과 18개 관리 영역, GUI-CLI 연동 구조 존재

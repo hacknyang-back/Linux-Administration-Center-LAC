@@ -4,28 +4,28 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>HackNyang LAC · Linux Administration Center</title>
-  <link rel="icon" type="image/png" sizes="32x32" href="/static/img/prompt-32.png">
-  <link rel="icon" type="image/png" sizes="64x64" href="/static/img/prompt-64.png">
-  <link rel="apple-touch-icon" href="/static/img/prompt-176.png">
-  <link rel="stylesheet" href="/static/hn/hn-tokens.css">
-  <link rel="stylesheet" href="/static/hn/brands/lac.css">
-  <link rel="stylesheet" href="/static/hn/hn-gauge.css">
-  <link rel="stylesheet" href="/static/css/app.css">
-  <link rel="stylesheet" href="/static/css/designs.css">
+  <link rel="icon" type="image/png" sizes="32x32" href="/ui/img/prompt-32.png">
+  <link rel="icon" type="image/png" sizes="64x64" href="/ui/img/prompt-64.png">
+  <link rel="apple-touch-icon" href="/ui/img/prompt-176.png">
+  <!-- the stored design and brightness, before anything is painted; Orbit is put on by theme.js. Same keys and addresses as in theme.js (tests/test_designs.py) -->
+  <script src="/ui/hsf/dist/hn-boot.js" data-hn-theme-key="lac.theme" data-hn-design-key="lac.design" data-hn-skins="/ui/hsf/dist/skins/{}.css /ui/css/skin-{}.css"></script>
+  <link rel="stylesheet" href="/ui/hsf/dist/hn-foundation.css">
+  <link rel="stylesheet" href="/ui/hn/brands/lac.css">
+  <link rel="stylesheet" href="/ui/css/app.css">
+  <link rel="stylesheet" href="/ui/css/designs.css">
   <!-- app.js and everything it imports, requested together instead of one import level after the other (kept complete by tests/test_designs.py) -->
-  <link rel="modulepreload" href="/static/js/app.js">
-  <link rel="modulepreload" href="/static/js/api.js">
-  <link rel="modulepreload" href="/static/js/i18n.js">
-  <link rel="modulepreload" href="/static/js/ui.js">
-  <link rel="modulepreload" href="/static/js/theme.js">
-  <link rel="modulepreload" href="/static/js/shell.js">
-  <link rel="modulepreload" href="/static/js/actions.js">
-  <link rel="modulepreload" href="/static/js/palette.js">
-  <link rel="modulepreload" href="/static/js/svc/catalog.js">
-  <link rel="modulepreload" href="/static/js/files.js">
+  <link rel="modulepreload" href="/ui/js/app.js">
+  <link rel="modulepreload" href="/ui/js/api.js">
+  <link rel="modulepreload" href="/ui/js/i18n.js">
+  <link rel="modulepreload" href="/ui/js/ui.js">
+  <link rel="modulepreload" href="/ui/js/theme.js">
+  <link rel="modulepreload" href="/ui/hsf/dist/hn-foundation.esm.js">
+  <link rel="modulepreload" href="/ui/js/shell.js">
+  <link rel="modulepreload" href="/ui/js/actions.js">
+  <link rel="modulepreload" href="/ui/js/svc/catalog.js">
 </head>
 <body>
   <div id="app"></div>
-  <script type="module" src="/static/js/app.js"></script>
+  <script type="module" src="/ui/js/app.js"></script>
 </body>
 </html>

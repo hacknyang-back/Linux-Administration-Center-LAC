@@ -35,7 +35,7 @@ export async function render(root, ctx) {
   } }, h('div.field', h('label', t('set.current_pw')), cur), h('div.form-grid', h('div.field', h('label', t('new_password')), n1), h('div.field', h('label', t('password_repeat')), n2)),
     h('div', h('button.btn.primary', { type: 'submit' }, icon('key', 'sm'), t('set.change_pw'))));
   const choice = (opts, pick) => h('div.seg', opts.map(([v, label]) => h('button', { 'data-v': v, onclick: () => pick(v) }, label)));
-  const theme = choice([['light', t('set.light')], ['dark', t('set.dark')]], setTheme), design = choice(DESIGNS.map(d => [d, t('ds.' + d)]), setDesign);
+  const theme = choice([['light', t('set.light')], ['dark', t('set.dark')]], setTheme), design = choice(DESIGNS.map(d => [d, t('ds.' + d)]), async d => { if (await setDesign(d) === false) toast(t('ds.failed'), '', 'error'); });
   const mark = () => [[theme, getTheme()], [design, getDesign()]].forEach(([seg, cur]) => [...seg.children].forEach(b => {
     b.classList.toggle('on', b.dataset.v === cur); b.setAttribute('aria-pressed', String(b.dataset.v === cur));
   }));

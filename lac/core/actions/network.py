@@ -8,6 +8,7 @@ from __future__ import annotations
 from .. import managed
 from .. import validators as V
 from ..executor import small
+from ..models import plain_json
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import command_step, same_argv
 
@@ -49,12 +50,8 @@ def conn_props(ex, conn: str, props: list[str]) -> dict:
 
 
 def default_route_devices(ex) -> set[str]:
-    import json
     r = ex.run(["ip", "-j", "route", "show", "default"], **small(ex))
-    try:
-        return {x.get("dev") for x in json.loads(r.stdout or "[]")}
-    except ValueError:
-        return set()
+    return {x.get("dev") for x in plain_json(r.stdout, [])}
 
 
 def _conn(v, ctx):
@@ -84,7 +81,14 @@ def _mgmt_guard(ctx, uuid, what: dict) -> list[Guard]:
     return [Guard("confirm", T(f"{what['en']} ({c.get('name', uuid)})", f"{what['ko']} ({c.get('name', uuid)})"))]
 
 
+def _none(v: list) -> bool:
+    """["none"] = make the list empty. An empty list itself means "leave this as it is", so it cannot say that."""
+    return [str(x).strip().lower() for x in v] == ["none"]
+
+
 def _cidrs(v, ctx):
+    if _none(v):
+        return []
     return [V.cidr(x, "addresses") for x in v]
 
 
@@ -92,7 +96,7 @@ def _routes(v, ctx):
     """nmcli ipv4.routes items: 'DEST/PREFIX [NEXT-HOP] [METRIC]' (nm-settings-nmcli(5)); dest normalised to the network address."""
     import ipaddress
     out = []
-    for item in v:
+    for item in [] if _none(v) else v:
         f = str(item).replace(",", " ").split()
         if not 1 <= len(f) <= 3:
             raise V.ValidationError("routes", f"'{item}': DEST/PREFIX [NEXT-HOP] [METRIC]")
@@ -106,7 +110,7 @@ def _routes(v, ctx):
         if len(f) > 1:
             parts.append(V.ip(f[1], "routes"))
         if len(f) > 2:
-            parts.append(str(V.int_range(f[2], 0, 65535, "routes")))
+            parts.append(str(V.int_range(f[2], 0, 2**32 - 1, "routes")))
         out.append(" ".join(parts))
     return out
 
@@ -116,6 +120,8 @@ def split_routes(s: str) -> list[str]:
 
 
 def _ips(v, ctx):
+    if _none(v):
+        return []
     return [V.ip(x, "dns") for x in v]
 
 
@@ -218,21 +224,21 @@ def _modify_verify(a, ctx):
 
 
 def _modify_rollback(a, ctx):
+    """The old value of everything this change touches. A field that was empty goes back to empty ("none"): the gateway or route that
+    was added by mistake is then removed again, not left in place."""
     info = _conn_info(ctx, a["connection"])
-    props = ["ipv4.method", "ipv4.addresses", "ipv4.gateway", "ipv4.dns", "ipv4.routes", "connection.autoconnect"]
     mtu_prop = MTU_PROP.get(info.get("type", ""))
-    if mtu_prop:
-        props.append(mtu_prop)
-    old = conn_props(ctx.executor, a["connection"], props)
-    split = lambda s: [x.strip() for x in s.split(",") if x.strip()]  # noqa: E731
-    mtu = old.get(mtu_prop, "") if mtu_prop else None
-    return ("network.modify", {
-        "connection": a["connection"], "method": old["ipv4.method"] or None,
-        "addresses": split(old["ipv4.addresses"]), "gateway": old["ipv4.gateway"],
-        "dns": split(old["ipv4.dns"]), "routes": split_routes(old["ipv4.routes"]), "autoconnect": old["connection.autoconnect"] == "yes",
-        "mtu": (int(mtu) if mtu and mtu.isdigit() else 0) if mtu_prop else None,
-        "apply": bool(info.get("active")),
-    })
+    names = {"method": "ipv4.method", "addresses": "ipv4.addresses", "gateway": "ipv4.gateway", "dns": "ipv4.dns", "routes": "ipv4.routes",
+             "autoconnect": "connection.autoconnect", **({"mtu": mtu_prop} if mtu_prop else {})}
+    old = conn_props(ctx.executor, a["connection"], list(names.values()))
+    clears = a["method"] in ("auto", "disabled") and not a["addresses"]          # _modify_argv empties both then
+    touched = {k for k in names if a.get(k) is not None} | ({"addresses", "gateway"} if clears else set())
+    val = lambda k: old[names[k]].replace("--", "").strip()  # noqa: E731
+    split = lambda s: [x.strip() for x in s.split(",") if x.strip()] or ["none"]  # noqa: E731
+    back = {"method": lambda: val("method") or None, "addresses": lambda: split(val("addresses")), "gateway": lambda: val("gateway") or "none",
+            "dns": lambda: split(val("dns")), "routes": lambda: split_routes(val("routes")) or ["none"],
+            "autoconnect": lambda: val("autoconnect") == "yes", "mtu": lambda: int(val("mtu")) if val("mtu").isdigit() else 0}
+    return ("network.modify", {"connection": a["connection"], "apply": bool(info.get("active")), **{k: back[k]() for k in names if k in touched}})
 
 
 register(Action(
@@ -243,12 +249,12 @@ register(Action(
               "nmcli connection modify 로 프로필을 저장하고 nmcli connection up 으로 적용합니다. "
               "확인하지 않으면 이전 값으로 자동 롤백됩니다."),
     params=[Param("connection", required=True, validate=_conn),
-            Param("method", kind="choice", choices=["auto", "manual", "disabled", "link-local"]),
+            Param("method", kind="choice", choices=["auto", "manual", "disabled", "link-local", "shared"]),
             Param("addresses", kind="list", validate=_cidrs),
             Param("gateway", validate=_gw),
             Param("dns", kind="list", validate=_ips),
             Param("routes", kind="list", validate=_routes),
-            Param("mtu", kind="int", validate=lambda v, c: 0 if int(v) == 0 else V.int_range(v, 576, 9000, "mtu")),
+            Param("mtu", kind="int", validate=lambda v, c: 0 if int(v) == 0 else V.int_range(v, 576, 65535, "mtu")),
             Param("autoconnect", kind="bool"),
             Param("apply", kind="bool", default=True)],
     plan=_modify_plan, verify=_modify_verify, rollback=_modify_rollback, remote=same_argv(_modify_plan),
@@ -318,11 +324,19 @@ register(Action(
 ))
 
 
+NOT_A_WAY_IN = {"dummy", "loopback", "veth"}
+
+
 def _del_guards(a, ctx):
     c = _conn_info(ctx, a["connection"])
     if c.get("device") and c["device"] in default_route_devices(ctx.executor):
         return [Guard("deny", T("This profile carries the default route; deleting it would disconnect the machine.",
                                 "이 프로필은 기본 경로를 담당하므로 삭제하면 연결이 끊깁니다."))]
+    if c.get("active") and c.get("type") not in NOT_A_WAY_IN:      # e.g. a host-only card: no default route, but SSH and LAC may come in there
+        return [Guard("retype", T(f"'{c['name']}' is active on {c['device']}. If you reach this machine through it, deleting it cuts you off, "
+                                  "and there is NO auto-rollback: the profile has to be made again at the machine itself.",
+                                  f"'{c['name']}' 는 지금 {c['device']} 에서 쓰이고 있습니다. 이 연결로 이 컴퓨터에 접속하고 있다면 삭제하는 순간 끊기며, "
+                                  "자동 롤백이 없어 그 컴퓨터 앞에서 프로필을 다시 만들어야 합니다."), retype=c["name"])]
     return [Guard("confirm", T(f"Delete connection profile '{c.get('name')}'.", f"연결 프로필 '{c.get('name')}' 삭제."))]
 
 

@@ -25,6 +25,7 @@ from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import e2e_fleet as F  # noqa: E402 — shared helpers: temp sshd, overflow measure, result list
 import svc_fixtures as X  # noqa: E402
+from first_setup import first_admin  # noqa: E402
 
 ROOT = F.ROOT
 PORT = 8013
@@ -66,7 +67,7 @@ def main():
 
 def run(out: Path, tmp: Path, sshd_port: int):
     api = httpx.Client(base_url=URL, timeout=60)
-    api.headers["X-CSRF-Token"] = api.post("/api/setup", json={"username": "admin", "password": PASS}).json()["csrf"]
+    first_admin(api, PASS, tmp / "data").raise_for_status()
     with sync_playwright() as p:
         browser = p.chromium.launch()
         ctx = browser.new_context(viewport={"width": 1366, "height": 768})
@@ -79,12 +80,12 @@ def run(out: Path, tmp: Path, sshd_port: int):
                 pg.set_viewport_size({"width": size[0], "height": size[1]})
             pg.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and errors.append(m.text[:200]))
             pg.goto(URL + "/")
-            if pg.wait_for_selector("form, .app").evaluate("e => e.tagName") == "FORM":
+            if pg.wait_for_selector("form, .main").evaluate("e => e.tagName") == "FORM":
                 inputs = pg.query_selector_all("form input")
                 inputs[0].fill("admin")
                 inputs[1].fill(PASS)
                 pg.click("form button[type=submit]")
-                pg.wait_for_selector(".app")
+                pg.wait_for_selector(".main")
             pg.evaluate(f"localStorage.setItem('lac.lang','{lang}'); localStorage.setItem('lac.theme','{theme}'); sessionStorage.setItem('lac.target','{target}'); localStorage.setItem('lac.target','{target}')")
             for pattern, body in routes:
                 X.route(pg, pattern, body)
@@ -112,7 +113,7 @@ def run(out: Path, tmp: Path, sshd_port: int):
         # ------------------------------------------------------------- C2: routing
         pg = open_page("#/svc/dns/records")
         check("console route: infra menu stays selected", pg.evaluate("() => document.querySelector('a.active[data-id]')?.dataset.id") == "infra")
-        check("console route: crumb names the service", "DNS" in pg.inner_text(".crumb"), pg.inner_text(".crumb"))
+        check("console route: crumb names the service", "DNS" in pg.inner_text(".crumb, .hn-crumb"), pg.inner_text(".crumb, .hn-crumb"))
         check("console route: title", pg.title().startswith("DNS"), pg.title())
         pg.close()
         pg = open_page("#/audit?q=dns.")
@@ -181,7 +182,7 @@ def run(out: Path, tmp: Path, sshd_port: int):
         keys = api.post(f"/api/servers/{up['id']}/hostkey/scan").json()["keys"]
         api.post(f"/api/servers/{up['id']}/hostkey/trust", json={"fingerprints": [k["fingerprint"] for k in keys]})
         pg = open_page("#/svc/dns", target=str(up["id"]))
-        check("remote console: header names the server", "lac-test-up" in pg.inner_text(".tgt-chip"), pg.inner_text(".tgt-chip"))
+        check("remote console: header names the server", "lac-test-up" in pg.inner_text(".tgt-chip, .hn-target"), pg.inner_text(".tgt-chip, .hn-target"))
         sent: list[str] = []
         pg.on("request", lambda q: "/api/infra" in q.url and sent.append(q.headers.get("x-lac-target", "")))
         pg.locator(".main .page-head button", has_text="새로고침").click()
@@ -193,25 +194,25 @@ def run(out: Path, tmp: Path, sshd_port: int):
         settle(pg)
         check("remote console: another tab cannot move its reads", sent and set(sent) == {str(up["id"])}, sent)
         other.close()
-        pg.locator(".host-card").click()
+        pg.locator(".host-card, .hn-server-card").click()
         sent.clear()
         pg.locator(".drawer .tgt-row, .drawer button", has_text=re.compile("로컬|local", re.I)).first.click()
         settle(pg)
         check("switching the server reloads the console for it", sent and set(sent) <= {"local"}, sent)
-        check("switching the server drops the old server's screen", "lac-test-up" not in pg.inner_text(".tgt-chip"))
+        check("switching the server drops the old server's screen", "lac-test-up" not in pg.inner_text(".tgt-chip, .hn-target"))
         pg.close()
 
         # ------------------------------------------------------------- full product audit: switching servers with things open
         pg = open_page("#/users", target="local")
         pg.locator(".main tbody tr").first.click()
         pg.wait_for_selector(".drawer")
-        pg.locator(".host-card").click()
+        pg.locator(".host-card, .hn-server-card").click()
         pg.locator(".drawer button", has_text="lac-test-up").first.click()
         settle(pg)
-        check("audit switch: a detail panel of the old server is closed by a server switch", pg.locator(".drawer").count() == 0 and "lac-test-up" in pg.inner_text(".tgt-chip"),
+        check("audit switch: a detail panel of the old server is closed by a server switch", pg.locator(".drawer").count() == 0 and "lac-test-up" in pg.inner_text(".tgt-chip, .hn-target"),
               pg.locator(".drawer").all_inner_texts()[:1])
         late = pg.evaluate("""async () => {
-          const m = await import('/static/js/api.js'); const f = window.fetch, old = m.getTarget();
+          const m = await import('/ui/js/api.js'); const f = window.fetch, old = m.getTarget();
           window.fetch = (...a) => new Promise(r => setTimeout(() => r(f(...a)), 400));
           let got = 'dropped'; m.api.get('/api/meta').then(() => { got = 'painted'; });
           m.setTarget('local'); await new Promise(r => setTimeout(r, 1200)); m.setTarget(old); window.fetch = f; return got; }""")
@@ -226,7 +227,7 @@ def run(out: Path, tmp: Path, sshd_port: int):
         f.write_text("#!/bin/sh\n")
         f.chmod(0o755)
         pg = open_page("#/dashboard", target="local")
-        pg.evaluate("""p => import('/static/js/actions.js').then(m => { m.runBatch('chmod 4755', [{ action: 'file.chmod', args: { path: p, mode: '4755' }, label: p }]); })""", str(f))
+        pg.evaluate("""p => import('/ui/js/actions.js').then(m => { m.runBatch('chmod 4755', [{ action: 'file.chmod', args: { path: p, mode: '4755' }, label: p }]); })""", str(f))
         pg.wait_for_selector(".modal .cmd")
         body, run_disabled = pg.inner_text(".modal"), pg.locator(".modal-foot .btn.primary").is_disabled()
         check("audit bulk: every item is previewed (command + guard) and confirm guards need the admin's tick",

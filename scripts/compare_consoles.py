@@ -282,8 +282,8 @@ def main() -> None:
     from lac.web.app import create_app
     s = load_settings()
     client = TestClient(create_app(s), base_url=f"http://127.0.0.1:{s.port}")
-    r = client.post("/api/setup", json={"username": "admin", "password": os.urandom(12).hex() + "aA1-"})
-    client.headers["X-CSRF-Token"] = r.json()["csrf"]
+    from scripts.first_setup import first_admin
+    first_admin(client, os.urandom(12).hex() + "aA1-", s.data_dir).raise_for_status()
     headers = {}
     if name:
         from lac.core.executor import LocalExecutor

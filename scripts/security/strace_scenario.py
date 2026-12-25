@@ -20,6 +20,8 @@ from pathlib import Path
 import httpx
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from scripts.first_setup import first_admin, sign_in  # noqa: E402
 PORT = 8012
 URL = f"http://127.0.0.1:{PORT}"
 MARK = "LACSECRET" + secrets.token_hex(6)          # admin password, archive password, passphrase, user password all contain it
@@ -44,12 +46,13 @@ def main():
             except httpx.HTTPError:
                 time.sleep(0.5)
         c = httpx.Client(base_url=URL, timeout=120)
-        c.headers["X-CSRF-Token"] = c.post("/api/setup", json={"username": "admin", "password": ADMIN_PW}).json()["csrf"]
-        c.post("/api/logout"); c.headers["X-CSRF-Token"] = c.post("/api/login", json={"username": "admin", "password": ADMIN_PW}).json()["csrf"]
+        first_admin(c, ADMIN_PW, data).raise_for_status()
+        c.post("/api/logout"); sign_in(c, ADMIN_PW).raise_for_status()
         results = {}
 
         def run(aid, args, **kw):
-            r = c.post(f"/api/actions/{aid}/run", json={"args": args, "confirm": True, **kw}).json()
+            shown = c.post(f"/api/actions/{aid}/preview", json={"args": args}).json()          # as the dialog does: say which warnings the yes is for
+            r = c.post(f"/api/actions/{aid}/run", json={"args": args, "confirm": True, "seen": [g["id"] for g in shown.get("guards", [])], **kw}).json()
             results[aid + (f"#{len(results)}")] = r.get("status")
             return r
         src, o = str(work / "src"), str(work / "out")

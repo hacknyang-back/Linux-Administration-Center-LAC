@@ -1405,3 +1405,34 @@ Update on Ubuntu 22.04 (V), from the release archives, with a real root helper:
 The archive was built from the tree before the release commit and given with `--from`; the download from GitHub was not used. The helper belongs to one account per machine: with two LAC accounts on the test machine, the helper answered only the account that installed it last. This is how it was before.
 
 **NOT RUN:** a second real machine as managed server, a browser on Ubuntu 22.04, the consoles with running services (`e2e_*.py`), `verify_privileged.py`, `verify_remote.py`. The 10 security areas were not assessed again. The list: [docs/TO_VERIFY.md](docs/TO_VERIFY.md).
+
+## v1.3.0 release (2026-12-25)
+
+Security review, the shared designs of HSF 1.3.0, and a new way back for firewall changes. `lac/core` changed, so the root helper must be reinstalled. The dependencies are those of v1.2.4; `install.sh` changed in its closing text only.
+Three environments: **(C)** a container with Ubuntu 24.04 and no systemd, where the change was prepared; **(D)** the development VM, Ubuntu 22.04, Python 3.10, systemd, Chromium (Playwright), 2 processors; its own firewall and services were not touched; **(V)** a throw-away virtual machine (QEMU, emulated and slow) with **Ubuntu 22.04.5**, where the "managed server" is a second account of the same machine over SSH.
+
+| What | Where | Result |
+|---|---|---|
+| `pytest` over all of `tests/`, once at the end | D | 1,518: **1,517 passed, 0 failed, 1 skipped** (needs a throw-away MariaDB). A run before it had 1 failure: a stand-in in `test_port.py` lacked what `serve` now uses; it was corrected and everything was run again |
+| Update from v1.2.4 with an administrator and a server, root helper reinstalled (N1), five open tabs (N2), the move from `localhost` (N4), stored designs (N6) | V, browser of D | PASS |
+| First administrator in the browser with the set-up code, a wrong code refused (N3) | D | PASS |
+| `scripts/ui_audit.py`: every page, five designs, light and dark, 1440, 1024 and 390 px wide (N5) | D | 1,640 views (920 at 1440 px with tabs, drawers and forms opened, 360 at 1024, 360 at 390): no overlap, no cut text, no sideways overflow of the page, no script error. 38 views have a table wider than its frame, which scrolls inside it. Looked at by eye as well: samples of all ten looks |
+| First load and idle load against v1.2.4 (N7) | D | no difference beyond the scatter: page shown after 420 to 493 ms (v1.2.4: 450 to 491), browser 1.2 to 1.6 % and server 0.4 % of a processor when idle, as before; 21 to 27 KB more are loaded. Numbers: [docs/PERFORMANCE.md](docs/PERFORMANCE.md) §9 |
+| UFW and nft: switch on, delete a rule, nobody answers; the rule files, the kernel's rules and the boot setting afterwards equal those before; rules changed elsewhere are not overwritten; a kept change stays (N8) | V, LAC's own machine | 19 of 19 |
+| The same as a managed server through Ansible | V | 14 of 19, then 9 of 9 for the other five (below) |
+| 280 random UFW rule sets and changes with the real `ufw`, sometimes with another change meanwhile: listing, files and kernel compared after the way back | D, isolated network namespace | the way back was right in all; in 1 run LAC called a deletion that worked "verification failed", as v1.2.4 does, and put the rule back |
+| LAC killed with `SIGKILL` while an answer is awaited: started again by systemd; not started again by anybody | V | the firewall was off again after 146 s and 50 s, as before the change |
+| LAC killed after it set the first timer on a server | V | the new LAC knew the change; the timer ended it after its 11 minutes |
+| Network settings on a server: kept twice, then not answered (N9) | V, a dummy device | 8 of 8 |
+| crontab, at, NFS and Samba shares (N10); mounts carry `nosuid,nodev` unless allowed (N11); the warning before `openssh-client` is removed (N12) | V | PASS |
+| `check_i18n.py`, `check_designs.py`, `build_design_package.py --check` | D | 0 missing; contrast of 5 designs in light and dark OK; in sync |
+| New tests of the corrections, run on the code before them | C and D | they fail there and pass now |
+| `scripts/verify_privileged.py --only users`, `--only acl`, with the real helper | C | 29/29, 18/18 (before the last corrections) |
+
+**The 6 tests that failed in C** pass in D. Their causes were found by changing one condition at a time: three need systemd, one expects a machine without BIND, one needs the locale `en_US.UTF-8` (not, as written before, another `zip`), and `test_remote_flow_over_real_ssh` was an outdated test that failed anywhere; it was corrected.
+
+- **Runs that did not count.** N8 on the managed server first gave 14 of 19. Four of the five were the test's fault: it sent the next change without asking LAC how the last one had ended, which the page does every second, and LAC refuses a second change until then. The fifth counted the entry that systemd keeps of a restore which had refused on purpose. The five were run again with a test that waits like the page. N9 first failed because NetworkManager of the server image manages no such device.
+- **Independent review.** AI reviewers that had not written the code read the change and tried to break it, five rounds in all after the correction of the last defects. The second, third and fourth found defects in the way back of firewall rules; the way of doing it was then replaced. The fifth read only that and found nothing that blocks a release and six small points; four were corrected, each with a test.
+- **Size of the first load**: [docs/DESIGNS.md](docs/DESIGNS.md) §5.
+
+**NOT RUN:** a physical server; a managed server that is another computer; a server that restarts while its way back waits; Firefox and other browsers; `e2e_*.py`; `verify_remote.py`; the other areas of `verify_privileged.py`; Tomcat; a USB disk. The 10 security areas were not assessed again. The list: [docs/TO_VERIFY.md](docs/TO_VERIFY.md).

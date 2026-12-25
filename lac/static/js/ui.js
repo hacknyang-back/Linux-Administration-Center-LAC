@@ -145,6 +145,8 @@ export async function copyText(text) {
   catch { const ta = h('textarea', { value: text, style: { position: 'fixed', opacity: 0 } }); document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
   toast(t('copied'), text.length > 80 ? text.slice(0, 80) + '…' : text, 'success', 1600);
 }
+// A name or path inside a command that is shown for copying: quoted like Python's shlex.quote. A file can be called `a;b` or `$(x)`.
+export const shq = s => { s = String(s); return /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replaceAll("'", `'"'"'`)}'`; };
 export function cmdLine(text, kind = 'exec', prompt = null) {
   const p = prompt ?? (kind === 'api' ? 'API' : kind === 'edu' ? '#' : '$');
   return h('div.cmd', { class: kind === 'exec' ? '' : kind },

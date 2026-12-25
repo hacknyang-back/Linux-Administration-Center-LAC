@@ -4,10 +4,18 @@
 - **"권한 필요 / Permission required" everywhere** — the root helper is not installed or the sudo rule is missing:
   `sudo bash scripts/setup-privileged.sh`, then `./run.sh status`.
 - **"Helper outdated"** — the core code changed after installing the helper; re-run the setup script.
-- **Forgot the LAC password** — `.venv/bin/python -m lac set-admin`.
+- **Forgot the LAC password** — in the LAC folder on the server: `./run.sh set-admin admin`.
+- **The first set-up asks for a code** — in the LAC folder on the server: `./run.sh setup-code` (`./run.sh start` and `status` show it
+  too). Only the account that installed LAC can read it, so nobody else on the machine can become the administrator first.
 - **Locked out after failed logins** — wait 5 minutes (5 failures / 15 min).
-- **"host not allowed" (421)** — open LAC as `http://127.0.0.1:18710` or `http://localhost:18710`
-  (other Host headers are rejected against DNS rebinding). From another PC use an SSH tunnel with **the same port on both
+- **"다른 계정의 프로그램이 쓰고 있습니다" (another account holds the port)** — what answers on the port is not LAC: do not sign in there. Find out what
+  it is with that account's owner, or run LAC on another port: `LAC_PORT=18720 ./run.sh start`.
+- **"Too many sign-ins at this moment"** — only a few passwords are checked at the same time; try again after some seconds.
+- **The page says "Server unreachable" right after an update** — the tab still runs the page of the older version: load it anew (F5; Ctrl+Shift+R if
+  that is not enough).
+- **Signed out after an update, a restart or a restore** — by design: sessions do not outlive the process that made them.
+- **"host not allowed" (421)** — open LAC as `http://127.0.0.1:18710`. `http://localhost:18710` only leads there and takes the
+  chosen design, brightness and language along; sign in at the address with the numbers (other Host headers are rejected against DNS rebinding). From another PC use an SSH tunnel with **the same port on both
   sides**: `ssh -N -L 18710:127.0.0.1:18710 USER@HOST`. With another local port (`-L 9000:127.0.0.1:18710`) the browser sends
   `Host: 127.0.0.1:9000`, which is refused with 421.
 - **A network/firewall change reverted itself** — that's the auto-rollback: click *Keep changes* within the countdown.
@@ -30,8 +38,8 @@
 | `공식 지원 환경은 Ubuntu 22.04 LTS (x86_64)` and install stops | other OS/arch is unverified. Use Ubuntu 22.04 x86_64, or `--unsupported-os` at your own risk (not supported) |
 | `설치 실패 (line N)` during pip | no PyPI/HTTPS access or proxy. Fix network, re-run the same `./install.sh` (data/config untouched) |
 | `./run.sh start` → `NOT answering` | `./run.sh logs -n 50`. Usual: port in use by a foreground `./run.sh` (stop it) or another program (`{"port": N}` in `~/.config/lac/config.json`) |
-| `systemctl --user` fails: `Failed to connect to bus` | no user session (e.g. `su` / plain sudo shell). Log in as the LAC user over SSH or the desktop; for boot start run `loginctl enable-linger $USER` |
-| service stops after logout | linger off → `loginctl enable-linger $USER` |
+| `systemctl --user` fails: `Failed to connect to bus` | no user session (e.g. `su` / plain sudo shell). Log in as the LAC user over SSH or the desktop; for boot start run `sudo loginctl enable-linger $USER` |
+| service stops after logout | linger off → `sudo loginctl enable-linger $USER` |
 | `SHA-256 mismatch … not installed` | download corrupted or tampered: delete `~/.cache/lac/releases/X.Y.Z` and retry; never install a mismatching file |
 | `… already exists — remove it first` on update | a previous attempt left `../lac-X.Y.Z`: inspect, delete it, retry |
 | update says `rolled back` | new version did not answer or data counts changed; previous version and pre-update DB are back. Check `../lac-X.Y.Z` with `./run.sh logs` |
@@ -96,7 +104,10 @@
 - [AI-PITFALL] Remote firewall/network changes can cut the manager's SSH (DB-01: `ufw --force enable` with default deny
   and no SSH rule → new SSH connections time out, so the verification after the change fails too). A manager-side
   timer could never send the revert; the restore must be armed on the target (`systemd-run --on-active`) before the
-  change, and kept armed when the run reports a failure.
+  change, and kept armed when the run reports a failure. Its time must not be the answer time: a change through Ansible took 123 s on a
+  slow VM, longer than the 60 s, and the restore ran in the middle of it. The change itself starts the short timer when it is done.
+- **"Not put back: the firewall rules were changed elsewhere meanwhile"** — another program or a terminal changed UFW while LAC waited for
+  the answer. LAC overwrote nothing. Look at `sudo ufw status numbered` and correct the rules by hand.
 - [AI-PITFALL] `"10.255.99.2" in ip_output` also matches the broadcast `10.255.99.255` — compare full `ADDR/PREFIX`.
 - [AI-PITFALL] One `pkill -u USER; sleep 1` was not always enough on DB-01 (userdel still saw a process of that user):
   loop `pkill -KILL -u USER` until it finds nothing before `userdel`.

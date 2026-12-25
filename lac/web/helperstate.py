@@ -138,7 +138,7 @@ class WebRunner(Runner):
             return {"installed": False, "usable": False, "current": False}
         resp = self.probe.ping(cached)
         if not resp.get("ok"):
-            return {"installed": True, "usable": False, "current": False, "detail": resp.get("detail", "")}
+            return {"installed": True, "usable": False, "current": False, "detail": resp.get("detail", ""), "error": resp.get("error", "")}
         mine = core_version()
         return {"installed": True, "usable": True, "version": resp.get("version"), "current": resp.get("version") == mine, "app_version": mine}
 

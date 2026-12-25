@@ -8,8 +8,8 @@ Performance: `docs/PERFORMANCE.md` (measured bottlenecks, caches and what invali
 **Service consoles (next scope):** spec `docs/REQUIREMENTS_SERVICE_CONSOLES.md`, audit `docs/SERVICE_CONSOLES_AUDIT.md`,
 plan `docs/SERVICE_CONSOLES_PLAN.md`; what is implemented and verified: `docs/SERVICE_CONSOLES.md`.
 Console rules: a value that was not read is `None`/"unknown", never an empty list or 0; every data group names its source (config / loaded / runtime / probe / history); consoles add reads only — changes go through registry actions.
-Shared design system for all HackNyang Admin Centers (tokens, brand split, components): `docs/DESIGN_SYSTEM.md` (`lac/static/hn/`) — change colours there, never as literals in `app.css`.
-LAC screen designs (Ember, Orbit, Classic): `docs/DESIGNS.md` — `theme.js` stores the choice, `shell.js` builds the frame, `css/designs.css` styles it; Classic stays as it is, views never judge states themselves.
+Shared design system for all HackNyang Admin Centers (tokens, brand split, components): `docs/DESIGN_SYSTEM.md` (`lac/static/hn/`) — never colour literals in `app.css`. The UI itself runs on the vendored HackNyang Shared Foundation 1.3.0 in `lac/static/hsf/` (tokens, frame): **never edit it**, a test compares every file with the release.
+LAC screen designs (Ember, Classic, Arena, One screen from the foundation; Orbit is LAC's own): `docs/DESIGNS.md` — `theme.js` stores the choice, `shell.js` builds the two frames, `css/designs.css` styles components per design; `orbit.css` and `skin-*.css` are fetched on demand and must stay inside their design; views never judge states themselves.
 Standalone portable copy: `packages/hacknyang-design-system/` is GENERATED (`python3 scripts/build_design_package.py`, `--check` in pytest) — edit `lac/static/hn/`, never the package.
 **Security Assurance & Trust master directive: `docs/SECURITY_ASSURANCE.md`** (10 official areas; never mark an unrun check PASS).
 Reports: `docs/SECURITY_ASSURANCE_REPORT.md` (internal — not in the public repository), `docs/SECURITY_AND_TRUST.md` (public); tools/scripts in `scripts/security/`.
@@ -109,7 +109,8 @@ tests/                     pytest (core, archive, web, helper protocol)
 - SSH: LAC key + LAC known_hosts only, StrictHostKeyChecking=yes, BatchMode; host keys are trusted only after the admin
   compares the fingerprint. No password auth, no TOFU. Remote privilege = passwordless sudo of that account (`--become`).
 - Network/firewall remote plans exist only together with the on-target rollback (runner `_arm_step`: a
-  `systemd-run --on-active` timer on the server, armed before the change). Restore plans must be argv-only, no stdin.
+  `systemd-run --on-active` timer on the server, armed before the change; `COUNT` starts the short one at its end). Restore plans must be
+  argv-only, no stdin. Scripts for servers use no named shell variables: Ansible would expand them.
 - `command_step(stdin=…)` must never get an empty string: Ansible then sends no stdin and e.g. `crontab -` waits forever.
 - Tests use a throwaway non-root sshd on 127.0.0.1 (tests/test_remote.py) — same host, not a real remote node.
 

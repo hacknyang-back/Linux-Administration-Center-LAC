@@ -9,15 +9,11 @@ from ..actions import network as NET
 from ..actions import scheduler as CRON
 from ..actions import storage as STO
 from ..executor import listing, small
-from ..models import TooMuch
+from ..models import TooMuch, plain_json
 
 
 def _json(ex, argv, default):
-    r = ex.run(argv, **small(ex))
-    try:
-        return json.loads(r.stdout) if r.stdout.strip() else default
-    except ValueError:
-        return default
+    return plain_json(ex.run(argv, **small(ex)).stdout, default)
 
 
 # ------------------------------------------------------------------ network
@@ -206,6 +202,20 @@ def process_detail(ex, pid: int) -> dict:
             "ancestors": list(reversed(chain)), "children": [r for r in rows.values() if r["ppid"] == pid][:100], "limits": limits}
 
 
+_SS_OWNERS = re.compile(r'users:\((\("[^"]*",pid=\d+,fd=\d+\)(?:,\("[^"]*",pid=\d+,fd=\d+\))*)\)\s*')
+
+
+def ss_owners(text: str) -> list[dict] | None:
+    """The processes in one line of `ss -p` (or the part from "users:" on): [{"name", "pid"}], [] when ss names none.
+    None = the owner is not known. ss prints a program's name as it is, and a program can call itself `x",pid=1,fd=3)`: so the whole
+    text must have the form that ss writes, otherwise none of it is believed."""
+    _, sep, rest = text.partition("users:(")
+    if not sep:
+        return []
+    m = _SS_OWNERS.fullmatch(sep + rest)
+    return [{"name": n, "pid": int(p)} for n, p in re.findall(r'\("([^"]*)",pid=(\d+),fd=\d+\)', m[1])] if m else None
+
+
 def parse_ss(text: str, with_state: bool = True) -> list[dict]:
     out = []
     for line in text.splitlines():
@@ -219,9 +229,9 @@ def parse_ss(text: str, with_state: bool = True) -> list[dict]:
             netid, rq, sq, local, peer = p[:5]
             state, rest = "ESTAB", " ".join(p[5:])
         host, _, port = local.rpartition(":")
-        procs = [{"name": m.group(1), "pid": int(m.group(2))} for m in re.finditer(r'\("([^"]+)",pid=(\d+)', rest)]
+        procs = ss_owners(rest)
         out.append({"proto": netid, "state": state, "local": local, "address": host.strip("[]"), "port": port,
-                    "peer": peer, "processes": procs})
+                    "peer": peer, "processes": procs or [], **({"owner_unknown": rest} if procs is None else {})})
     return out
 
 

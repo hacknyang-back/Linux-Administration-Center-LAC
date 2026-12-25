@@ -1,6 +1,6 @@
 /* HADS brand file — LAC (HackNyang Linux Administration Center)
    Brand point: emerald. Mascot: "Prompt" — official crop only (docs/brand/PROVENANCE.md), never redrawn or generated.
-   Mascot files: /static/img/prompt-32.png, prompt-64.png, prompt-176.png (served by LAC).
+   Mascot files: /ui/img/prompt-32.png, prompt-64.png, prompt-176.png (served by LAC).
    Use the brand point only for: wordmark accent, focus ring, active nav icon, links, sort arrow, splitter, selected tab icon.
    Never for state: success/failure always use --hn-ok / --hn-err so OK stays green in every product. */
 :root, [data-theme="light"] {

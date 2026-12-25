@@ -11,6 +11,8 @@ From each Action definition we derive:
 """
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -38,6 +40,7 @@ class Context:
     lang: str = "en"
     in_helper: bool = False
     state_dir: str = ""
+    wrap: Callable | None = None        # a change on a server with a way back: (argv, is it the last step) -> argv. See COUNT in runner.py
 
 
 @dataclass
@@ -122,7 +125,12 @@ class Guard:
     retype: str | None = None
 
     def to_dict(self, lang: str) -> dict:
-        return {"level": self.level, "message": tr(self.message, lang)[:3000], "retype": self.retype}
+        return {"level": self.level, "message": tr(self.message, lang)[:3000], "retype": self.retype, "id": self.id}
+
+    @property
+    def id(self) -> str:
+        """What this warning says, in one short value: the answer to a warning counts only for the same warning."""
+        return hashlib.sha256(json.dumps([self.level, tr(self.message, "en"), self.retype]).encode()).hexdigest()[:16]
 
 
 @dataclass
@@ -143,6 +151,7 @@ class Action:
     summary: dict | None = None
     result: Callable[[dict, Context, list[ExecResult]], dict] | None = None   # extra data for the UI
     readonly: bool = False
+    whole: bool = False                                 # LAC decides by this answer and nobody reads it: the helper sends all of it
     # Network/firewall: computed BEFORE the change, returns (action_id, args) that restores the old state.
     rollback: Callable[[dict, Context], tuple[str, dict] | None] | None = None
     # Phase 4: plan for a registered remote server (Ansible module steps via remote.ansible_step). None = local only.
@@ -209,7 +218,6 @@ class Action:
         for p in self.params:
             if p.name in args:
                 if p.kind == "content" and isinstance(args[p.name], str):
-                    import hashlib
                     data = args[p.name].encode()
                     res[p.name] = f"<{len(data)} bytes, sha256 {hashlib.sha256(data).hexdigest()[:12]} — content not recorded>"
                     continue

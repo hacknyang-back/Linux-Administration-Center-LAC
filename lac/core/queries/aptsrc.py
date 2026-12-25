@@ -8,6 +8,12 @@ DIR = "/etc/apt/sources.list.d"
 MAIN = "/etc/apt/sources.list"
 
 
+def _unchecked(trusted: str | None, insecure: str | None) -> bool:
+    """`trusted=yes` tells apt to install from this source without a valid signature, `allow-insecure=yes` to go on without one
+    (apt's own words for yes, StringToBool)."""
+    return any((v or "").strip().lower() in ("yes", "true", "with", "on", "enable") or re.fullmatch(r"0*[1-9]\d*", (v or "").strip()) for v in (trusted, insecure))
+
+
 def parse_list(path: str, text: str) -> list[dict]:
     out = []
     for n, ln in enumerate(text.splitlines(), 1):
@@ -32,7 +38,8 @@ def parse_list(path: str, text: str) -> list[dict]:
         if len(f) < 2:
             continue
         out.append({"file": path, "line": n, "format": "one-line", "types": [typ], "uris": [f[0]], "suites": [f[1]], "components": f[2:],
-                    "enabled": not off, "signed_by": opts.get("signed-by"), "arch": opts.get("arch")})
+                    "enabled": not off, "signed_by": opts.get("signed-by"), "arch": opts.get("arch"),
+                    "unchecked": _unchecked(opts.get("trusted"), opts.get("allow-insecure"))})
     return out
 
 
@@ -56,7 +63,8 @@ def parse_sources(path: str, text: str) -> list[dict]:
         out.append({"file": path, "line": n + 1, "format": "deb822", "types": kv.get("types", "").split(), "uris": kv["uris"].split(),
                     "suites": kv.get("suites", "").split(), "components": kv.get("components", "").split(),
                     "enabled": kv.get("enabled", "yes").lower() not in ("no", "false", "0"),
-                    "signed_by": ("(inline key)" if sb and "\n" in sb else sb), "arch": kv.get("architectures")})
+                    "signed_by": ("(inline key)" if sb and "\n" in sb else sb), "arch": kv.get("architectures"),
+                    "unchecked": _unchecked(kv.get("trusted"), kv.get("allow-insecure"))})
     return out
 
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 
 from .. import validators as V
+from ..queries import ops as OPS
 from ..registry import Action, Param, Step, T, register
 
 # id: (title, packages, units, config files, check argv or None, ports "53/udp"…)
@@ -61,7 +62,7 @@ def parse_ss(text: str) -> list[dict]:
         if len(p) >= 5 and ":" in p[4]:
             addr, _, port = p[4].rpartition(":")
             if port.isdigit():
-                procs = [{"name": n, "pid": int(i)} for n, i in re.findall(r'\("([^"]+)",pid=(\d+)', ln)]
+                procs = OPS.ss_owners(ln) or []
                 out.append({"proto": p[0], "addr": addr.strip("[]"), "port": int(port), "procs": procs})
     return out
 

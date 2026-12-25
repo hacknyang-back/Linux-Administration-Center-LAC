@@ -8,11 +8,11 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 import re
 
 from .. import validators as V
 from ..executor import small
+from ..models import plain_json
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import same_argv
 from .groups import _existing_group, _existing_user
@@ -26,10 +26,7 @@ UNIT = {"": 1, "K": 1, "M": 1024, "G": 1024 ** 2, "T": 1024 ** 3}
 def mounts(ex) -> list[dict]:
     """Real filesystems (ext4/xfs/ext3/ext2) with their quota mount options."""
     r = ex.run(["findmnt", "-J", "-l", "-o", "TARGET,SOURCE,FSTYPE,OPTIONS", "-t", "ext4,ext3,ext2,xfs"], **small(ex))
-    try:
-        rows = json.loads(r.stdout or "{}").get("filesystems", [])
-    except ValueError:
-        return []
+    rows = plain_json(r.stdout, {}).get("filesystems", [])
     for m in rows:
         opts = set((m.get("options") or "").split(","))
         m["quota_opts"] = sorted(opts & QUOTA_OPTS)

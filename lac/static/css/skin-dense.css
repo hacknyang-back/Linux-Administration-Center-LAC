@@ -1,0 +1,24 @@
+/* One screen on LAC's own components and dashboard. The look itself (tokens, dark frame, two-column menu) is the shared foundation's
+   (static/hsf/dist/skins/dense.css); this file is fetched together with it, only when a person chooses One screen. The layout under it is Classic.
+   Everything keeps its words and its commands; what goes is empty room: small heads, short rows, hairlines instead of gaps.
+   The one colour here: LAC's green for words, a step darker for the darker page. */
+:root[data-skin="dense"][data-theme="light"] { --hn-brand-text: #065f46; }
+:root[data-skin="dense"] {
+  .main { --main-y: 10px; padding: 10px 12px; }      /* the foundation's grid starts at the edge; LAC's pages are cards */
+  .page-head { gap: 8px 12px; margin: 0 0 8px; } .page-head h1 { font-size: 17px; line-height: 24px; } .page-head p { margin: 0; font-size: 12px; } .page-head .eyebrow { display: none; }
+  .card, .dash-hero, .srv-card, .fleet-card { border-radius: 0; box-shadow: none; } .card { border-color: var(--border); }
+  .card > .card-head { min-height: 30px; padding: 0 10px; background: var(--bg-sunken); border-radius: 0; border-bottom: 1px solid var(--border-soft); } .card > .card-head h3 { font-size: 13px; font-weight: 700; }
+  .card > .card-body:not(.flush) { padding: 8px 10px; }
+  .grid, .stack, .dash-grid { gap: 8px; } .grid.side-wide { gap: 8px; }
+  .btn.sm { height: 26px; } .btn:not(.icon) { padding: 0 10px; } .tabs { margin-bottom: 8px; } .field { margin-bottom: 10px; } .toolbar { padding: 6px 10px; }
+  table.t { font-size: 13px; } table.t th { padding: 5px 10px; background: var(--bg-sunken); } table.t td { padding: 5px 10px; } table.ex-table th { padding: 0; } table.ex-table td { padding: 4px 10px; }
+  .badge { height: 20px; } .empty { padding: 20px 12px; }
+
+  /* dashboard: the same parts as Classic, close together */
+  .dash-hero { gap: 6px 14px; padding: 6px 12px; margin-bottom: 8px; } .dash-hero h1 { margin: 0; font-size: 18px; } .dash-hero .hero-mascot { width: 40px; height: 40px; border-radius: 6px; } .dash-hero .h-meta { font-size: 12px; } .quick { gap: 4px; } .quick a { height: 28px; padding: 0 8px; box-shadow: none; }
+  .gauge-tile { min-height: 0; padding: 8px 12px; } .gauge-tile .value { margin-top: 0; font-size: 21px; } .gauge-tile .foot { margin-top: 2px; font-size: 12px; } .gauge-tile canvas { height: 26px; }
+  .gauge-tile .hn-gauge { width: 60px; height: 60px; } .gauge-tile .hn-gauge-num { font-size: 17px; }
+  .svc-row, .health-item, .fs-row { padding: 5px 10px; } .svc-row .btn.sm { height: 24px; } .heat { gap: 3px; } .heat div { height: 38px; padding: 3px 6px; border-radius: 2px; }
+  .login-art { background: var(--hn-frame); }
+}
+@media (max-width: 860px) { :root[data-skin="dense"] .main { padding: 8px 8px 24px; } }

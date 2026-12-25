@@ -1,12 +1,12 @@
 """Storage actions: mount/umount, loop devices, format (guarded), LUKS open/close."""
 from __future__ import annotations
 
-import json
+import shlex
 
 from .. import managed
 from .. import validators as V
 from ..executor import small
-from ..models import MASK
+from ..models import MASK, plain_json
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import command_step, same_argv, secret_file
 
@@ -17,7 +17,7 @@ FSTYPES = ["ext4", "xfs", "vfat", "btrfs", "ntfs", "iso9660", "auto"]
 def lsblk(ex) -> list[dict]:
     r = ex.run(["lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,FSTYPE,MOUNTPOINT,LABEL,UUID,MODEL,RO,RM,PKNAME,FSUSE%,FSAVAIL,FSSIZE,PTTYPE"], **small(ex))
     try:
-        return json.loads(r.stdout).get("blockdevices", [])
+        return plain_json(r.stdout, {}).get("blockdevices", [])
     except ValueError:
         return []
 
@@ -55,6 +55,18 @@ def _device(v, ctx):
     return v
 
 
+SAFE = "nosuid,nodev"
+
+
+def _opts(a, more: list[str]) -> str:
+    """nosuid,nodev unless `trusted`: whoever filled the disk elsewhere may have put a SetUID-root program or a device file on it, and
+    without these options every account here could use them. udisks (the desktop) mounts removable disks the same way."""
+    return ",".join((["ro"] if a["readonly"] else []) + more[:1] + ([] if a["trusted"] else [SAFE]) + more[1:])
+
+
+TRUSTED = Param("trusted", kind="bool", default=False, label=T("Allow SetUID programs and device files from this disk", "이 디스크의 SetUID 프로그램과 장치 파일 허용"))
+
+
 def _mount_plan(a, ctx):
     steps = []
     if not ctx.executor.exists(a["mountpoint"]):
@@ -62,8 +74,8 @@ def _mount_plan(a, ctx):
     argv = ["mount"]
     if a["fstype"] and a["fstype"] != "auto":
         argv += ["-t", a["fstype"]]
-    if a["readonly"]:
-        argv += ["-o", "ro"]
+    if _opts(a, []):
+        argv += ["-o", _opts(a, [])]
     steps.append(Step(argv + ["--", a["device"], a["mountpoint"]], timeout=60))
     return steps
 
@@ -71,12 +83,12 @@ def _mount_plan(a, ctx):
 register(Action(
     id="storage.mount", area="storage", title=T("Mount", "마운트"), risk="medium", privileged=True,
     commands=["mount", "findmnt", "mkdir"],
-    summary=T("mount [-t TYPE] [-o ro] DEVICE DIR attaches a filesystem now (not at boot: use Mount at boot for /etc/fstab).",
-              "mount [-t 형식] [-o ro] 장치 디렉터리 로 파일시스템을 지금 연결합니다 (부팅 시 마운트는 \"부팅 시 마운트\" 로 /etc/fstab 에 기록)."),
+    summary=T("mount [-t TYPE] -o nosuid,nodev[,ro] DEVICE DIR attaches a filesystem now (not at boot: use Mount at boot for /etc/fstab). nosuid,nodev: SetUID programs and device files on the disk do not count.",
+              "mount [-t 형식] -o nosuid,nodev[,ro] 장치 디렉터리 로 파일시스템을 지금 연결합니다 (부팅 시 마운트는 \"부팅 시 마운트\" 로 /etc/fstab 에 기록). nosuid,nodev 는 그 디스크의 SetUID 프로그램과 장치 파일을 무효로 합니다."),
     params=[Param("device", required=True, validate=_device),
             Param("mountpoint", required=True, validate=lambda v, c: V.mountpoint(v)),
             Param("fstype", kind="choice", choices=FSTYPES, default="auto"),
-            Param("readonly", kind="bool", default=False)],
+            Param("readonly", kind="bool", default=False), TRUSTED],
     plan=_mount_plan, remote=same_argv(_mount_plan),
     verify=lambda a, ctx: [Check(T("findmnt shows the mount", "findmnt 에 마운트 표시"), ["findmnt", "-n", "-o", "SOURCE,TARGET,FSTYPE,OPTIONS", a["mountpoint"]],
                                  lambda r: r.returncode == 0 and a["mountpoint"] in r.stdout, retries=4)],
@@ -345,12 +357,19 @@ def fstab_entries(ex) -> list[dict]:
     return out
 
 
-def _fstab_mid(mp: str) -> str:
-    return "mount" + mp.replace("/", "-")
+def fstab_mid(ctx, kind: str, path: str, mine) -> str:
+    """Name of LAC's block for `path`. Up to 1.2.4 it was the path with '-' for '/', the same for /mnt/a/b and /mnt/a-b: the second
+    one replaced the line of the first. A block that still has such a name is used only when its line is this very path's."""
+    old = kind + path.replace("/", "-")
+    try:
+        line = managed.blocks(ctx.executor.read_text(FSTAB)).get(old, "").split()
+    except OSError:
+        line = []
+    return old if len(line) >= 4 and mine(line) else f"{kind} {path}"
 
 
 def fstab_line(a, uuid: str, fstype: str) -> str:
-    opts = ("ro," if a["readonly"] else "") + "defaults,nofail"
+    opts = _opts(a, ["defaults", "nofail"])
     return f"UUID={uuid}  {a['mountpoint']}  {fstype}  {opts}  0  2"
 
 
@@ -377,7 +396,7 @@ def _fstab_guards(a, ctx):
 
 def _fstab_plan(a, ctx, present=True):
     remote = getattr(ctx.executor, "remote", False)
-    mid = _fstab_mid(a["mountpoint"])
+    mid = fstab_mid(ctx, "mount", a["mountpoint"], lambda f: f[1].replace("\\040", " ") == a["mountpoint"])
     blk = fstab_line(a, *_fstab_src(a, ctx)) if present else None
     check = ["findmnt", "--verify", "--tab-file", "%s"]
     if remote:
@@ -399,18 +418,18 @@ def _fstab_check(a, ctx, present=True):
 register(Action(
     id="storage.fstab_add", area="storage", title=T("Mount at boot (/etc/fstab)", "부팅 시 마운트 (/etc/fstab)"), risk="medium",
     privileged=True, helper=True, commands=["findmnt", "systemctl", "mkdir"],
-    summary=T("Writes 'UUID=… DIR TYPE defaults,nofail 0 2' into /etc/fstab (UUID survives device renames, nofail keeps the boot going), "
+    summary=T("Writes 'UUID=… DIR TYPE defaults,nosuid,nodev,nofail 0 2' into /etc/fstab (UUID survives device renames, nofail keeps the boot going), "
               "checks the file with findmnt --verify first and runs systemctl daemon-reload. Mounting now is separate (Mount).",
-              "/etc/fstab 에 'UUID=… 디렉터리 형식 defaults,nofail 0 2' 를 씁니다 (UUID 는 장치 이름이 바뀌어도 유지, nofail 은 부팅 유지). "
+              "/etc/fstab 에 'UUID=… 디렉터리 형식 defaults,nosuid,nodev,nofail 0 2' 를 씁니다 (UUID 는 장치 이름이 바뀌어도 유지, nofail 은 부팅 유지). "
               "먼저 findmnt --verify 로 파일을 검사하고 systemctl daemon-reload 를 실행합니다. 지금 마운트하는 것은 별도(마운트)입니다."),
     params=[Param("device", required=True, validate=_device), Param("mountpoint", required=True, validate=lambda v, c: V.mountpoint(v)),
-            Param("readonly", kind="bool", default=False)],
+            Param("readonly", kind="bool", default=False), TRUSTED],
     precheck=lambda a, ctx: T("This exact line is already in /etc/fstab.", "같은 줄이 이미 /etc/fstab 에 있습니다.")
     if any(e["lac"] and e["target"] == a["mountpoint"] and e["source"] == "UUID=" + ((find_dev(ctx.executor, a["device"]) or {}).get("uuid") or "?")
-           and e["options"].startswith("ro,") == bool(a["readonly"]) for e in fstab_entries(ctx.executor)) else None,
+           and set(e["options"].split(",")) == set(_opts(a, ["defaults", "nofail"]).split(",")) for e in fstab_entries(ctx.executor)) else None,
     guards=_fstab_guards, plan=_fstab_plan, remote=_fstab_plan, verify=_fstab_check,
-    cli=lambda a: [f"sudo blkid {a['device']}   # UUID", f"echo 'UUID=…  {a['mountpoint']}  TYPE  defaults,nofail  0  2' | sudo tee -a /etc/fstab",
-                   "sudo findmnt --verify", "sudo systemctl daemon-reload", f"sudo mount {a['mountpoint']}   # test the line"],
+    cli=lambda a: [f"sudo blkid {a['device']}   # UUID", "echo " + shlex.quote(f"UUID=…  {a['mountpoint']}  TYPE  {_opts(a, ['defaults', 'nofail'])}  0  2") + " | sudo tee -a /etc/fstab",
+                   "sudo findmnt --verify", "sudo systemctl daemon-reload", f"sudo mount {shlex.quote(a['mountpoint'])}   # test the line"],
 ))
 
 

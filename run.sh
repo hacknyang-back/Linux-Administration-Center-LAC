@@ -6,7 +6,7 @@ case "${1:-serve}" in
   serve|tui) exec .venv/bin/python -m lac "${@:-serve}" ;;
   --port|--host) exec .venv/bin/python -m lac serve "$@" ;;
   set-admin) shift; exec .venv/bin/python -m lac set-admin "${1:-admin}" ;;
-  start|stop|restart|status|logs|version|service|backup|restore|update|rollback)
+  start|stop|restart|status|setup-code|logs|version|service|backup|restore|update|rollback)
     exec .venv/bin/python scripts/lacctl.py "$@" ;;
   *) cat >&2 <<'USAGE'
 Usage: ./run.sh [command]
@@ -15,6 +15,7 @@ Usage: ./run.sh [command]
   status               version, service, web, database, servers, root helper
   logs [-f] [-n N]     service log (journalctl --user -u lac)
   version              installed version
+  setup-code           one-time code for the first set-up in the browser
   set-admin [NAME]     create / reset the LAC admin account
   backup | restore DIR     copy / restore the database, SSH keys and config
   update [X.Y.Z] [--from DIR]  install a published release side by side and switch to it

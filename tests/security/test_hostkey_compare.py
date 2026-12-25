@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from lac.core.models import ExecResult
+from scripts.first_setup import first_admin
 
 
 def line(kind, seed):
@@ -29,7 +30,7 @@ def web(tmp_data, monkeypatch):
     monkeypatch.setattr(st.executor, "run", lambda argv, **k: ExecResult("exec", " ".join(argv), argv, 0, scan["out"])
                         if argv[0] == "ssh-keyscan" else real_run(argv, **k))
     c = TestClient(app, base_url=f"http://127.0.0.1:{s.port}")
-    c.headers["X-CSRF-Token"] = c.post("/api/setup", json={"username": "admin", "password": "Test-Password-1"}).json()["csrf"]
+    first_admin(c, "Test-Password-1")
     sid = c.post("/api/servers", json={"name": "n1", "host": "10.0.0.9", "user": "lac"}).json()["id"]
     return c, st, sid, scan
 

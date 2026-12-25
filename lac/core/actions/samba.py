@@ -16,6 +16,7 @@ from ..models import MASK
 from ..queries import accounts as Q
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import command_step, same_argv, secret_file
+from .common import config_path
 from .nfs import SYSTEM
 
 CONF = "/etc/samba/smb.conf"
@@ -108,13 +109,13 @@ def _share(v, ctx):
 
 
 def _dir(v, ctx):
-    v = V.abs_path(v, "path").rstrip("/") or "/"
+    v = config_path(v, "path").rstrip("/") or "/"
     try:
         ok = ctx.executor.stat(v)["type"] == "dir"
     except OSError:
         ok = False
-    if not ok or " " in v:
-        raise V.ValidationError("path", f"{v} is not an existing directory (no spaces)")
+    if not ok:
+        raise V.ValidationError("path", f"{v} is not an existing directory")
     return v
 
 
@@ -173,7 +174,7 @@ register(Action(
                                                "게스트 허용: 네트워크의 누구나 비밀번호 없이 이 공유를 열 수 있습니다."))] if a["guest"] else []),
     plan=lambda a, ctx: [managed.step(ctx, CONF, _mid(a), block(a), VALIDATE), RELOAD],
     remote=lambda a, ctx: [managed.remote_step(ctx, CONF, _mid(a), block(a), VALIDATE)] + same_argv(lambda a, c: [RELOAD])(a, ctx),
-    cli=lambda a: [f"sudoedit {CONF}   # add:\n" + block(a), "testparm -s", "sudo smbcontrol smbd reload-config"],
+    cli=lambda a: [f"sudoedit {CONF}   # add:\n" + "\n".join("#   " + ln for ln in block(a).splitlines()), "testparm -s", "sudo smbcontrol smbd reload-config"],
     verify=lambda a, ctx: [_tp_check(a, True)],
 ))
 

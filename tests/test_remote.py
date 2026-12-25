@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from lac.core import inventory as I
 from lac.core import validators as V
+from scripts.first_setup import first_admin
 
 ROOT = Path(__file__).resolve().parent.parent
 ANSIBLE = ROOT / ".venv-ansible/bin/ansible"
@@ -93,8 +94,7 @@ def client(tmp_data):
     s.helper_path = "/nonexistent/lac-helper"
     s.ansible_bin = str(ANSIBLE)
     c = TestClient(create_app(s), base_url=f"http://127.0.0.1:{s.port}")
-    r = c.post("/api/setup", json={"username": "admin", "password": "Test-Password-1"})
-    c.headers["X-CSRF-Token"] = r.json()["csrf"]
+    assert first_admin(c, "Test-Password-1").status_code == 200
     return c
 
 
@@ -170,8 +170,9 @@ def test_remote_flow_over_real_ssh(client, sshd, tmp_path):
     # kill a process the SSH account owns: ansible.builtin.command argv (no shell), verified via /proc on the target
     pid = int(subprocess.run(["sh", "-c", "sleep 300 >/dev/null 2>&1 & echo $!"], capture_output=True, text=True).stdout)
     try:      # orphaned (re-parented), so it is reaped and really leaves /proc
-        r = c.post("/api/actions/process.kill/run", json={"args": {"pid": pid, "signal": "TERM"}, "confirm": True},
-                   headers=h).json()
+        body = {"args": {"pid": pid, "signal": "TERM"}}
+        shown = c.post("/api/actions/process.kill/preview", json=body, headers=h).json()["guards"]
+        r = c.post("/api/actions/process.kill/run", json={**body, "confirm": True, "seen": [g["id"] for g in shown]}, headers=h).json()
         assert r["status"] == "success" and r["verified"] and "ansible.builtin.command" in r["steps"][0]["display"], r
         assert not os.path.exists(f"/proc/{pid}")
     finally:
@@ -197,7 +198,9 @@ def test_remote_flow_over_real_ssh(client, sshd, tmp_path):
     assert r["ok"] and "ansible.builtin.user" in r["planned"][0]["display"] and "x-Secret" not in str(r)
 
     if subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode != 0:
-        r = c.post("/api/actions/service.restart/run", json={"args": {"unit": "cron.service"}, "confirm": True, "confirm_text": "cron.service"}, headers=h).json()
+        body = {"args": {"unit": "cron.service"}}
+        shown = c.post("/api/actions/service.restart/preview", json=body, headers=h).json()["guards"]
+        r = c.post("/api/actions/service.restart/run", json={**body, "confirm": True, "confirm_text": "cron.service", "seen": [g["id"] for g in shown]}, headers=h).json()
         assert r["status"] == "permission_required" and "--become" in r["steps"][0]["display"], r
     shutil.rmtree(path, ignore_errors=True)
 
@@ -220,11 +223,12 @@ class _FakeEx:
 def test_remote_crontab_empty_content_removes_instead_of_hanging():
     from types import SimpleNamespace
     from lac.core.actions.scheduler import _remote_write
-    ctx = SimpleNamespace(executor=_FakeEx(), app_user="u")
+    ctx = SimpleNamespace(executor=_FakeEx(), app_user="u", state_dir="/x/state")
     steps = _remote_write({"user": "u"}, ctx, "")           # Ansible sends no stdin for "" -> `crontab -` would wait forever
     assert '"-r"' in steps[0].display and "stdin" not in steps[0].display
-    steps = _remote_write({"user": "other"}, ctx, "* * * * * /bin/true\n")
-    assert '"stdin": {"__ansible_unsafe": "* * * * * /bin/true\\n"}' in steps[0].display and "--become" in steps[0].argv
+    steps = _remote_write({"user": "other"}, ctx, "* * * * * /bin/true\n")         # its lines may hold a password: sent as a 0600 file
+    assert not any("/bin/true" in s.display for s in steps) and "--become" in steps[2].argv
+    assert '{"__ansible_unsafe": "crontab"}, {"__ansible_unsafe": "-u"}, {"__ansible_unsafe": "other"}, {"__ansible_unsafe": "/root/lac-secret-crontab-' in steps[2].display
 
 
 def test_remote_rollback_items_are_not_timed_locally(tmp_path):

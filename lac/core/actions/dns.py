@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 import ipaddress
-import os
 import re
 
 from .. import confblocks, managed
@@ -251,17 +250,16 @@ def _serial(ex, path) -> int:
 
 def bump_local(ex, path: str, old: int, zone: str) -> str:
     """Serial +1, written only if the whole candidate file passes named-checkzone (a broken file is never half-changed)."""
-    text = open(path).read()
-    new, n = re.subn(SOA_SERIAL + str(old) + r"\b", lambda m: m.group(1) + str(old + 1), text, count=1, flags=re.S)
-    if not n:
-        raise RuntimeError(f"SOA serial {old} not found in {path} (changed meanwhile?)")
-    tmp = managed.write_beside(path, ".lac-new", new.encode(errors="surrogateescape"), os.stat(path))
-    r = ex.run(["named-checkzone", zone, tmp])
-    if r.returncode != 0:
-        os.unlink(tmp)
-        raise RuntimeError(f"named-checkzone failed, file not changed:\n{(r.stdout + r.stderr).strip()}")
-    os.replace(tmp, path)
-    return f"{path}: SOA serial {old} -> {old + 1}"
+    with managed.Original(path) as orig:
+        new, n = re.subn(SOA_SERIAL + str(old) + r"\b", lambda m: m.group(1) + str(old + 1), orig.text(), count=1, flags=re.S)
+        if not n:
+            raise RuntimeError(f"SOA serial {old} not found in {path} (changed meanwhile?)")
+        r = ex.run(["named-checkzone", zone, orig.beside(".lac-new", new.encode(errors="surrogateescape"))])
+        if r.returncode != 0:
+            orig.remove(".lac-new")
+            raise RuntimeError(f"named-checkzone failed, file not changed:\n{(r.stdout + r.stderr).strip()}")
+        orig.replace_with(".lac-new")
+        return f"{path}: SOA serial {old} -> {old + 1}"
 
 
 def _bump(ctx, path, zone, remote):

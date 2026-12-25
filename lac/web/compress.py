@@ -8,7 +8,7 @@ Starlette's middleware already leaves out what is compressed (woff2, png, zip, e
 are. Level 5 is the knee of the curve (level 9 costs 3 times as much for 1 % more). Answers below 1 KB are not compressed.
 
 BREACH: compressing a response that contains a secret together with attacker-influenced text lets an observer of the *sizes* guess the
-secret. The CSRF token travels in the answers of /api/session, /api/login, /api/setup and /api/password only; they are never compressed,
+secret. The CSRF token travels in the answers of /api/login and /api/setup only; these and the others about the session are never compressed,
 whatever their size, so a later change that makes them bigger cannot open that door.
 """
 from __future__ import annotations

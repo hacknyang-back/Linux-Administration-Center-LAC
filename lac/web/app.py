@@ -3,6 +3,7 @@ through lac.core.queries (executor) and every change through lac.core.runner (re
 from __future__ import annotations
 
 import json
+import hmac
 import os
 import asyncio
 import re
@@ -14,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from ..config import Settings, settings as get_settings
@@ -32,18 +33,23 @@ from ..core.queries import ops as QO
 from ..core.queries import topology as QT
 from ..core.queries import system as QS
 from ..core.rollback import RollbackManager
-from ..core.runner import Runner
-from .auth import AuthStore, password_problem
+from ..core.runner import Runner, restore_state
+from .auth import AuthStore, Busy, PasswordGate, password_problem
+from .bodylimit import BodyLimit
 from .compress import SafeGZip
 from .fleet import FleetMonitor
 from .helperstate import WebRunner, core_version
 from .unitcache import UnitFileCache
 from .aptcache import AptCache
-from . import infra_api
+from . import infra_api, terminal
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 COOKIE = "lac_session"
+MOVED_JS = "/ui/js/moved.js"
+PREVIEW_SECONDS = 45          # how long one preview may go on asking a managed server
 TARGET_HEADER = "x-lac-target"
+IDLE_HEADER = "x-lac-idle"          # LAC's page: seconds since somebody last typed, clicked, touched or turned the wheel there
+NO_TOKEN = ("/api/session", "/api/login", "/api/setup")        # everything else under /api/ needs the session's token as well
 # With a remote target selected, only these API paths may run; they read through ex_for()/runner_for().
 # Everything else answers 409 so the manager's own data is never shown as a remote server's.
 REMOTE_OK = ("/api/dashboard", "/api/metrics", "/api/services", "/api/logs", "/api/packages", "/api/actions/",
@@ -81,6 +87,8 @@ def create_app(s: Settings | None = None) -> FastAPI:
     # While LAC is stopped any local account can listen on its port, and an open browser tab then sends it the session cookie.
     # A cookie from before this start is therefore worth nothing: log in again.
     st.auth.delete_all_sessions()
+    st.auth.setup_code()              # while there is no administrator: the code that the owner reads from a file (./run.sh setup-code)
+    login_gate = PasswordGate()
     remote_samplers: dict = {}
     apt_state = AptCache()            # `apt list --upgradable` (~0.8 s), reused while dpkg status, apt lists and /etc/apt are unchanged
     unit_files = UnitFileCache()      # boot settings of all units, read outside PID 1 and kept while no unit file changes (lac/web/unitcache.py)
@@ -100,13 +108,34 @@ def create_app(s: Settings | None = None) -> FastAPI:
     # Added BEFORE the `security` middleware below, i.e. inside it: that one hands its answers on as a stream, and gzip can only apply its
     # minimum size to an answer it sees whole (lac/web/compress.py).
     app.add_middleware(SafeGZip)
+    app.add_middleware(BodyLimit)
     app.state.lac = st
-    allowed_hosts = {f"127.0.0.1:{s.port}", f"localhost:{s.port}", "127.0.0.1", "localhost", *s.allowed_hosts}
+    allowed_hosts = {f"127.0.0.1:{s.port}", "127.0.0.1", *s.allowed_hosts}
+
+    def session_of(request: Request) -> dict | None:
+        """Only a request with the token is use: the cookie alone also comes from an old tab, or from another program on 127.0.0.1.
+        Without the header (a script that calls the API) the call itself is use. An odd value is not: it proves nothing."""
+        said = request.headers.get(IDLE_HEADER)
+        idle = 0 if said is None else int(said) if re.fullmatch(r"[0-9]{1,12}", said) else float("inf")
+        sess = st.auth.get_session(request.cookies.get(COOKIE), float("inf"))
+        if sess and has_token(request, sess):
+            st.auth.get_session(request.cookies.get(COOKIE), idle)
+        return sess
+
+    def has_token(request: Request, sess: dict) -> bool:
+        return hmac.compare_digest(request.headers.get("x-csrf-token", "").encode(), sess["csrf"].encode())
 
     @app.middleware("http")
     async def security(request: Request, call_next):
         host = request.headers.get("host", "")
-        if host not in allowed_hosts:   # DNS-rebinding protection for a localhost-bound admin tool
+        path = request.url.path
+        here = host in allowed_hosts
+        if host == f"localhost:{s.port}" and not here and request.method == "GET" and not path.startswith("/api/"):
+            # LAC has one address. "localhost" is a name that can stand for more than one, so carry on at 127.0.0.1. A browser keeps the design, language … per address, so the start page takes them along (lac/static/js/moved.js).
+            here = path in ("/", MOVED_JS)
+            if not here:
+                return RedirectResponse(f"http://127.0.0.1:{s.port}/", status_code=307)
+        if not here:   # DNS-rebinding protection for a localhost-bound admin tool
             return JSONResponse({"detail": "host not allowed"}, status_code=421)
         target = request.headers.get(TARGET_HEADER, "local") or "local"
         request.state.server, request.state.budget = None, None
@@ -117,19 +146,25 @@ def create_app(s: Settings | None = None) -> FastAPI:
             if not request.state.server:
                 return JSONResponse({"detail": "unknown target"}, status_code=404)
             request.state.budget = RM.Budget() if request.method == "GET" else None          # a page, not an action
-        if request.url.path.startswith("/api/") and request.method in ("POST", "PUT", "PATCH", "DELETE") \
-                and request.url.path not in ("/api/login", "/api/setup"):
-            sess = st.auth.get_session(request.cookies.get(COOKIE))
-            if not sess or request.headers.get("x-csrf-token") != sess["csrf"]:
+        if request.url.path.startswith("/api/") and request.url.path not in NO_TOKEN:
+            # A browser sends the cookie to every program on 127.0.0.1, whatever its port. The token is what only LAC's own page has
+            # (it was in the answer to the login and is kept in that page's storage), so reading needs it as much as changing.
+            sess = session_of(request)
+            if not sess:
+                return JSONResponse({"detail": "login required"}, status_code=401)
+            if not has_token(request, sess):
                 return JSONResponse({"detail": "csrf"}, status_code=403)
+            request.state.session = sess
         resp = await call_next(request)
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["X-Frame-Options"] = "DENY"
         resp.headers["Referrer-Policy"] = "no-referrer"
         resp.headers["Content-Security-Policy"] = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
                                                    "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
-        if request.url.path.startswith("/api/"):
+        if path.startswith("/api/"):
             resp.headers["Cache-Control"] = "no-store"
+        elif path.endswith((".js", ".css")):       # asked again each time (304 while unchanged): never the scripts of the version before an update
+            resp.headers["Cache-Control"] = "no-cache"
         return resp
 
     # ------------------------------------------------------------------ deps
@@ -138,7 +173,7 @@ def create_app(s: Settings | None = None) -> FastAPI:
         return lang if lang in ("en", "ko") else "en"
 
     def require(request: Request) -> dict:
-        sess = st.auth.get_session(request.cookies.get(COOKIE))
+        sess = getattr(request.state, "session", None)      # looked up and compared with the token by the middleware above
         if not sess:
             raise HTTPException(401, "login required")
         return sess
@@ -188,12 +223,19 @@ def create_app(s: Settings | None = None) -> FastAPI:
     # ------------------------------------------------------------------ auth
     @app.get("/api/session")
     def session(request: Request):
-        sess = st.auth.get_session(request.cookies.get(COOKIE))
-        return {"authenticated": bool(sess), "setup_required": st.auth.setup_required(),
-                "user": sess["username"] if sess else None, "csrf": sess["csrf"] if sess else None}
+        sess = session_of(request)
+        if sess and "sec-fetch-mode" in request.headers and "x-lac-page" not in request.headers:
+            # A tab that was open during the update from 1.2.4: its scripts send no token, so they would show the sign-in form again and
+            # again after a right password. An error makes them say that the server cannot be reached, and the person loads the page anew.
+            raise HTTPException(409, "reload the page")
+        ok = bool(sess) and has_token(request, sess)       # the cookie alone gets no answer about the session, and never its token
+        return {"authenticated": ok, "setup_required": st.auth.setup_required(), "user": sess["username"] if ok else None}
 
-    def _login_response(username, request, response):
-        token, csrf = st.auth.create_session(username, request.client.host if request.client else "", request.headers.get("user-agent", ""))
+    def _login_response(username, pw_hash, request, response):
+        made = st.auth.create_session(username, request.client.host if request.client else "", request.headers.get("user-agent", ""), pw_hash)
+        if not made:
+            raise HTTPException(401, "invalid credentials")          # the password was changed while this login was on its way
+        token, csrf = made
         # behind Tailscale Serve (HTTPS → http://127.0.0.1) the browser talks HTTPS: mark the cookie Secure there.
         # Only local processes can reach the 127.0.0.1 bind, so the header cannot come from the network.
         https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
@@ -201,10 +243,18 @@ def create_app(s: Settings | None = None) -> FastAPI:
                             secure=https)
         return {"ok": True, "user": username, "csrf": csrf}
 
+    async def _gated(fn, *args):
+        try:
+            return await login_gate.run(fn, *args)
+        except Busy:
+            raise HTTPException(429, "busy") from None
+
     @app.post("/api/setup")
-    def setup(body: dict, request: Request, response: Response):
+    async def setup(body: dict, request: Request, response: Response):
         if not st.auth.setup_required():
             raise HTTPException(409, "already set up")
+        if not st.auth.setup_code_ok(str(body.get("code", ""))):
+            raise HTTPException(403, "setup_code")
         username = str(body.get("username", "")).strip()
         pw = str(body.get("password", ""))
         if not re.fullmatch(r"[A-Za-z0-9_.-]{3,32}", username):
@@ -212,44 +262,53 @@ def create_app(s: Settings | None = None) -> FastAPI:
         prob = password_problem(pw)
         if prob:
             raise HTTPException(400, f"password: {prob}")
-        if not st.auth.create_admin(username, pw):
+        pw_hash = await _gated(st.auth.create_admin, username, pw)
+        if not pw_hash:
             raise HTTPException(409, "already set up")
-        return _login_response(username, request, response)
+        return _login_response(username, pw_hash, request, response)
 
+    # async, and the slow check in login_gate: whoever is not logged in never occupies one of the threads that serve the pages
     @app.post("/api/login")
-    def login(body: dict, request: Request, response: Response):
+    async def login(body: dict, request: Request, response: Response):
         username = str(body.get("username", ""))[:64]
         key = f"{username}|{request.client.host if request.client else ''}"
-        wait = st.auth.locked_for(key)
+        wait = st.auth.attempt(key)
         if wait:
             raise HTTPException(429, f"locked:{wait}")
-        if not st.auth.check_password(username, str(body.get("password", ""))):
-            lock = st.auth.register_failure(key)
-            time.sleep(0.4)
+        try:
+            pw_hash = await _gated(st.auth.check_password, username, str(body.get("password", "")))
+        except BaseException:
+            st.auth.withdraw(key)
+            raise
+        if not pw_hash:
+            lock = st.auth.failed(key)
+            await asyncio.sleep(0.4)
             raise HTTPException(429 if lock else 401, f"locked:{lock}" if lock else "invalid credentials")
         st.auth.clear_failures(key)
-        return _login_response(username, request, response)
+        return _login_response(username, pw_hash, request, response)
 
     @app.post("/api/logout")
     def logout(request: Request, response: Response):
         st.auth.delete_session(request.cookies.get(COOKIE))
+        terminal.recheck()
         response.delete_cookie(COOKIE, path="/")
         return {"ok": True}
 
     @app.post("/api/password")
     def change_password(body: dict, sess=Depends(require)):
         key = f"password|{sess['username']}"        # same limit as the login: a borrowed session must not become a password oracle
-        wait = st.auth.locked_for(key)
+        wait = st.auth.attempt(key)
         if wait:
             raise HTTPException(429, f"locked:{wait}")
         if not st.auth.check_password(sess["username"], str(body.get("current", ""))):
-            lock = st.auth.register_failure(key)
+            lock = st.auth.failed(key)
             raise HTTPException(429 if lock else 403, f"locked:{lock}" if lock else "current password is wrong")
         st.auth.clear_failures(key)
         prob = password_problem(str(body.get("new", "")))
         if prob:
             raise HTTPException(400, f"password: {prob}")
         st.auth.set_password(sess["username"], str(body["new"]))
+        terminal.recheck()
         return {"ok": True}
 
     # ------------------------------------------------------------------ meta & actions
@@ -268,6 +327,8 @@ def create_app(s: Settings | None = None) -> FastAPI:
 
     @app.post("/api/actions/{action_id}/preview")
     def preview(action_id: str, body: dict, request: Request, sess=Depends(require)):
+        if request.state.server:        # it only reads, and the dialog asks for it at every key press: less time than a page
+            request.state.budget = RM.Budget(seconds=PREVIEW_SECONDS)
         try:
             out = runner_for(request).preview(action_id, body.get("args") or {}, lang_of(request), rollback_seconds=s.rollback_seconds)
             srv = getattr(request.state, "server", None)      # the machine the dialog names, the manager included
@@ -281,14 +342,28 @@ def create_app(s: Settings | None = None) -> FastAPI:
             R.get(action_id)
         except V.ValidationError as e:
             raise HTTPException(404, e.message)
+        # `seen`: the ids of the warnings in the preview that the dialog showed. A yes counts for those only.
+        seen = body.get("seen") if isinstance(body.get("seen"), list) else []
         res = runner_for(request).run(action_id, body.get("args") or {}, lang=lang_of(request), confirm=bool(body.get("confirm")),
-                            confirm_text=body.get("confirm_text"), actor=sess["username"], source="web",
+                            confirm_text=body.get("confirm_text"), actor=sess["username"], source="web", seen=[str(x) for x in seen],
                             rollback_seconds=s.rollback_seconds if body.get("rollback", True) else None)
         return res.to_dict()
 
     @app.get("/api/rollbacks")
     def rollbacks_list(sess=Depends(require)):
+        for item in st.rollbacks.overdue():
+            if time.monotonic() > asked.get(item["id"], 0):
+                asked[item["id"]] = time.monotonic() + 15           # the page asks every second until it knows
+                threading.Thread(target=_ask, args=(item["id"],), name="lac-way-back", daemon=True).start()
         return {"pending": st.rollbacks.pending(), "history": st.rollbacks.history[-20:]}
+
+    asked: dict[str, float] = {}
+
+    def _ask(rid: str) -> None:
+        try:
+            _remote_rollback(rid, "ask")
+        except HTTPException:           # the server is not registered any more
+            st.rollbacks.forget(rid, "unknown")
 
     def _remote_rollback(rid: str, op: str):
         item = st.rollbacks.get(rid)
@@ -299,18 +374,32 @@ def create_app(s: Settings | None = None) -> FastAPI:
             raise HTTPException(404, "unknown target")
         run = Runner(RM.SSHExecutor(srv, st.inventory, st.executor), audit, s.app_user, str(s.state_dir), None, manager=st.executor)
         r = run.remote_timer(item["unit"], op)
-        ok = r.returncode == 0
-        if ok:
-            st.rollbacks.forget(rid, "kept" if op == "confirm" else "reverted_on_target")
-        return {"ok": ok, "command": r.display, "output": (r.stdout + r.stderr)[-500:], "history": st.rollbacks.history[-1:]}
+        ok, ran = r.returncode == 0, restore_state(r)
+        if ran == "ran" and time.time() < item["deadline"] - 10:
+            ran = "unknown"           # its timer is gone before its time (the server was started again?): nobody can say what was put back
+        if ran or (ok and op != "ask"):
+            st.rollbacks.forget(rid, {"ran": "fired_on_target", "failed": "failed_on_target"}.get(ran, ran) if ran
+                                else "kept" if op == "confirm" else "reverted_on_target")
+        return {"ok": ok, "late": ran == "ran", "state": {"ran": "restored"}.get(ran, ran), "command": r.display,
+                "output": (r.stdout + r.stderr)[-500:], "history": st.rollbacks.history[-1:]}
 
     @app.post("/api/rollbacks/{rid}/confirm")
     def rollback_confirm(rid: str, sess=Depends(require)):
-        return _remote_rollback(rid, "confirm") or {"ok": st.rollbacks.confirm(rid)}
+        out = _remote_rollback(rid, "confirm")
+        if out is None:
+            out = {"ok": True, "late": False} if st.rollbacks.confirm(rid) else st.rollbacks.outcome(rid)
+            out["ok"] = out["ok"] or out["state"] == "kept"         # pressed twice, or in a second tab
+        return out
 
     @app.post("/api/rollbacks/{rid}/revert")
     def rollback_revert(rid: str, sess=Depends(require)):
-        return _remote_rollback(rid, "revert") or {"ok": st.rollbacks.rollback_now(rid), "history": st.rollbacks.history[-1:]}
+        if st.rollbacks.get(rid) is None:           # it has run by itself, or was answered elsewhere
+            return st.rollbacks.outcome(rid)
+        out = _remote_rollback(rid, "revert")
+        if out is None:
+            ok = st.rollbacks.rollback_now(rid)
+            out = {**st.rollbacks.outcome(rid), "ok": ok, "late": False}
+        return out
 
     # ------------------------------------------------------------------ dashboard
     @app.get("/api/dashboard")
@@ -1113,19 +1202,19 @@ def create_app(s: Settings | None = None) -> FastAPI:
     @app.post("/api/terminal/ticket")
     def terminal_ticket(body: dict, request: Request, sess=Depends(require)):
         key = f"terminal|{sess['username']}"
-        if st.auth.locked_for(key):
-            raise HTTPException(429, f"locked:{st.auth.locked_for(key)}")
+        wait = st.auth.attempt(key)
+        if wait:
+            raise HTTPException(429, f"locked:{wait}")
         if not st.auth.check_password(sess["username"], str(body.get("password", ""))):
-            st.auth.register_failure(key)
+            st.auth.failed(key)
             raise HTTPException(403, "invalid password")
         st.auth.clear_failures(key)
         return {"ticket": st.auth.issue_ticket(request.cookies.get(COOKIE))}
 
     @app.websocket("/ws/terminal")
     async def ws_terminal(ws: WebSocket):
-        from .terminal import terminal_session
         token = ws.cookies.get(COOKIE)
-        sess = st.auth.get_session(token)
+        sess = st.auth.get_session(token, float("inf"))         # the cookie alone is not use; the ticket below is
         origin = ws.headers.get("origin", "")
         host = ws.headers.get("host", "")
         if not sess or host not in allowed_hosts or origin not in (f"http://{host}", f"https://{host}"):
@@ -1148,14 +1237,22 @@ def create_app(s: Settings | None = None) -> FastAPI:
         if target != "local" and not srv:
             await ws.close(code=4404)
             return
-        await terminal_session(ws, st, info, sess["username"], RM.SSHExecutor(srv, st.inventory, st.executor) if srv else None)
+        await terminal.terminal_session(ws, st, info, sess["username"], RM.SSHExecutor(srv, st.inventory, st.executor) if srv else None)
 
     # ------------------------------------------------------------------ static SPA
     @app.get("/")
-    def index():
+    def index(request: Request):
+        if request.headers.get("host") == f"localhost:{s.port}" and f"localhost:{s.port}" not in allowed_hosts:
+            return FileResponse(STATIC / "moved.html", headers={"Cache-Control": "no-cache"})
         return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
 
-    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    @app.get("/moved")
+    def moved():
+        return FileResponse(STATIC / "moved.html", headers={"Cache-Control": "no-cache"})
+
+    # Not /static: up to 1.2.4 the page was there, without Cache-Control. A tab that was open during the update takes those scripts from its memory
+    # even after a reload, and an old script next to a new one cannot sign in.
+    app.mount("/ui", StaticFiles(directory=STATIC), name="static")
     return app
 
 

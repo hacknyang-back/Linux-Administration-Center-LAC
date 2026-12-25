@@ -4,12 +4,13 @@ import { api, setCsrf, getTarget, setTarget } from './api.js';
 import { t, setLang, getLang, addStrings } from './i18n.js';
 import { h, clear, icon, drawer, closeDrawers, toast, cmdLine, statusBadge, fmt, setPageContext } from './ui.js';
 import { history, rollbackControls } from './actions.js';
-import { openPalette } from './palette.js';
 import { getDesign, getTheme, initLook, nextDesign, setDesign, toggleTheme } from './theme.js';
-import { buildShell, designPicker } from './shell.js';
+import { buildFrame, designPicker } from './shell.js';
 import { SERVICES, serviceName } from './svc/catalog.js';
 
 addStrings({
+  'pal.trigger': ['Search or jump to…', '검색 또는 이동…'], 'pal.theme': ['Toggle light / dark theme', '라이트 / 다크 테마 전환'],   // used before palette.js is there
+  'pal.design': ['Switch to the next design', '다음 디자인으로 바꾸기'], 'pal.lang': ['Switch language (한국어 / English)', '언어 전환 (한국어 / English)'], 'pal.sidebar': ['Collapse / expand sidebar', '사이드바 접기 / 펼치기'],
   activity: ['Activity', '활동'], 'act.empty': ['Nothing has run yet. Every action you run appears here with its exact commands.', '아직 실행한 작업이 없습니다. 실행한 모든 작업이 정확한 명령과 함께 여기에 표시됩니다.'],
   live_preview: ['live preview', '실시간 미리보기'], 'sb.none': ['No commands run in this session yet', '이 세션에서 아직 실행한 명령이 없습니다'],
   'sb.last': ['Last command', '마지막 명령'], console: ['Console', '콘솔'],
@@ -17,6 +18,8 @@ addStrings({
   'login.p': ['Administer this Ubuntu machine from the browser — and see exactly which command runs, what it printed and how the result was verified.',
     '브라우저에서 이 Ubuntu 컴퓨터를 관리하세요. 어떤 명령이 실행되고, 무엇을 출력했고, 결과를 어떻게 검증했는지 그대로 보여 줍니다.'],
   'login.f1': ['Runs as a normal account', '일반 계정으로 실행'], 'login.f2': ['Root only through a verified helper', 'root 는 검증된 헬퍼로만'], 'login.f3': ['Every action audited', '모든 작업 감사 기록'],
+  'login.code': ['Set-up code', '설정 코드'], 'login.code_hint': ['Shows that you own this LAC. Run this in the LAC folder on the server (./run.sh start shows it too):', 'LAC 를 설치한 사람인지 확인합니다. 서버의 LAC 폴더에서 아래 명령으로 볼 수 있습니다 (./run.sh start 도 보여 줍니다).'],
+  'login.code_wrong': ['The set-up code is not right. Look it up again with ./run.sh setup-code.', '설정 코드가 맞지 않습니다. ./run.sh setup-code 로 다시 확인하세요.'], 'login.busy': ['Too many sign-ins at this moment. Try again in a few seconds.', '지금 로그인 요청이 많습니다. 몇 초 뒤 다시 시도하세요.'],
   'login.welcome': ['Welcome back', '다시 오신 것을 환영합니다'], 'lt.will': ['will run', '실행 예정'], 'lt.verify': ['verified', '검증'],
   'tg.title': ['Managed server', '관리 대상 서버'], 'tg.local': ['This server (local)', '이 서버 (로컬)'], 'tg.remote': ['Remote · SSH/Ansible', '원격 · SSH/Ansible'], 'tg.remote_short': ['remote', '원격'], 'tg.local_short': ['local', '로컬'],
   'tg.desc': ['Pages read and change the selected server. Remote servers are reached over SSH with LAC\'s key; changes run as Ansible modules.',
@@ -50,9 +53,9 @@ PAGE.svc = { section: 'nav.s.system', icon: 'database', nav: 'infra' };   // con
 const state = { meta: null, page: null, user: null, target: null };
 const root = document.getElementById('app');
 
-initLook();   // before the first render
+const look = initLook();   // before the first render; boot() waits for it: Orbit's stylesheet is fetched only when it is the chosen design
 // Prompt (프롬프트), the official HackNyang LAC mascot — cropped from the official reference card, never redrawn (docs/brand)
-const logoMark = (size = 30) => h('img.logo-img', { src: size > 40 ? '/static/img/prompt-176.png' : '/static/img/prompt-64.png', width: size, height: size, alt: 'Prompt', draggable: 'false' });
+const logoMark = (size = 30) => h('img.logo-img', { src: size > 40 ? '/ui/img/prompt-176.png' : '/ui/img/prompt-64.png', width: size, height: size, alt: 'Prompt', draggable: 'false' });
 const wordmark = () => h('div.wordmark', h('span.wm-a', 'HackNyang '), h('b', 'LAC'));
 
 // ---------------------------------------------------------------- auth screen
@@ -60,6 +63,7 @@ function authScreen(setup) {
   const user = h('input', { type: 'text', autocomplete: 'username', value: setup ? 'admin' : '' });
   const pw = h('input', { type: 'password', autocomplete: setup ? 'new-password' : 'current-password' });
   const pw2 = h('input', { type: 'password', autocomplete: 'new-password' });
+  const code = h('input.mono', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'XXXX-XXXX-XXXX', 'aria-describedby': 'setup-code-hint' });
   const err = h('div.err.small', { style: { color: 'var(--err)', minHeight: '20px' } });
   const btn = h('button.btn.primary', { type: 'submit' }, setup ? t('create_admin') : t('login'), icon('arrowright', 'sm'));
   const form = h('form', { onsubmit: async e => {
@@ -69,16 +73,17 @@ function authScreen(setup) {
     if (setup && (Array.from(pw.value).length < 8 || Array.from(pw.value).length > 256)) { err.textContent = t('setup_pw_hint'); return; }
     btn.disabled = true;
     try {
-      const r = await api.post(setup ? '/api/setup' : '/api/login', { username: user.value.trim(), password: pw.value });
+      const r = await api.post(setup ? '/api/setup' : '/api/login', { username: user.value.trim(), password: pw.value, ...(setup ? { code: code.value.trim() } : {}) });
       setCsrf(r.csrf); state.user = r.user; boot();
     } catch (ex) {
       const d = String(ex.detail || '');
-      err.textContent = d.startsWith('locked:') ? t('login_locked', { s: d.split(':')[1] }) : setup ? d : t('login_failed');
+      err.textContent = d.startsWith('locked:') ? t('login_locked', { s: d.split(':')[1] }) : d === 'busy' ? t('login.busy') : d === 'setup_code' ? t('login.code_wrong') : setup ? d : t('login_failed');
       btn.disabled = false;
     }
   } },
   h('div.field', h('label', t('username')), user), h('div.field', h('label', t('password')), pw),
   setup ? h('div.field', h('label', t('password_repeat')), pw2) : null,
+  setup ? h('div.field', h('label', t('login.code')), code, h('p.small.muted', { id: 'setup-code-hint' }, t('login.code_hint'), h('br'), h('code', './run.sh setup-code'))) : null,
   setup ? h('p.small.muted', t('setup_hint')) : null, err, btn);
   const term = h('div.login-term', h('div.lt-head', h('i'), h('i'), h('i')), h('div.lt-body',
     h('div', h('span.c', `# ${t('lt.will')}`)), h('div', h('span.p', '$ '), 'sudo useradd -m -s /bin/bash alice'),
@@ -104,73 +109,59 @@ function syncThemeButtons() {
   document.querySelectorAll('button.design-btn').forEach(b => { b.title = dtip; b.setAttribute('aria-label', dtip); });
 }
 window.addEventListener('lac:theme', syncThemeButtons);
-function themeButton() { queueMicrotask(syncThemeButtons); return h('button.btn.ghost.icon.theme-btn', { onclick: toggleTheme }); }
-function designButton() { return h('button.btn.ghost.icon.design-btn', { 'aria-haspopup': 'dialog', onclick: e => designPicker(e.currentTarget) }, icon('palette')); }   // labelled together with the theme button
+// kind: whose button it is — LAC's own (btn) or the shared frame's (hn-btn)
+function themeButton(kind = 'btn') { queueMicrotask(syncThemeButtons); return h(`button.${kind}.ghost.icon.theme-btn`, { type: 'button', onclick: toggleTheme }); }
+function designButton(kind = 'btn') { return h(`button.${kind}.ghost.icon.design-btn`, { type: 'button', 'aria-haspopup': 'dialog', onclick: e => designPicker(e.currentTarget) }, icon('palette')); }   // labelled together with the theme button
 function langToggle() {
   return h('div.btn-group', ['ko', 'en'].map(l => h('button.btn.sm', { class: getLang() === l ? 'on' : '', onclick: () => { setLang(l); location.reload(); } }, l === 'ko' ? '한국어' : 'English')));
 }
 
 // ---------------------------------------------------------------- shell
-let mainEl, topHelper, rbBar, navEl, crumbEl, sbLast, hostDot, app, frame, lastRun = null;
-// keepMain: a design change rebuilds the frame around the page and moves the page itself over untouched (open forms, an unsaved
-// editor and running timers stay as they are; nothing is requested again)
+let mainEl, topHelper, rbBar, sbLast, frame = null, lastRun = null;
+function dropFrame() { frame?.destroy(); frame = null; }
+// keepMain: going to or coming from Orbit builds the other frame around the page and moves the page itself over untouched (open forms, an
+// unsaved editor and running timers stay as they are; nothing is requested again). The other four designs share one frame: nothing is built.
 function shell(keepMain = false) {
-  const m = state.meta, close = () => app.classList.remove('nav-open');
+  const m = state.meta, sv = state.target, top = keepMain ? mainEl.scrollTop : 0, on = document.activeElement;
+  dropFrame();
   if (!keepMain) mainEl = h('main.main', { tabindex: '-1' });
   topHelper = h('span');
-  crumbEl = h('div.crumb');
-  hostDot = h('span.dot');
   sbLast = h('button.sb-last', { onclick: openActivity, title: t('cli_history') });
-  const top = keepMain ? mainEl.scrollTop : 0;
-  frame = buildShell({ NAV, close, main: mainEl, crumb: crumbEl,
-    brand: h('div.brand', { title: 'HackNyang LAC — Prompt' }, logoMark(), wordmark()),
-    hostCard: h('button.host-card', { onclick: openTargets, title: t('tg.title'), 'aria-label': t('tg.title'), class: state.target ? 'remote' : '' },
-      h('span.hc-icon', icon(state.target ? 'globe' : 'server', 'sm'), hostDot),
-      state.target ? h('span.hc-text', h('b', state.target.name), h('small', `${t('tg.remote')} · ${state.target.user}@${state.target.host}`))
-        : h('span.hc-text', h('b', m.host), h('small', m.os)), icon('chevrons', 'sm')),
-    search: h('button.search-trigger', { onclick: palette, title: t('pal.trigger') }, icon('search', 'sm'), h('span.lbl', t('pal.trigger')), h('kbd', 'Ctrl K')),
-    foot: h('div.side-foot', h('div.who', h('span.avatar', (state.user || 'a').slice(0, 1)), h('span', state.user || '')),
-      h('button.btn.ghost.icon', { title: t('logout'), 'aria-label': t('logout'), onclick: logout }, icon('logout'))),
-    menuBtn: h('button.btn.ghost.icon.sm.menu-btn', { title: t('toggle_nav'), 'aria-label': t('toggle_nav'), onclick: toggleNav }, icon('sidebar', 'sm')),
-    tools: [themeButton(), designButton(), topHelper],
-    activity: h('button.btn.ghost.sm.act-btn', { onclick: openActivity, title: t('cli_history') }, icon('history', 'sm'), h('span.hide-sm', t('activity'))),
-    lang: h('span.hide-sm.lang-sw', langToggle()),
-    status: h('footer.statusbar', sbLast,
-      h('span.sb-item', icon('user', 'sm'), state.target ? `${state.target.user}@${state.target.name} (ssh)` : `${m.app_user}@${m.host}`), h('span.sb-item', icon('globe', 'sm'), m.bind)),
-    backdrop: h('div.nav-backdrop', { onclick: close }) });
-  ({ app, navEl } = frame);
-  navEl.querySelectorAll('a[data-id]').forEach(a => a.classList.toggle('off', !!state.target && !REMOTE_PAGES.has(a.dataset.id)));
-  clear(root, app);
+  frame = buildFrame({ mount: root, main: mainEl, nav: NAV, off: id => !!sv && !REMOTE_PAGES.has(id), user: state.user, logout, openTargets, openPalette: palette,
+    server: sv ? { name: sv.name, note: `${t('tg.remote')} · ${sv.user}@${sv.host}`, icon: 'globe', remote: true } : { name: m.host, note: m.os, icon: 'server' },
+    tools: kind => [themeButton(kind), designButton(kind), topHelper,
+      h(`button.${kind}.ghost.sm.act-btn`, { type: 'button', onclick: openActivity, title: t('cli_history'), 'aria-label': t('activity') }, icon('history', 'sm'), h('span.lbl.hide-sm', t('activity'))),
+      h('span.hide-sm.lang-sw', langToggle())],
+    status: [sbLast, h('span.sb-item', icon('user', 'sm'), sv ? `${sv.user}@${sv.name} (ssh)` : `${m.app_user}@${m.host}`), h('span.sb-item', icon('globe', 'sm'), m.bind)] });
   mainEl.scrollTop = top;
+  if (keepMain && mainEl.contains(on)) on.focus({ preventScroll: true });      // moving the page took the keyboard away from the field it was in
   renderHelperBadge();
   renderLast(lastRun);
+  if (!keepMain) (window.requestIdleCallback || (f => setTimeout(f, 1500)))(() => paletteModule().catch(() => {}), { timeout: 5000 });
   if (!keepMain) api.get('/api/audit', { limit: 1 }).then(d => d.items[0] && renderLast(d.items[0])).catch(() => {});
 }
 window.addEventListener('lac:design', () => {
-  if (!state.meta || !app?.isConnected) return;        // the sign-in page has no shell: its CSS follows the attribute
-  const y = navEl.scrollTop;
-  shell(true);
-  navEl.scrollTop = y;
+  if (!frame?.el.isConnected) return;                  // the sign-in page has no frame: its CSS follows the attribute
+  if (frame.orbit !== (getDesign() === 'orbit')) { const y = frame.scroll(); shell(true); frame.scroll(y); }
   paintHeader();
   if (state.page?.redesign) state.page.redesign();     // a page composed differently per design (the server dashboard)
 });
-function toggleNav() {
-  if (matchMedia('(max-width: 860px)').matches) return app.classList.toggle('nav-open');
-  if (getDesign() === 'ember') return;                  // always a rail: there is nothing to fold
-  localStorage.setItem('lac.nav', app.classList.toggle('nav-collapsed') ? 'rail' : 'full');
-}
 async function logout() { await api.post('/api/logout'); location.hash = ''; location.reload(); }
-function palette() {
+// Not part of the first screen, so not part of the first load: fetched once the screen is idle, or by the first use, whichever is earlier.
+const paletteModule = () => import('./palette.js');
+async function palette() {
+  let openPalette;
+  try { ({ openPalette } = await paletteModule()); } catch { return toast(t('server_unreachable'), '', 'error'); }
   openPalette({
     pages: NAV.flatMap(s => s.items.map(([id, ic]) => ({ label: t('nav.' + id), sub: t(s.section), icon: ic, href: `#/${id}` }))),
-    commands: [{ label: t('pal.theme'), icon: 'moon', run: toggleTheme }, { label: t('pal.design'), sub: `${t('ds.' + getDesign())} → ${t('ds.' + nextDesign())}`, icon: 'palette', run: () => setDesign(nextDesign()) }, { label: t('pal.lang'), icon: 'globe', run: () => { setLang(getLang() === 'ko' ? 'en' : 'ko'); location.reload(); } },
-      { label: t('activity'), sub: t('cli_history'), icon: 'history', run: openActivity }, ...(getDesign() === 'ember' ? [] : [{ label: t('pal.sidebar'), icon: 'sidebar', run: toggleNav }]),
+    commands: [{ label: t('pal.theme'), icon: 'moon', run: toggleTheme }, { label: t('pal.design'), sub: `${t('ds.' + getDesign())} → ${t('ds.' + nextDesign())}`, icon: 'palette', run: async () => { if (await setDesign(nextDesign()) === false) toast(t('ds.failed'), '', 'error'); } }, { label: t('pal.lang'), icon: 'globe', run: () => { setLang(getLang() === 'ko' ? 'en' : 'ko'); location.reload(); } },
+      { label: t('activity'), sub: t('cli_history'), icon: 'history', run: openActivity }, ...(frame.foldable() ? [{ label: t('pal.sidebar'), icon: 'sidebar', run: frame.toggle }] : []),
       { label: t('logout'), icon: 'logout', run: logout }],
   });
 }
 function renderHelperBadge() {
   const hs = state.meta.helper;
-  hostDot.className = 'dot ' + (state.target ? '' : hs.usable && hs.current ? 'ok' : hs.usable ? 'warn' : 'perm');   // the helper says nothing about a remote server
+  frame.mark(state.target ? '' : hs.usable && hs.current ? 'ok' : hs.usable ? 'warn' : 'perm');   // the helper says nothing about a remote server
   clear(topHelper, hs.usable ? (hs.current ? h('span.badge.ok', { title: t('helper_ok_tip') }, h('span.hide-sm', t('helper_ok')))
     : h('span.badge.warn', { title: t('helper_outdated_tip') }, h('span.hide-sm', t('helper_outdated'))))
     : h('span.badge.perm-req', { title: t('helper_missing_tip') }, h('span.hide-sm', t('helper_missing'))));
@@ -236,15 +227,22 @@ async function openActivity() {
 }
 
 // ---------------------------------------------------------------- rollback bar
-let rbTimer = null;
+let rbTimer = null, rbShown = null;
 async function refreshRollbacks() {
-  let pend = [];
-  try { pend = (await api.get('/api/rollbacks')).pending; } catch { return; }
+  let pend = [], ended;
+  try { const r = await api.get('/api/rollbacks'); pend = r.pending; ended = (r.history || []).find(x => x.id === rbShown); } catch { return; }
+  // the time was up while this page was open: say how it ended, also when it did not go back
+  if (ended && rbShown && !pend.some(p => p.id === rbShown)) {
+    const bad = { failed: 'rollback_failed', elsewhere: 'rollback_elsewhere', unknown: 'rollback_unknown' }[ended.state];
+    if (ended.state !== 'kept') toast(t(bad || 'rolled_back'), ended.title || '', bad ? 'error' : 'warn');
+    window.dispatchEvent(new CustomEvent('lac:action-done', { detail: {} }));
+  }
   showRollbackBar(pend[0] ? { id: pend[0].id, deadline: pend[0].deadline, title: pend[0].title, remote: pend[0].remote } : null);
 }
 function showRollbackBar(rb) {
   if (rbBar) rbBar.remove(); rbBar = null;
   clearTimeout(rbTimer);
+  rbShown = rb && rb.id;
   if (!rb) return;
   rbBar = h('div.rollback-bar', icon('alert'), h('b', t('rollback_pending')), h('span.small', rb.title || ''), h('div', { style: { flex: 1 } }),
     rollbackControls(rb, () => showRollbackBar(null)));
@@ -252,7 +250,7 @@ function showRollbackBar(rb) {
   rbTimer = setTimeout(refreshRollbacks, Math.max(1000, (rb.deadline - Date.now() / 1000 + 2) * 1000));
 }
 window.addEventListener('lac:rollback', e => showRollbackBar({ ...e.detail, title: '' }));
-window.addEventListener('lac:rollback-cleared', () => showRollbackBar(null));
+window.addEventListener('lac:rollback-cleared', () => { showRollbackBar(null); refreshRollbacks(); });      // the next one that waits for an answer
 
 // ---------------------------------------------------------------- router
 let lastHash = location.hash;
@@ -263,14 +261,9 @@ const pageTitle = () => here.id === 'svc' && SERVICES.includes(here.sub[0]) ? se
 function paintHeader() {
   if (!here) return;
   const { id, pg, sub } = here, nav = pg.nav || id, tg = state.target, title = pageTitle();
-  navEl.querySelectorAll('a[data-id]').forEach(a => { a.classList.toggle('active', a.dataset.id === nav); a.dataset.id === nav ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
-  const service = id === 'svc' && SERVICES.includes(sub[0]);
-  clear(crumbEl, id === 'fleet' ? h('button.tgt-chip', { title: t('tg.title'), onclick: openTargets }, icon('layers', 'sm'), h('b', t('tg.all')))
-    : h('button.tgt-chip', { class: tg ? 'remote' : '', title: `${t('tg.title')}: ${tg ? `${tg.name} — ${tg.user}@${tg.host}` : state.meta.host}`, onclick: openTargets },
-      icon(tg ? 'globe' : 'server', 'sm'), h('b', tg ? tg.name : state.meta.host), h('span.hide-sm', tg ? t('tg.remote_short') : t('tg.local_short'))),
-    h('span.sep', '/'), pg.section ? [h('span.hide-sm', t(pg.section)), h('span.sep.hide-sm', '/')] : null,
-    service ? [h('a.hide-sm', { href: '#/infra' }, t('nav.' + pg.nav)), h('span.sep.hide-sm', '/')] : null, h('b', title));
-  frame.onRoute(nav);
+  frame.place({ nav, title, section: pg.section, trail: id === 'svc' && SERVICES.includes(sub[0]) ? { section: pg.section } : null,
+    chip: id === 'fleet' ? { all: true, icon: 'layers', name: t('tg.all'), title: t('tg.title') }
+      : { remote: !!tg, icon: tg ? 'globe' : 'server', name: tg ? tg.name : state.meta.host, note: t(tg ? 'tg.remote_short' : 'tg.local_short'), title: `${t('tg.title')}: ${tg ? `${tg.name} — ${tg.user}@${tg.host}` : state.meta.host}` } });
 }
 async function route() {
   // a page with unsaved edits (the file editor) may refuse to be left: put the address back and stay
@@ -326,9 +319,9 @@ async function route() {
   }
 }
 async function refreshMeta() { state.meta = await api.get('/api/meta', { fresh: 1 }); renderHelperBadge(); return state.meta; }
-window.addEventListener('hashchange', () => { if (navEl) route(); });   // before the frame exists there is nothing to route: boot() reads the address itself
+window.addEventListener('hashchange', () => { if (frame) route(); });   // before the frame exists there is nothing to route: boot() reads the address itself
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') app?.classList.remove('nav-open');
+  if (e.key === 'Escape') frame?.close();
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && state.meta) { e.preventDefault(); palette(); }
 });
 window.addEventListener('lac:action-done', e => {
@@ -345,11 +338,13 @@ async function boot(next = getTarget()) {
   const my = ++bootSeq;
   document.documentElement.lang = getLang();
   let s, meta, srv = null;
-  const unreachable = () => clear(root, h('div.loading', icon('alert'), t('server_unreachable')));
+  const unreachable = () => { dropFrame(); clear(root, h('div.loading', icon('alert'), t('server_unreachable'))); };
   try { s = await api.get('/api/session', undefined, 'local'); } catch (e) { unreachable(); return; }
+  await look;
+  if (!s.authenticated) dropFrame();                   // the sign-in page takes its place
   if (s.setup_required) return authScreen(true);
   if (!s.authenticated) return authScreen(false);
-  setCsrf(s.csrf); state.user = s.user;
+  state.user = s.user;
   const first = location.hash.slice(2).split(/[/?]/)[0] || 'dashboard';
   if (PAGE[first]) import(`./pages/${first}.js`).catch(() => {});      // fetch the page's code while /api/meta is read; route() imports it again and reports errors
   try {

@@ -8,7 +8,6 @@ import bisect
 import concurrent.futures
 import contextvars
 import ipaddress
-import json
 import re
 from datetime import datetime, timezone
 
@@ -16,7 +15,7 @@ from fastapi import Depends, HTTPException, Request
 
 from ..core import confblocks
 from ..core.executor import few, small, trace
-from ..core.models import TooMuch
+from ..core.models import TooMuch, plain_json
 from ..core.queries import accounts as QA
 from ..core.queries import ops as QO
 from . import relations as RL
@@ -344,7 +343,7 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
             fm = ex.run(["findmnt", "-J", "-t", "nfs,nfs4", "-o", "TARGET,SOURCE,FSTYPE,OPTIONS"], **small(ex))
             mounts_known = not fm.returncode or (fm.returncode == 1 and not fm.stderr.strip())
         out = {"installed": ex.which("exportfs") is not None, "configured": configured, "peers": peers,
-               "mounts": (json.loads(fm.stdout).get("filesystems", []) if fm.stdout.strip() else []) if mounts_known else None, "active": [],
+               "mounts": plain_json(fm.stdout, {}).get("filesystems", []) if mounts_known else None, "active": [],
                "unparsed": unparsed, "conf_error": conf_why}
         known = False
         if out["installed"]:
@@ -564,10 +563,10 @@ def register(app, *, require, ex_for, runner_for, lang_of, traced) -> None:
             lease_text, lease_why = _file(ex, DH.LEASES)
             ifaces = []
             try:
-                for i in json.loads(ex.run(["ip", "-j", "-4", "addr"], **small(ex)).stdout or "[]"):
+                for i in plain_json(ex.run(["ip", "-j", "-4", "addr"], **small(ex)).stdout, []):
                     for a_ in i.get("addr_info", []):
                         ifaces.append({"name": i["ifname"], "cidr": f"{a_['local']}/{a_['prefixlen']}"})
-            except ValueError:
+            except (ValueError, KeyError, TypeError):
                 pass
             now_s = ex.run(["date", "+%s"]).stdout.strip()
             now = int(now_s) if now_s.isdigit() else None

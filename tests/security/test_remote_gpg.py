@@ -84,7 +84,7 @@ def test_round_trip_without_root(remote, tmp_path):
     out = tmp_path / "out"
     out.mkdir()
     for name in ("a.txt.gpg", "folder.tar.gpg"):
-        r = run.run("gpg.decrypt", {"source": str(dest / name), "dest_dir": str(out), "passphrase": PW})
+        r = run.run("gpg.decrypt", {"source": str(dest / name), "dest_dir": str(out), "passphrase": PW}, confirm=True)
         assert r.status == "success", (r.message, [s.stdout + s.stderr for s in r.steps])
     assert (out / "a.txt").read_text() == "TOP-SECRET a" and (out / "folder" / "deep" / "x").read_text() == "TOP-SECRET x"
     assert sorted(p.name for p in out.iterdir()) == ["a.txt", "folder"] and leftovers(tmp_path) == []
@@ -118,7 +118,7 @@ def test_failed_run_leaves_nothing_behind(remote, tmp_path):
     assert r.status == "success"
     out = tmp_path / "out"
     out.mkdir()
-    r = run.run("gpg.decrypt", {"source": str(dest / "folder.tar.gpg"), "dest_dir": str(out), "passphrase": PW + "x"})
+    r = run.run("gpg.decrypt", {"source": str(dest / "folder.tar.gpg"), "dest_dir": str(out), "passphrase": PW + "x"}, confirm=True)
     assert r.status == "failed" and list(out.iterdir()) == [] and leftovers(tmp_path) == []
     (dest / "a.txt.gpg" / "x").mkdir(parents=True)          # the finished file cannot be put in place
     r = run.run("gpg.encrypt", {"sources": [str(src / "a.txt")], "dest_dir": str(dest), "passphrase": PW}, confirm=True)

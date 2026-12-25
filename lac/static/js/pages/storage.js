@@ -19,7 +19,7 @@ addStrings({
   'sto.snapshot': ['Snapshot', '스냅숏'], 'sto.snap_of': ['snapshot of', '스냅숏 원본:'], 'sto.snap_merge': ['Roll back (merge)', '되돌리기 (병합)'], 'sto.snap_size': ['Room for changes (-L)', '변경분 공간 (-L)'],
   'sto.snap_help': ['Only blocks changed on the origin after now are stored here; when it fills up, the snapshot becomes invalid.', '지금 이후 원본에서 바뀌는 블록만 여기에 저장됩니다. 가득 차면 스냅숏은 무효가 됩니다.'],
   'sto.fstab_add': ['Mount at boot', '부팅 시 마운트'], 'sto.fstab_manual': ['not written by LAC', 'LAC 가 쓴 줄 아님'], 'sto.fstab_remove': ['Remove from fstab', 'fstab 에서 제거'], 'sto.ro': ['read-only (ro)', '읽기 전용 (ro)'],
-  'sto.fstab_desc': ['Mounts made at boot (systemd reads /etc/fstab). LAC writes UUID=… lines with nofail and removes only its own lines.', '부팅 시 마운트되는 항목입니다 (systemd 가 /etc/fstab 을 읽음). LAC 는 nofail 이 붙은 UUID=… 줄을 쓰고 자기 줄만 지웁니다.'],
+  'sto.fstab_desc': ['Mounts made at boot (systemd reads /etc/fstab). LAC writes UUID=… lines with nosuid, nodev and nofail and removes only its own lines.', '부팅 시 마운트되는 항목입니다 (systemd 가 /etc/fstab 을 읽음). LAC 는 nosuid, nodev, nofail 이 붙은 UUID=… 줄을 쓰고 자기 줄만 지웁니다.'],
   'sto.replace': ['Replace', '교체'], 'sto.replace_with': ['New device (--with)', '새 장치 (--with)'], 'sto.grow': ['Add mirror', '미러 추가'],
   'sto.in_conf': ['in mdadm.conf', 'mdadm.conf 에 기록됨'], 'sto.not_in_conf': ['not in mdadm.conf (name may change at boot)', 'mdadm.conf 에 없음 (부팅 시 이름이 바뀔 수 있음)'],
   'sto.persist': ['Record in mdadm.conf', 'mdadm.conf 에 기록'], 'sto.unpersist': ['Remove from mdadm.conf', 'mdadm.conf 에서 제거'],
@@ -57,6 +57,8 @@ addStrings({
   'sto.vg_name': ['Volume group', '볼륨 그룹'], 'sto.lv_name': ['LV name', 'LV 이름'], 'sto.size': ['Size (e.g. 100M, 1G)', '크기 (예: 100M, 1G)'], 'sto.add_size': ['Add (e.g. +50M)', '추가 크기 (예: +50M)'],
   'sto.resizefs': ['Grow the filesystem too (--resizefs)', '파일시스템도 늘리기 (--resizefs)'], 'sto.devices': ['Devices', '장치'], 'sto.array': ['Array (/dev/mdN)', '배열 (/dev/mdN)'],
   'sto.lvm_err': ['LVM could not be read: {m}', 'LVM 을 읽지 못했습니다: {m}'], 'sto.chain': ['Layers: device → RAID → PV → VG → LV → filesystem / mount', '계층: 장치 → RAID → PV → VG → LV → 파일시스템 / 마운트'],
+  'sto.trusted': ['Allow SetUID programs and device files from this disk', '이 디스크의 SetUID 프로그램과 장치 파일 허용'],
+  'sto.trusted_help': ['Off: mounted with nosuid,nodev, so a program prepared on another computer gives nobody root here. Only for a disk whose content you trust.', '끄면 nosuid,nodev 로 마운트하므로, 다른 컴퓨터에서 준비한 프로그램으로 여기서 root 권한을 얻을 수 없습니다. 내용을 믿는 디스크에만 켜세요.'],
   'sto.zero': ['Erase RAID superblock', 'RAID superblock 지우기'], 'sto.pv_remove': ['Remove PV label', 'PV 레이블 제거'],
   'sto.practice_text': ['1. Create image file  →  2. Attach as loop  →  3. Partition table (GPT)  →  4. Partition  →  5. Format (ext4)  →  6. Mount  →  7. Mount at boot (fstab)  →  8. Unmount  →  9. Detach. (Steps 3–4 are optional: a loop can also be formatted whole.)',
     '1. 이미지 파일 생성 → 2. 루프 장치 연결 → 3. 파티션 테이블 (GPT) → 4. 파티션 → 5. 포맷 (ext4) → 6. 마운트 → 7. 부팅 시 마운트 (fstab) → 8. 마운트 해제 → 9. 분리. (3–4 는 선택: 루프 전체를 바로 포맷할 수도 있음)'],
@@ -73,10 +75,11 @@ export async function render(root, ctx) {
   root.append(pageHead('disk', t('nav.storage'), t('sto.desc'), [h('button.btn', { onclick: load }, icon('refresh', 'sm'), t('refresh')),
     h('button.btn.primary', { onclick: createImage }, icon('plus', 'sm'), t('sto.image'))]), tb, body);
 
+  const trusted = { name: 'trusted', label: t('sto.trusted'), type: 'checkbox', help: t('sto.trusted_help'), full: true };
   const mount = dev => runAction({ action: 'storage.mount', title: `${t('sto.mount')}: ${dev.path}`, iconName: 'folder', submitLabel: t('sto.mount'), fixed: { device: dev.path },
-    values: { mountpoint: `/mnt/lac-test-${dev.name}`, fstype: 'auto', readonly: false },
+    values: { mountpoint: `/mnt/lac-test-${dev.name}`, fstype: 'auto', readonly: false, trusted: false },
     fields: [{ name: 'mountpoint', label: t('sto.mountpoint'), required: true, full: true }, { name: 'fstype', label: t('sto.fstype'), type: 'select', options: ['auto', 'ext4', 'vfat', 'xfs', 'btrfs', 'ntfs', 'exfat', 'iso9660'].map(x => ({ value: x, label: x })) },
-      { name: 'readonly', label: t('sto.readonly'), type: 'checkbox' }] });
+      { name: 'readonly', label: t('sto.readonly'), type: 'checkbox' }, trusted] });
   const umount = mp => runAction({ action: 'storage.umount', title: `${t('sto.umount')}: ${mp}`, iconName: 'eject', submitLabel: t('sto.umount'), fixed: { mountpoint: mp } });
   const format = dev => runAction({ action: 'storage.format', title: `${t('sto.format')}: ${dev.path}`, iconName: 'alert', submitLabel: t('sto.format'), fixed: { device: dev.path },
     intro: h('span.badge.err', icon('alert', 'sm'), t('sto.format_warn')), values: { fstype: 'ext4', label: 'lactest' },
@@ -141,7 +144,7 @@ export async function render(root, ctx) {
         { key: 'options', label: t('options'), render: m => h('span.mono.tiny.muted', { style: { overflowWrap: 'anywhere' } }, (m.options || '').replaceAll(',', ',\u200b')) },
         { key: '', label: '', cls: 'actions', render: m => userMount(m.target) ? h('div.row', { style: { gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap' } },
           !(d.fstab || []).some(e => e.target === m.target) && m.source.startsWith('/dev/') ? h('button.btn.sm', { onclick: () => runAction({ action: 'storage.fstab_add', title: `${t('sto.fstab_add')}: ${m.target}`,
-            iconName: 'save', fixed: { device: m.source.replace(/\[.*$/, ''), mountpoint: m.target }, fields: [{ name: 'readonly', label: t('sto.ro'), type: 'checkbox' }], values: { readonly: false } }).then(load) }, t('sto.fstab_add')) : null,
+            iconName: 'save', fixed: { device: m.source.replace(/\[.*$/, ''), mountpoint: m.target }, fields: [{ name: 'readonly', label: t('sto.ro'), type: 'checkbox' }, trusted], values: { readonly: false, trusted: false } }).then(load) }, t('sto.fstab_add')) : null,
           h('button.btn.sm', { onclick: () => umount(m.target) }, icon('eject', 'sm'), t('sto.umount'))) : '' }] }).el),
         h('div', { style: { height: '14px' } }),
         card('/etc/fstab', h('div.stack', { style: { gap: '8px' } }, h('div.small.muted', t('sto.fstab_desc')),

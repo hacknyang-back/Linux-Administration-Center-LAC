@@ -2,7 +2,7 @@
 
 ```
  Browser (vanilla JS SPA, xterm.js)          Terminal (Textual TUI)
-        │ HTTPS-less localhost, cookie+CSRF          │
+        │ HTTPS-less localhost, cookie+token         │
         ▼                                            ▼
  lac.web (FastAPI/uvicorn, runs as the app user)      lac.tui (runs as the app user)
         │   reads: lac.core.queries ─────┐           │
@@ -37,20 +37,37 @@
   be presented again), logs to syslog (auth). `ping` returns `core_version` (sha256 of the core sources)
   so the UI can tell when the installed helper is outdated.
 - **Rollback** (`lac.core.rollback`): network/firewall actions compute the inverse action *before*
-  changing anything; after success a timer (default 60 s, persisted under the state dir, recovered on
-  restart) reverts unless the user confirms.
+  changing anything, and write it down under the state dir before the change. The time (default 60 s) counts from the END of the
+  change; then a timer reverts unless the user confirms. The file stays until the restore is done. A restarted LAC gives an unfinished
+  change its whole time again, and `python -m lac way-back` (one small process per change, `rollback.watch`) runs the restore when LAC
+  was killed and nobody starts it. `flock` on the file lets only one of them do it.
+  **UFW rules** are not computed back: root copies `user.rules` and `user6.rules` to `/var/lib/lac-ufw/<id>/` right before the change
+  and right after it (`firewall.rules_restore` puts the first copy back and loads it). A file that is neither copy was changed by
+  somebody else: exit 93, nothing is overwritten.
   **Remote targets (Phase 4):** the timer cannot live on the manager — a firewall/network change may cut the very SSH
   connection the manager would use to revert. The runner therefore arms the restore ON THE TARGET first:
-  `systemd-run --unit=lac-rollback-<id> --on-active=<N>s -- <restore argv>` (Ansible `command` module, `--become`),
-  then runs the change. Keep = `systemctl stop <unit>.timer`, revert now = `systemctl start <unit>.service` (both on
-  the target); no answer = the target's systemd runs the restore by itself. The manager only records the item
-  (`state/rollbacks/<id>.json` with `remote`, `unit`); it is kept even when the run "fails" (a change that cuts SSH
-  looks like a failed verification) and dropped 30 s after the deadline. The restore plan must be argv-only without
+  `systemd-run --unit=lac-rollback-<id> --on-active=<N+600>s -- <restore argv>` (Ansible `command` module, `--become`),
+  for a change that is cut off. Then each step of the change runs inside `COUNT` (`lac/core/runner.py`): it does nothing when that
+  timer is gone, and after the last step, or a failed one, it starts `<unit>-now.timer` with N seconds. Keep = stop both timers, revert
+  now = start `<unit>.service` and wait for it (all on the target); no answer = the target's systemd runs the restore by itself. The
+  manager only records the item (`state/rollbacks/<id>.json` with `remote`, `unit`), before the change; it is kept even when the run
+  "fails" (a change that cuts SSH looks like a failed verification). After the deadline LAC asks the target how it ended (`ASK`):
+  restored, failed, changed elsewhere, or unknown (the target was started again: transient timers do not survive that). The restore plan must be argv-only without
   stdin (several steps are joined into one `sh -c "a && b"` of `shlex`-quoted argv); otherwise the action is
   `unsupported` remotely. The preview shows the arm step first.
 - **Auth**: one LAC admin (scrypt n=2^15), server-side sessions (sha256 of token), HttpOnly+SameSite=Strict
-  cookie, CSRF header on all mutating calls, 5 failures/15 min → 5 min lock, Host allow-list (DNS
-  rebinding), CSP. The web terminal needs a one-time ticket obtained by re-entering the password.
+  cookie plus the session's token (`X-CSRF-Token`) on every `/api/` call except `/api/session`, `/api/login` and `/api/setup`: a
+  browser sends the cookie to every program on 127.0.0.1, whatever its port; the token is given out once, in the answer to the
+  login, and lives in the page's localStorage, which belongs to one port. 5 failures/15 min → 5 min lock (an attempt counts before
+  it is checked), two password checks at once (`PasswordGate`), body limits (`lac/web/bodylimit.py`), silent connections closed
+  after 20 s (`lac/web/conns.py`), Host allow-list (DNS rebinding), CSP. The web terminal needs a one-time ticket obtained by
+  re-entering the password and closes at once after a logout or a password change.
+- **First set-up**: every account of the machine can reach 127.0.0.1, so `/api/setup` asks for a one-time code from a 0600 file in
+  the data directory (`./run.sh setup-code`). It is printed on a terminal only, never to the journal.
+- **Whose port is it**: `./run.sh start`, `status` and `update` accept an answer only from a listening socket of this account
+  (`lac/portcheck.py`, `/proc/net/tcp`); another account's program could show a page that looks like LAC's.
+- **Web terminal I/O**: the PTY is non-blocking; input waits in an ordered buffer (1 MiB, then the browser waits) so that a program
+  that does not read its input cannot stop the event loop that serves every page.
 - **Core is stdlib-only**, so the root helper never imports third-party code. pyzipper/py7zr are
   imported lazily and are used only by unprivileged archive actions (not allowed in the helper).
 - **Frontend**: ES modules, no build step; `h()` hyperscript; `t()` i18n with `[en, ko]` pairs per key;

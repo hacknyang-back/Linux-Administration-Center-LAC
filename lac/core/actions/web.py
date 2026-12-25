@@ -15,8 +15,10 @@ import re
 
 from .. import confblocks, managed
 from .. import validators as V
+from ..queries import ops as OPS
 from ..registry import Action, Check, Guard, Param, Step, T, register
 from ..remote import ansible_step, command_step, root_argv, same_argv
+from .common import config_path
 from .nfs import SYSTEM
 
 AVAIL, ENABLED = "/etc/nginx/sites-available", "/etc/nginx/sites-enabled"
@@ -102,13 +104,13 @@ def _server_names(v, ctx):
 def _root(v, ctx):
     if not v:
         return ""
-    v = V.abs_path(v, "root").rstrip("/")
+    v = config_path(v, "root").rstrip("/")
     try:
         ok = ctx.executor.stat(v)["type"] == "dir"
     except OSError:
         ok = False
-    if not ok or v in SYSTEM or " " in v:
-        raise V.ValidationError("root", f"{v}: an existing, non-system directory without spaces")
+    if not ok or v in SYSTEM:
+        raise V.ValidationError("root", f"{v}: an existing, non-system directory")
     return v
 
 
@@ -123,13 +125,15 @@ def port_guard(ctx, port: int, daemon: str) -> list[Guard]:
     the site is written and enabled, and the next restart of the server fails. Owner names need root (the helper, or
     `sudo -n` on a remote server); when they cannot be read, nothing is claimed here and the helper decides at run time."""
     r = ctx.executor.run(root_argv(ctx, ["ss", "-Htlnp", f"sport = :{port}"]))
-    names = sorted(set(re.findall(r'\("([^"]+)"', r.stdout))) if not r.returncode else []
-    if not names or daemon in names:
+    owners = [OPS.ss_owners(ln) for ln in r.stdout.splitlines()] if not r.returncode else []
+    names = sorted({p["name"] for o in owners for p in o or []})
+    if daemon in names or not names and None not in owners:
         return []
-    who = ", ".join(names)
+    odd = T("a program whose name cannot be read", "이름을 알 수 없는 프로그램") if None in owners else None
+    who, ko = (", ".join(names + ([odd[x]] if odd else [])) for x in ("en", "ko"))
     return [Guard("deny", T(f"Port {port} is already used by {who}: {daemon} cannot open it (a reload would still report success, "
                             f"and the next restart of {daemon} would fail). Choose another port.",
-                            f"{port} 포트는 이미 {who} 이(가) 사용 중이라 {daemon} 이(가) 열 수 없습니다 (reload 는 성공으로 보이지만 "
+                            f"{port} 포트는 이미 {ko} 이(가) 사용 중이라 {daemon} 이(가) 열 수 없습니다 (reload 는 성공으로 보이지만 "
                             f"{daemon} 의 다음 재시작이 실패합니다). 다른 포트를 고르세요."))]
 
 

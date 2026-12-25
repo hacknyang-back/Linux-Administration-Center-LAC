@@ -7,6 +7,7 @@ addStrings({
   'pkg.sources': ['Sources', '저장소'], 'pkg.src_file': ['File', '파일'], 'pkg.src_on': ['on', '사용'], 'pkg.src_off': ['commented out', '주석 처리됨'],
   'pkg.src_missing': ['no index', '색인 없음'], 'pkg.src_missing_tip': ['apt has no package index for this component (apt-get indextargets): the archive does not publish it for this suite, or apt update has not run since the line was added.', 'apt 에 이 구성요소의 패키지 색인이 없습니다 (apt-get indextargets): 저장소가 이 배포판에 제공하지 않거나, 줄을 추가한 뒤 apt update 를 하지 않았습니다.'],
   'pkg.src_suite': ['Suite', '배포판 (suite)'], 'pkg.src_comp': ['Components', '구성요소'], 'pkg.src_global': ['any trusted key', '신뢰된 모든 키'],
+  'pkg.src_unchecked': ['signature not checked', '서명을 확인하지 않음'], 'pkg.src_unchecked_tip': ['Trusted: yes or Allow-Insecure: yes. apt installs from this source even without a valid signature: whoever controls the server or the way to it decides what runs here as root.', 'Trusted: yes 또는 Allow-Insecure: yes 입니다. 올바른 서명이 없어도 이 저장소에서 설치합니다. 그 서버나 중간 경로를 가진 사람이 여기서 root 로 실행될 내용을 정할 수 있습니다.'],
   'pkg.src_help': ['apt update downloads the package lists of every enabled source. A source without Signed-By accepts any key in /etc/apt/trusted.gpg(.d); third-party repositories should name their own key. One-line format in *.list, deb822 stanzas in *.sources (sources.list(5)).',
     'apt update 는 사용 중인 모든 저장소의 패키지 목록을 받습니다. Signed-By 가 없는 저장소는 /etc/apt/trusted.gpg(.d) 의 어떤 키든 받아들이므로, 외부 저장소는 자기 키를 지정해야 합니다. *.list 는 한 줄 형식, *.sources 는 deb822 형식입니다 (sources.list(5)).'],
   'pkg.verify': ['Files vs. package', '파일 · 패키지 비교'], 'pkg.verify_ok': ['All files match the package', '모든 파일이 패키지와 같음'],
@@ -58,7 +59,7 @@ export async function render(root, ctx) {
         { key: 'types', label: t('type'), render: r => list(r.types) },
         { key: 'uris', label: 'URI', render: r => h('span.mono.small', { style: { overflowWrap: 'anywhere' } }, r.uris.join(' ')) },
         { key: 'suites', label: t('pkg.src_suite'), render: r => list(r.suites) }, { key: 'components', label: t('pkg.src_comp'), render: r => h('div', list(r.components), (r.missing || []).length ? h('div', h('span.badge.warn', { title: t('pkg.src_missing_tip') }, `${t('pkg.src_missing')}: ${r.missing.join(' ')}`)) : null) },
-        { key: 'signed_by', label: 'Signed-By', render: r => r.signed_by ? h('span.mono.tiny', { style: { overflowWrap: 'anywhere' } }, r.signed_by) : h('span.muted.small', t('pkg.src_global')) }] }).el),
+        { key: 'signed_by', label: 'Signed-By', render: r => r.unchecked ? h('span.badge.err', { title: t('pkg.src_unchecked_tip') }, t('pkg.src_unchecked')) : r.signed_by ? h('span.mono.tiny', { style: { overflowWrap: 'anywhere' } }, r.signed_by) : h('span.muted.small', t('pkg.src_global')) }] }).el),
         h('div.muted.small', { style: { marginTop: '10px' } }, t('pkg.src_help')), sourceLine(d._source));
       return;
     }

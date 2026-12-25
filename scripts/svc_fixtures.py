@@ -977,7 +977,7 @@ def picker_checks(open_page, settle, check, out, text):
     f = {**me, "path": "/srv/lac-test/site.conf", "name": "site.conf", "type": "file", "size": 3, "mode_octal": "0640", "mode_symbolic": "-rw-r-----"}
     listing = {"path": "/srv/lac-test", "parent": "/srv", "self": me, "entries": [f], "_source": [], "server": {"name": "fixture", "remote": False}}
     pg = open_page("#/dashboard", [("**/api/files?*", listing)])
-    pg.evaluate("import('/static/js/files.js').then(m => { m.pickPath({ mode: 'file', start: '/srv/lac-test/' }); })")   # what every path field calls
+    pg.evaluate("import('/ui/js/files.js').then(m => { m.pickPath({ mode: 'file', start: '/srv/lac-test/' }); })")   # what every path field calls
     pg.wait_for_selector(".modal .ex-table tbody tr")
     m = pg.locator(".modal .ex-table").inner_text()
     check("picker: the file chooser shows the permission column (rwx and octal)", "-rw-r-----" in m and "0640" in m, m[:300])

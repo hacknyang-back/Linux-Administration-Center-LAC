@@ -49,3 +49,37 @@ def test_bulk_action_runs_only_what_was_previewed():
     assert node(BULK.replace("EDIT", edit)) == [], "changed after the preview: nothing may run until it is previewed again"
     runs = node(BULK.replace("EDIT", ""))
     assert len(runs) == 1 and runs[0][0].endswith("/service.restart/run") and runs[0][1]["args"] == {"unit": "nginx.service"}
+
+
+API = """
+const seen = []; const answers = ANSWERS;
+globalThis.fetch = async (u, o) => { seen.push([o.method, u, o.headers['X-CSRF-Token'] ?? null]); const [status, body, then] = answers.shift();
+  if (then) then(); return { ok: status < 300, status, statusText: '', json: async () => body }; };
+await import(DOM); const { api, setCsrf } = await import(JS + '/api.js'); let out = 0; window.dispatchEvent = () => { out++; };
+const quiet = p => p.catch(e => e.status);
+BODY
+console.log(JSON.stringify({ seen, out, kept: localStorage.getItem('lac.csrf') ?? null }));"""
+
+
+def api_js(answers, body):
+    return node(API.replace("ANSWERS", answers).replace("BODY", body))
+
+
+def test_the_page_sends_its_token_with_reading_calls_too():
+    r = api_js("[[200, {}], [200, {}]]", "setCsrf('T1'); await api.get('/api/users'); await api.post('/api/x');")
+    assert r["seen"] == [["GET", "/api/users", "T1"], ["POST", "/api/x", "T1"]] and r["kept"] == "T1"
+
+
+def test_logout_and_password_change_forget_the_token():
+    for path in ("/api/logout", "/api/password"):
+        assert api_js("[[200, {}]]", f"setCsrf('T1'); await api.post('{path}');")["kept"] is None
+    assert api_js("[[403, { detail: 'current password is wrong' }]]", "setCsrf('T1'); await quiet(api.post('/api/password'));")["kept"] == "T1"
+
+
+def test_a_sign_in_in_another_tab_is_taken_over_and_an_ended_session_is_noticed():
+    r = api_js("[[403, { detail: 'csrf' }, () => localStorage.setItem('lac.csrf', 'T2')], [200, {}]]", "setCsrf('T1'); await api.get('/api/users');")
+    assert [s[2] for s in r["seen"]] == ["T1", "T2"] and r["out"] == 0 and r["kept"] == "T2"
+    r = api_js("[[403, { detail: 'csrf' }]]", "await quiet(api.get('/api/users'));")          # a cookie but no token: sign in, and no endless loop
+    assert len(r["seen"]) == 1 and r["out"] == 1
+    r = api_js("[[401, {}, () => localStorage.setItem('lac.csrf', 'T2')]]", "setCsrf('T1'); await quiet(api.get('/api/users'));")
+    assert r["kept"] == "T2"                                                                       # a late answer does not remove the other tab's token

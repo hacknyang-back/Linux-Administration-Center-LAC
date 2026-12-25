@@ -3,7 +3,7 @@
 
 usage: .venv/bin/python scripts/verify_fstab.py SERVER_NAME
 
-ext4 loop image mounted through LAC → storage.fstab_add writes 'UUID=… DIR ext4 defaults,nofail 0 2' (findmnt --verify on the
+ext4 loop image mounted through LAC → storage.fstab_add writes 'UUID=… DIR ext4 defaults,nosuid,nodev,nofail 0 2' (findmnt --verify on the
 candidate, daemon-reload); the panel lists it with the LAC badge; again → no_change. The line really works: umount, then a
 plain `mount DIR` (looks DIR up in fstab) mounts the same UUID; systemd has a .mount unit for it. Refusals: a mount point
 that has a hand-written fstab line, a device without a filesystem. A hand-made syntax error in fstab makes the next
@@ -52,7 +52,7 @@ def main():
 
     print("\n== add")
     r = do(T, "storage.fstab_add", {"device": LOOP, "mountpoint": MP}, "success", confirm=True)
-    check("line written as UUID=… nofail", f"UUID={uuid}  {MP}  ext4  defaults,nofail  0  2" in fstab())
+    check("line written as UUID=… nosuid,nodev,nofail", f"UUID={uuid}  {MP}  ext4  defaults,nosuid,nodev,nofail  0  2" in fstab())
     check("findmnt --verify was the candidate check", any("findmnt" in s["display"] and "verify" in s["display"] for s in r["steps"]))
     e = next((x for x in panel() if x["target"] == MP), {})
     check("panel lists it with the LAC badge", e.get("lac") and e.get("source") == f"UUID={uuid}", str(e))

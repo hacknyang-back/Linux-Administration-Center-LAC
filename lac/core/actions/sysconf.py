@@ -8,6 +8,7 @@ LAC value is the one that wins at boot; the page shows every other file that set
 from __future__ import annotations
 
 import re
+import shlex
 
 from .. import managed
 from .. import validators as V
@@ -51,7 +52,7 @@ def conf_files(ex) -> list[str]:
         except OSError:
             pass
     files = [names[n] for n in sorted(names)]
-    return files + (["/etc/sysctl.conf"] if "99-sysctl.conf" not in names else [])
+    return few(ex, files) + (["/etc/sysctl.conf"] if "99-sysctl.conf" not in names else [])
 
 
 def settings(ex) -> list[dict]:
@@ -144,7 +145,7 @@ register(Action(
                                  lambda r: _same(r.stdout, a["value"]))]
     + ([Check(T(f"{LAC_FILE} has {a['key']}", f"{LAC_FILE} 에 {a['key']}"), ["grep", "-x", f"{a['key']} = {a['value']}", LAC_FILE],
               lambda r: r.returncode == 0)] if a["persist"] else []),
-    cli=lambda a: [f"sudo sysctl -w {a['key']}={a['value']}"] + ([f"echo '{a['key']} = {a['value']}' | sudo tee -a {LAC_FILE}", "sudo sysctl --system"] if a["persist"] else [])
+    cli=lambda a: ["sudo sysctl -w " + shlex.quote(f"{a['key']}={a['value']}")] + ([f"echo {shlex.quote(a['key'] + ' = ' + str(a['value']))} | sudo tee -a {LAC_FILE}", "sudo sysctl --system"] if a["persist"] else [])
     + [f"sysctl {a['key']}"],
 ))
 

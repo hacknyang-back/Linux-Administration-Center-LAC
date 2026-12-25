@@ -23,6 +23,7 @@ import httpx
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from scripts.first_setup import first_admin  # noqa: E402
 PORT = 8014
 URL = f"http://127.0.0.1:{PORT}"
 MARK = "LACWIRE" + secrets.token_hex(5)
@@ -59,7 +60,7 @@ def main():
                 time.sleep(0.5)
         c = httpx.Client(base_url=URL, timeout=60)
         pw = MARK + "-Admin1"
-        c.headers["X-CSRF-Token"] = c.post("/api/setup", json={"username": "admin", "password": pw}).json()["csrf"]
+        first_admin(c, pw, data).raise_for_status()
         for p in ("/api/session", "/api/dashboard", "/api/users", "/api/services", "/api/audit"):
             c.get(p)
         c.post("/api/terminal/ticket", json={"password": pw})

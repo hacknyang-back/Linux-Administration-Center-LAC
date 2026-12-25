@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import re
 import secrets
+import shlex
 
 from .. import policy
 from .. import textfile as TF
@@ -281,9 +282,9 @@ def _verify(a, ctx):
 
 
 def _cli(a):
-    p = a["path"]
-    edit = f"sudoedit {p}" if TF.classify(p)["level"] == "system_edit" else f"vi {p}"
-    return [f"cp -a -- {p} {p}.bak", edit, f"diff -u {p}.bak {p}"]
+    p, bak = shlex.quote(a["path"]), shlex.quote(a["path"] + ".bak")
+    edit = f"sudoedit -- {p}" if TF.classify(a["path"])["level"] == "system_edit" else f"vi -- {p}"
+    return [f"cp -a -- {p} {bak}", edit, f"diff -u -- {bak} {p}"]
 
 
 register(Action(

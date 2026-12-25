@@ -3,7 +3,7 @@
 
 usage: LAC_URL=http://127.0.0.1:18710 LAC_USER=admin LAC_PASS=... .venv/bin/python scripts/screenshots.py OUTDIR [page ...]
 Default variants: ko-light-1440, en-dark-1440 (NARROW=1 adds ko-light-390). Full matrix (light/dark = classic design):
-  MODES=light,dark,ember,ember-dark,orbit,orbit-dark LANGS=ko,en WIDTHS=1440,820,390   (any of the three; missing ones default to light / ko / 1440)
+  MODES=light,dark,ember,ember-dark,arena,arena-dark,dense,dense-dark,orbit,orbit-dark LANGS=ko,en WIDTHS=1440,820,390   (any of the three; missing ones default to light / ko / 1440)
 The page name `login` is the signed-out screen. FULL=1 = whole page, WAIT=ms per page.
 """
 import os
@@ -11,6 +11,8 @@ import sys
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+
+from first_setup import setup_code
 
 URL = os.environ.get("LAC_URL", "http://127.0.0.1:18710")
 USER = os.environ.get("LAC_USER", "admin")
@@ -23,9 +25,9 @@ HEIGHTS = {1440: 900, 820: 1180, 390: 844}
 
 
 def split_mode(mode):
-    """light | dark = the classic design; ember, ember-dark, orbit, orbit-dark = the new designs -> (design, brightness)"""
+    """light | dark = the classic design; ember, arena, dense, orbit, each also with -dark -> (design, brightness)"""
     name, _, dark = mode.partition("-")
-    return (name, "dark" if dark else "light") if name in ("ember", "orbit") else ("classic", mode)
+    return (name, "dark" if dark else "light") if name in ("ember", "classic", "arena", "dense", "orbit") else ("classic", mode)
 
 
 def set_mode(page, lang, mode):
@@ -38,15 +40,16 @@ def login(page, lang, theme):
     page.goto(URL + "/")
     set_mode(page, lang, theme)
     page.goto(URL + "/")
-    page.wait_for_selector("form, .app", timeout=10000)
+    page.wait_for_selector("form, .main", timeout=10000)
     if page.query_selector("form"):
         inputs = page.query_selector_all("form input")
         inputs[0].fill(USER)
         inputs[1].fill(PASS)
         if len(inputs) > 2:
             inputs[2].fill(PASS)
+            inputs[3].fill(setup_code())        # needs the LAC_DATA_DIR of the LAC at LAC_URL
         page.click("form button[type=submit]")
-        page.wait_for_selector(".app", timeout=10000)
+        page.wait_for_selector(".main", timeout=10000)
 
 
 def main():

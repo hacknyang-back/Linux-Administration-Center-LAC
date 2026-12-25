@@ -3,7 +3,7 @@ import { t, addStrings } from '../i18n.js';
 import { h, clear, icon, fmt, bar, card, sourceLine, statusBadge } from '../ui.js';
 import { lineChart } from '../chart.js';
 import { quick } from '../actions.js';
-import { THRESHOLDS, CPU_WINDOW, usageState, sustained, gauge } from '../../hn/hn-gauge.js';
+import { THRESHOLDS, CPU_WINDOW, usageState, sustained, gauge } from '../../hsf/dist/hn-foundation.esm.js';
 import { getDesign } from '../theme.js';
 import { every } from '../visible.js';
 import { emberView, orbitView } from './dashboard-views.js';
@@ -60,7 +60,7 @@ function classicView(root, ctx) {
   const heroTitle = h('h1'), heroMeta = h('div.h-meta'), heroTop = h('div.h-top');
   const q = (href, ic, key) => h('a', { href }, icon(ic), t(key));
   root.append(h('section.dash-hero',
-    h('img.hero-mascot', { src: '/static/img/prompt-176.png', width: 72, height: 72, alt: 'Prompt', title: 'Prompt', draggable: 'false' }),
+    h('img.hero-mascot', { src: '/ui/img/prompt-176.png', width: 72, height: 72, alt: 'Prompt', title: 'Prompt', draggable: 'false' }),
     h('div', heroTop, heroTitle, heroMeta),
     h('div.quick', { 'aria-label': t('dash.quick') }, q('#/users?new=1', 'user', 'dash.q_user'), q('#/terminal', 'terminal', 'dash.q_term'), q('#/services', 'server', 'dash.q_svc'),
       q('#/firewall', 'shield', 'dash.q_fw'), q('#/logs', 'logs', 'dash.q_logs'), q('#/backup', 'save', 'dash.q_backup'))));
@@ -149,14 +149,15 @@ function classicView(root, ctx) {
   };
 }
 
-const VIEWS = { classic: classicView, ember: emberView, orbit: orbitView };
+// Arena is drawn on Ember's composition and One screen on Classic's: between those two nothing is built again, the charts only take the new colours
+const VIEWS = { classic: classicView, dense: classicView, ember: emberView, arena: emberView, orbit: orbitView };
 export async function render(root, ctx) {
   const cpuHist = [];   // recent CPU samples (2 s apart) for the sustained-average state
-  let d = null, hist = [], items = null, view = null, last = 0, liveEl = null, live = true, gone = false;
+  let d = null, hist = [], items = null, view = null, drawn = null, last = 0, liveEl = null, live = true, gone = false;
   const now = () => hist[hist.length - 1];
   function build() {
     view?.destroy();
-    view = VIEWS[getDesign()](clear(root), ctx);
+    view = (drawn = VIEWS[getDesign()])(clear(root), ctx);
     if (!d) return;
     liveEl = h('span');
     view.full(d, hist, liveEl);
@@ -213,5 +214,5 @@ export async function render(root, ctx) {
   const stopFull = every(30000, refull, { onShow: false });
   const redraw = () => view.redraw();
   window.addEventListener('lac:theme', redraw);
-  return { refresh: full, redesign: build, destroy() { gone = true; stopPoll(); stopFull(); window.removeEventListener('lac:theme', redraw); view.destroy(); } };
+  return { refresh: full, redesign() { if (drawn !== VIEWS[getDesign()]) build(); }, destroy() { gone = true; stopPoll(); stopFull(); window.removeEventListener('lac:theme', redraw); view.destroy(); } };
 }

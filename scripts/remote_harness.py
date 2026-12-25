@@ -24,6 +24,7 @@ from lac.config import load_settings, settings  # noqa: E402
 from lac.core.executor import LocalExecutor  # noqa: E402
 from lac.core.inventory import Inventory, parse_keyscan  # noqa: E402
 from lac.core.remote import SSHExecutor  # noqa: E402
+from scripts.first_setup import first_admin  # noqa: E402
 
 NAME = sys.argv[1] if len(sys.argv) > 1 else sys.exit(__doc__)
 REAL = settings()
@@ -40,7 +41,7 @@ S = load_settings()
 S.helper_path = "/nonexistent/lac-helper"        # remote runs never use the local helper
 S.rollback_seconds = 60                          # short on-target auto-rollback window for the firewall tests
 c = TestClient(__import__("lac.web.app", fromlist=["create_app"]).create_app(S), base_url=f"http://127.0.0.1:{S.port}")
-c.headers["X-CSRF-Token"] = c.post("/api/setup", json={"username": "admin", "password": "Lac-Remote-Verify-1"}).json()["csrf"]
+first_admin(c, "Lac-Remote-Verify-1", tmp).raise_for_status()
 
 RESULTS, AUDITED = [], []
 FX = SSHExecutor(srv, real_inv, LocalExecutor(REAL.helper_path))
@@ -64,6 +65,9 @@ def add_server(name, user):
 
 def do(target, action, args, want, confirm=False, confirm_text=None, label=""):
     body = {"args": args, "confirm": confirm or bool(confirm_text), "confirm_text": confirm_text}
+    if body["confirm"]:       # as the dialog does: say which warnings the yes is for
+        shown = c.post(f"/api/actions/{action}/preview", json={"args": args}, headers={"X-LAC-Target": str(target)}).json()
+        body["seen"] = [g["id"] for g in shown.get("guards", [])]
     r = c.post(f"/api/actions/{action}/run", json=body, headers={"X-LAC-Target": str(target)}).json()
     st = r.get("status")
     ok = st in (want if isinstance(want, tuple) else (want,)) and (st not in ("success", "no_change") or r.get("verified") is not False)

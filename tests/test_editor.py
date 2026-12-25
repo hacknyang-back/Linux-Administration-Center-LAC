@@ -19,6 +19,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from lac.core import textfile as TF
+from scripts.first_setup import first_admin
 
 ROOT = Path(__file__).resolve().parent.parent
 USER = getpass.getuser()
@@ -31,8 +32,7 @@ def client(tmp_data):
     s = load_settings()
     s.helper_path = "/nonexistent/lac-helper"
     c = TestClient(create_app(s), base_url=f"http://127.0.0.1:{s.port}")
-    r = c.post("/api/setup", json={"username": "admin", "password": "Test-Password-1"})
-    c.headers["X-CSRF-Token"] = r.json()["csrf"]
+    assert first_admin(c, "Test-Password-1").status_code == 200
     c.lac_data = s.data_dir
     return c
 
@@ -330,7 +330,9 @@ def test_other_accounts_and_system_files_are_not_written(client, tmp_path):
     assert r["status"] == "failed" and "read-only" in r["message"]
     if os.path.exists("/etc/ssh/sshd_config") and op(client, "/etc/ssh/sshd_config").get("content") is not None:
         d = op(client, "/etc/ssh/sshd_config")
-        r = save(client, d, d["content"] + "# x\n", confirm=True, confirm_text="sshd_config")
+        new = d["content"] + "# x\n"
+        shown = client.post("/api/actions/file.save_text/preview", json={"args": {"path": d["path"], "content": new, "expect": d["version"], "host": d["node"]}}).json()
+        r = save(client, d, new, confirm=True, confirm_text="sshd_config", seen=[g["id"] for g in shown["guards"]])
         assert r["status"] == "permission_required"          # needs the root helper; never written as the LAC account
 
 
@@ -357,7 +359,7 @@ def test_editor_needs_login(tmp_data):
     s = load_settings()
     c = TestClient(create_app(s), base_url=f"http://127.0.0.1:{s.port}")
     assert c.get("/api/editor/open", params={"path": "/etc/hostname"}).status_code == 401
-    assert c.post("/api/editor/check", json={"path": "/tmp/a.json", "content": "{}"}).status_code == 403
+    assert c.post("/api/editor/check", json={"path": "/tmp/a.json", "content": "{}"}).status_code == 401
 
 
 def test_save_does_not_touch_services(client, tmp_path):
