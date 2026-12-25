@@ -486,7 +486,7 @@ def test_terminal_does_not_store_what_the_browser_does_not_take(tmp_path):
     shell.write_text(f"#!/bin/sh\nstty raw\ntouch {began}\nhead -c {size} /dev/zero\ntouch {done}\n")
     shell.chmod(0o755)
     state = SimpleNamespace(executor=LocalExecutor("/nonexistent"), audit=SimpleNamespace(record=lambda *a: None),
-                            settings=SimpleNamespace(app_user="u", terminal_idle_minutes=5), auth=SimpleNamespace(get_session=lambda c: True))
+                            settings=SimpleNamespace(app_user="u", terminal_idle_minutes=5), auth=SimpleNamespace(get_session=lambda c, idle=0: True))
 
     async def go():
         ws = SlowBrowser()

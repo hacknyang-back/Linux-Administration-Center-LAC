@@ -242,7 +242,9 @@ class AuthStore:
                              (_h(token), username, csrf, now, now, now + self.session_seconds, ip, ua[:200], username, pw_hash)).rowcount
         return (token, csrf) if made == 1 else None
 
-    def get_session(self, token: str | None) -> dict | None:
+    def get_session(self, token: str | None, idle: float = 0) -> dict | None:
+        """idle: seconds since a person last used what asks. A page that refreshes itself keeps asking on an unattended screen, so a
+        session lives from the last use and not from the last question."""
         if not token:
             return None
         now = time.time()
@@ -253,8 +255,9 @@ class AuthStore:
             if row["expires"] < now or now - row["last_seen"] > self.idle_seconds:
                 c.execute("DELETE FROM sessions WHERE token_hash = ?", (_h(token),))
                 return None
-            if now - row["last_seen"] > 30:
-                c.execute("UPDATE sessions SET last_seen = ? WHERE token_hash = ?", (now, _h(token)))
+            used = now - max(idle, 0)
+            if used - row["last_seen"] > 30:
+                c.execute("UPDATE sessions SET last_seen = ? WHERE token_hash = ? AND last_seen < ?", (used, _h(token), used))
         return dict(row)
 
     def delete_all_sessions(self) -> None:

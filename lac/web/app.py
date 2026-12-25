@@ -49,6 +49,7 @@ COOKIE = "lac_session"
 MOVED_JS = "/static/js/moved.js"
 PREVIEW_SECONDS = 45          # how long one preview may go on asking a managed server
 TARGET_HEADER = "x-lac-target"
+IDLE_HEADER = "x-lac-idle"          # LAC's page: seconds since somebody last typed, clicked, touched or turned the wheel there
 NO_TOKEN = ("/api/session", "/api/login", "/api/setup")        # everything else under /api/ needs the session's token as well
 # With a remote target selected, only these API paths may run; they read through ex_for()/runner_for().
 # Everything else answers 409 so the manager's own data is never shown as a remote server's.
@@ -114,7 +115,10 @@ def create_app(s: Settings | None = None) -> FastAPI:
     allowed_hosts = {f"127.0.0.1:{s.port}", "127.0.0.1", *s.allowed_hosts}
 
     def session_of(request: Request) -> dict | None:
-        return st.auth.get_session(request.cookies.get(COOKIE))
+        """Without the header (a script that calls the API) the call itself is use. An odd value is not: it proves nothing."""
+        said = request.headers.get(IDLE_HEADER)
+        idle = 0 if said is None else int(said) if re.fullmatch(r"[0-9]{1,12}", said) else float("inf")
+        return st.auth.get_session(request.cookies.get(COOKIE), idle)
 
     def has_token(request: Request, sess: dict) -> bool:
         return hmac.compare_digest(request.headers.get("x-csrf-token", "").encode(), sess["csrf"].encode())

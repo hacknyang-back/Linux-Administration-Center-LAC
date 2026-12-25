@@ -18,13 +18,19 @@ export const getTarget = () => target;
 export const setTarget = v => { target = String(v || 'local'); sessionStorage.setItem(TKEY, target); localStorage.setItem(TKEY, target); };
 export class ApiError extends Error { constructor(status, detail, reason = '') { super(detail); this.status = status; this.detail = detail; this.reason = reason; } }
 
+// Two hours without use end the session, and a page that refreshes itself is not use: every call says how long ago a person did something
+// here. Pointer movements do not count, because a browser reports them also when the page moves below a pointer that lies still.
+let used = Date.now();
+for (const e of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(e, () => { used = Date.now(); }, { capture: true, passive: true });
+const idle = () => Math.max(0, Math.round((Date.now() - used) / 1000));
+
 // A call that is not pinned belongs to the server that was selected when it was sent. If the selection changed before the
 // answer came, the answer is dropped (the promise never settles): it must not be painted under another server's name.
 const dropped = () => new Promise(() => {});
 
 async function req(method, url, body, pinned) {
   const target = pinned ?? getTarget();
-  const token = csrf(), headers = { 'X-LAC-Page': '2', 'X-LAC-Lang': getLang(), 'X-LAC-Target': target };
+  const token = csrf(), headers = { 'X-LAC-Page': '2', 'X-LAC-Lang': getLang(), 'X-LAC-Target': target, 'X-LAC-Idle': String(idle()) };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers['X-CSRF-Token'] = token;
   const r = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin' });

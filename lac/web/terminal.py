@@ -187,7 +187,7 @@ async def terminal_session(ws: WebSocket, state, user_info: dict, actor: str, re
             with contextlib.suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(wake.wait(), RECHECK)
             wake.clear()
-            if not state.auth.get_session(ws.cookies.get("lac_session")):
+            if not state.auth.get_session(ws.cookies.get("lac_session"), time.time() - last_input):
                 await ws.close(code=4401, reason="session expired")
                 return
             if typed.stuck():

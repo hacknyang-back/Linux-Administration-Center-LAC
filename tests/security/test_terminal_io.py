@@ -59,7 +59,7 @@ def lab(tmp_path):
             shell = str(f)
         state = SimpleNamespace(executor=LocalExecutor("/nonexistent"), audit=SimpleNamespace(record=lambda res, *a: records.append(res.title)), logged_in=True,
                                 settings=SimpleNamespace(app_user="u", terminal_idle_minutes=5))
-        state.auth = SimpleNamespace(get_session=lambda c: state.logged_in)
+        state.auth = SimpleNamespace(get_session=lambda c, idle=0: state.logged_in)
         return state, {"home": str(tmp_path), "shell": shell}
     make.records = records
     yield make
