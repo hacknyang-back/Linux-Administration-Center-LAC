@@ -37,7 +37,7 @@ function foundation(p) {
   const PREFIX = 'lac.frame';      // the frame keeps JSON, LAC a plain word: lac.nav stays the one that counts and is handed over here
   localStorage.setItem(`${PREFIX}.nav`, JSON.stringify(isFolded() ? 'rail' : 'full'));
   const shell = createShell(p.mount, {
-    brand: { family: 'HackNyang', name: 'LAC', mascot: { src: '/static/img/prompt-64.png', alt: 'Prompt' } },
+    brand: { family: 'HackNyang', name: 'LAC', mascot: { src: '/ui/img/prompt-64.png', alt: 'Prompt' } },
     nav: p.nav.map(sec => ({ id: sec.section, label: t(sec.section), icon: pic(SECTION_ICON[sec.section] || 'list'),
       items: sec.items.map(([id, ic]) => ({ id, label: t('nav.' + id), href: `#/${id}`, icon: pic(ic) })) })),
     target: { name: p.server.name, note: p.server.note, icon: pic(p.server.icon), onOpen: p.openTargets },
@@ -87,7 +87,7 @@ function orbit(p) {
   const nav = h('nav.nav', { 'aria-label': t('nav.sections'), onclick: e => { if (e.target.closest('a')) close(); } }, sections(p.nav, p.off));
   const app = h('div.app.shell-orbit', { class: isFolded() ? 'nav-collapsed' : '' },
     h('aside.sidebar',
-      h('div.brand', { title: 'HackNyang LAC — Prompt' }, h('img.logo-img', { src: '/static/img/prompt-64.png', width: 30, height: 30, alt: 'Prompt', draggable: 'false' }),
+      h('div.brand', { title: 'HackNyang LAC — Prompt' }, h('img.logo-img', { src: '/ui/img/prompt-64.png', width: 30, height: 30, alt: 'Prompt', draggable: 'false' }),
         h('div.wordmark', h('span.wm-a', 'HackNyang '), h('b', 'LAC'))),
       h('button.host-card', { onclick: p.openTargets, title: t('tg.title'), 'aria-label': t('tg.title'), class: sv.remote ? 'remote' : '' },
         h('span.hc-icon', icon(sv.icon, 'sm'), dot), h('span.hc-text', h('b', sv.name), h('small', sv.note)), icon('chevrons', 'sm')),

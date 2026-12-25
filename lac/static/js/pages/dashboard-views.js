@@ -84,7 +84,7 @@ function checkRows(checks) {
   });
 }
 const remoteBadge = ctx => ctx.target ? h('span.badge.accent', icon('globe', 'sm'), `ssh ${ctx.target.user}@${ctx.target.host}`) : null;
-const mascot = size => h('img.mascot', { src: '/static/img/prompt-176.png', width: size, height: size, alt: 'Prompt', title: 'Prompt', draggable: 'false' });
+const mascot = size => h('img.mascot', { src: '/ui/img/prompt-176.png', width: size, height: size, alt: 'Prompt', title: 'Prompt', draggable: 'false' });
 
 // ================================================================ ember
 export function emberView(root, ctx) {

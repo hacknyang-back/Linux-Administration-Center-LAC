@@ -555,9 +555,9 @@ def test_large_answers_are_compressed_and_identical(client):
 
 
 def test_static_files_are_compressed_but_fonts_and_images_are_not(client):
-    css = client.get("/static/css/app.css", headers={"Accept-Encoding": "gzip"})
+    css = client.get("/ui/css/app.css", headers={"Accept-Encoding": "gzip"})
     assert css.headers.get("content-encoding") == "gzip" and css.text == (ROOT / "lac/static/css/app.css").read_text()
-    for path in ("/static/vendor/fonts/JetBrainsMono-Regular.woff2", "/static/img/prompt-176.png"):
+    for path in ("/ui/vendor/fonts/JetBrainsMono-Regular.woff2", "/ui/img/prompt-176.png"):
         r = client.get(path, headers={"Accept-Encoding": "gzip"})
         assert r.status_code == 200 and "content-encoding" not in r.headers, path
 

@@ -38,7 +38,7 @@ const S = {
     assert.equal(p.html.dataset.theme, arg.theme || 'light');
     for (const k of ['lac.design', 'lac.preset', 'lac.theme', 'lac.nav', 'lac.nav.folded']) assert.equal(p.w.localStorage.getItem(k), before[k] ?? null, `${k} is as the person left it`);
     // only the chosen look is fetched
-    const files = { arena: ['/static/hsf/dist/skins/arena.css', '/static/css/skin-arena.css'], dense: ['/static/hsf/dist/skins/dense.css', '/static/css/skin-dense.css'], orbit: ['/static/css/orbit.css'] }[arg.want] || [];
+    const files = { arena: ['/ui/hsf/dist/skins/arena.css', '/ui/css/skin-arena.css'], dense: ['/ui/hsf/dist/skins/dense.css', '/ui/css/skin-dense.css'], orbit: ['/ui/css/orbit.css'] }[arg.want] || [];
     assert.deepEqual([...new Set(p.sheets)], files);
   },
   async switching() {                   // through all five and back; a half-filled form, its focus and its scroll position stay

@@ -70,7 +70,7 @@ addStrings({
 });
 
 let CMP = null;
-export const loadCM = () => CMP || (CMP = import('/static/vendor/codemirror/cm6.js'));
+export const loadCM = () => CMP || (CMP = import('/ui/vendor/codemirror/cm6.js'));
 
 const ACC = { direct: 'ok', helper: 'perm-req', remote: 'info', remote_sudo: 'perm-req', read_only: '', none: 'err' };
 const ACC_ICON = { direct: 'edit', helper: 'shield', remote: 'globe', remote_sudo: 'shield', read_only: 'eye', none: 'lock' };

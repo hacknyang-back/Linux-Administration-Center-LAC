@@ -17,9 +17,9 @@ const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(
 let libs = null;
 function loadLibs() {
   if (libs) return libs;
-  const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/static/vendor/xterm.css'; document.head.append(css);
+  const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/ui/vendor/xterm.css'; document.head.append(css);
   const script = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.append(s); });
-  libs = script('/static/vendor/xterm.js').then(() => script('/static/vendor/addon-fit.js'));
+  libs = script('/ui/vendor/xterm.js').then(() => script('/ui/vendor/addon-fit.js'));
   return libs;
 }
 

@@ -1,6 +1,7 @@
 """The way in: first set-up, login, session token, password change, limits for somebody who is not logged in."""
 import asyncio
 import os
+import re
 import shutil
 import socket
 import sqlite3
@@ -9,11 +10,14 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from scripts.first_setup import first_admin, setup_code, sign_in
+
+STATIC = Path(__file__).resolve().parents[2] / "lac/static"
 
 PW = "Test-Password-1"
 
@@ -131,8 +135,8 @@ def test_localhost_leads_to_the_one_address(app):
     c = client(app, follow_redirects=False)
     r = c.get("/", headers={"Host": f"localhost:{port}"})               # a page that only takes the look along
     assert r.status_code == 200 and "moved.js" in r.text and "app.js" not in r.text and "set-cookie" not in r.headers
-    assert c.get("/static/js/moved.js", headers={"Host": f"localhost:{port}"}).status_code == 200
-    assert c.get("/static/js/app.js", headers={"Host": f"localhost:{port}"}).headers["location"] == f"http://127.0.0.1:{port}/"
+    assert c.get("/ui/js/moved.js", headers={"Host": f"localhost:{port}"}).status_code == 200
+    assert c.get("/ui/js/app.js", headers={"Host": f"localhost:{port}"}).headers["location"] == f"http://127.0.0.1:{port}/"
     assert c.post("/api/login", json={}, headers={"Host": f"localhost:{port}"}).status_code == 421
     assert c.get("/", headers={"Host": "localhost:1"}).status_code == 421
 
@@ -325,14 +329,20 @@ def test_a_foreign_page_cannot_put_anything_else_there(tmp_path):
 
 # ------------------------------------------------------------------ the first visit after an update
 def test_a_browser_takes_the_new_scripts_after_an_update(app):
-    """1.2.4 sent its scripts without Cache-Control: a browser may go on using them, and they send no token."""
+    """1.2.4 served its scripts below /static/ and without Cache-Control. A tab that was open during the update went on taking app.js from its memory
+    after a reload, next to the new api.js: it could never sign in again. (Clear-Site-Data does not empty that memory, and it empties the cache of
+    every other program on 127.0.0.1.) So nothing of this version has an address of that one, and every script is asked for again each time."""
     c = client(app)
-    assert c.get("/").headers["clear-site-data"] == '"cache"'
-    assert "clear-site-data" not in c.get("/").headers                                                 # once per browser and start
-    assert "clear-site-data" in client(app, cookies={"lac_page_1": c.cookies[f"lac_page_{app.state.lac.settings.port}"]}).get("/").headers      # another LAC's
-    for path in ("/static/js/app.js", "/static/css/app.css", "/static/hsf/dist/hn-foundation.esm.js"):
+    page = c.get("/")
+    assert "clear-site-data" not in page.headers and "set-cookie" not in page.headers
+    ours = [f for f in STATIC.rglob("*") if f.suffix in (".html", ".js", ".css") and "vendor" not in f.parts]
+    assert not [str(f) for f in ours if re.search(r"""["'(` ]/static/""", f.read_text())]
+    assert c.get("/static/js/app.js").status_code == 404
+    addresses = re.findall(r'(?:src|href)="(/[^"]+)"', page.text)
+    assert len(addresses) > 12 and all(c.get(a).status_code == 200 for a in addresses)
+    for path in [a for a in addresses if a.endswith((".js", ".css"))]:
         r = c.get(path)
-        assert r.headers["cache-control"] == "no-cache"
+        assert r.headers["cache-control"] == "no-cache", path
         assert c.get(path, headers={"If-None-Match": r.headers["etag"]}).status_code == 304
 
 

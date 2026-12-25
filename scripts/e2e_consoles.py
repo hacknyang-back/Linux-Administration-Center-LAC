@@ -212,7 +212,7 @@ def run(out: Path, tmp: Path, sshd_port: int):
         check("audit switch: a detail panel of the old server is closed by a server switch", pg.locator(".drawer").count() == 0 and "lac-test-up" in pg.inner_text(".tgt-chip, .hn-target"),
               pg.locator(".drawer").all_inner_texts()[:1])
         late = pg.evaluate("""async () => {
-          const m = await import('/static/js/api.js'); const f = window.fetch, old = m.getTarget();
+          const m = await import('/ui/js/api.js'); const f = window.fetch, old = m.getTarget();
           window.fetch = (...a) => new Promise(r => setTimeout(() => r(f(...a)), 400));
           let got = 'dropped'; m.api.get('/api/meta').then(() => { got = 'painted'; });
           m.setTarget('local'); await new Promise(r => setTimeout(r, 1200)); m.setTarget(old); window.fetch = f; return got; }""")
@@ -227,7 +227,7 @@ def run(out: Path, tmp: Path, sshd_port: int):
         f.write_text("#!/bin/sh\n")
         f.chmod(0o755)
         pg = open_page("#/dashboard", target="local")
-        pg.evaluate("""p => import('/static/js/actions.js').then(m => { m.runBatch('chmod 4755', [{ action: 'file.chmod', args: { path: p, mode: '4755' }, label: p }]); })""", str(f))
+        pg.evaluate("""p => import('/ui/js/actions.js').then(m => { m.runBatch('chmod 4755', [{ action: 'file.chmod', args: { path: p, mode: '4755' }, label: p }]); })""", str(f))
         pg.wait_for_selector(".modal .cmd")
         body, run_disabled = pg.inner_text(".modal"), pg.locator(".modal-foot .btn.primary").is_disabled()
         check("audit bulk: every item is previewed (command + guard) and confirm guards need the admin's tick",

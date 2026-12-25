@@ -1,8 +1,8 @@
-/* LAC's components. Grounds, text, shapes, the frame: the shared foundation (/static/hsf/dist/hn-foundation.css) and LAC's brand colour
-   (/static/hn/brands/lac.css), loaded first by index.html. How a design changes a component: designs.css. Fonts are vendored (CSP default-src 'self'). */
-@font-face { font-family: "Pretendard Variable"; src: url(/static/vendor/fonts/PretendardVariable.woff2) format("woff2-variations"); font-weight: 45 920; font-display: swap; }
-@font-face { font-family: "JetBrains Mono"; src: url(/static/vendor/fonts/JetBrainsMono-Regular.woff2) format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "JetBrains Mono"; src: url(/static/vendor/fonts/JetBrainsMono-SemiBold.woff2) format("woff2"); font-weight: 600; font-display: swap; }
+/* LAC's components. Grounds, text, shapes, the frame: the shared foundation (/ui/hsf/dist/hn-foundation.css) and LAC's brand colour
+   (/ui/hn/brands/lac.css), loaded first by index.html. How a design changes a component: designs.css. Fonts are vendored (CSP default-src 'self'). */
+@font-face { font-family: "Pretendard Variable"; src: url(/ui/vendor/fonts/PretendardVariable.woff2) format("woff2-variations"); font-weight: 45 920; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url(/ui/vendor/fonts/JetBrainsMono-Regular.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url(/ui/vendor/fonts/JetBrainsMono-SemiBold.woff2) format("woff2"); font-weight: 600; font-display: swap; }
 
 /* Every LAC token is an alias of a token of the foundation or of the brand file; this block only maps LAC's historic names. */
 :root, .hn-side, .hn-topbar, .hn-statusbar {      /* said again for the frame: One screen gives it tokens of its own */

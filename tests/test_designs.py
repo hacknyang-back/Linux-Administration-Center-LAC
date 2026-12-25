@@ -82,10 +82,10 @@ def test_the_foundation_brings_no_fonts_and_lac_declares_the_ones_it_names():
 
 def test_load_order_and_no_inline_script():
     html = (STATIC / "index.html").read_text()
-    css = re.findall(r'<link rel="stylesheet" href="/static/([^"]+)"', html)
+    css = re.findall(r'<link rel="stylesheet" href="/ui/([^"]+)"', html)
     assert css == ["hsf/dist/hn-foundation.css", "hn/brands/lac.css", "css/app.css", "css/designs.css"]      # orbit.css and the skins: only when chosen
     scripts = re.findall(r"<script\b([^>]*)>(.*?)</script>", html, re.S)
-    assert [re.search(r'src="/static/([^"]+)"', a)[1] for a, body in scripts] == ["hsf/dist/hn-boot.js", "js/app.js"] and not any(body.strip() for a, body in scripts)      # CSP script-src 'self'
+    assert [re.search(r'src="/ui/([^"]+)"', a)[1] for a, body in scripts] == ["hsf/dist/hn-boot.js", "js/app.js"] and not any(body.strip() for a, body in scripts)      # CSP script-src 'self'
     assert html.index("hn-boot.js") < html.index('rel="stylesheet"')
     # the boot script and theme.js read the same keys and the same addresses
     boot, theme = scripts[0][0], (STATIC / "js/theme.js").read_text()
@@ -93,7 +93,7 @@ def test_load_order_and_no_inline_script():
     assert "themeKey: 'lac.theme', designKey: 'lac.design'" in theme and 'data-hn-theme-key="lac.theme" data-hn-design-key="lac.design"' in boot
     for look in D.SKINS:
         for address in re.search(r'data-hn-skins="([^"]+)"', boot)[1].split():
-            assert (STATIC / address.replace("{}", look).removeprefix("/static/")).is_file()
+            assert (STATIC / address.replace("{}", look).removeprefix("/ui/")).is_file()
 
 
 def test_preloads_are_exactly_the_static_imports_of_the_app():
@@ -104,7 +104,7 @@ def test_preloads_are_exactly_the_static_imports_of_the_app():
             seen.add(f)
             todo += [f.parent / m for m in re.findall(r"^(?:import|export)\b[^;]*?from '(\.[^']+)'", f.read_text(), re.M)]
     want = {str(f.relative_to(STATIC.resolve())) for f in seen}
-    assert set(re.findall(r'rel="modulepreload" href="/static/([^"]+)"', (STATIC / "index.html").read_text())) == want
+    assert set(re.findall(r'rel="modulepreload" href="/ui/([^"]+)"', (STATIC / "index.html").read_text())) == want
 
 
 # ---------------------------------------------------------------- which rule belongs to which design

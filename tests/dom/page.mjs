@@ -19,7 +19,7 @@ export async function until(fn, what = String(fn), ms = 4000) {
 export async function open({ statics, answers, store = {}, session = {}, hash = '', dark = false, phone = false, missing = [], hold = 0 }) {
   const html = readFileSync(join(statics, 'index.html'), 'utf8');
   const dom = new JSDOM(html, { url: 'http://127.0.0.1:18710/' + hash, pretendToBeVisual: true }), w = dom.window, d = w.document;
-  const asked = [], errors = [], sheets = [], file = href => join(statics, new URL(href, w.location.href).pathname.replace(/^\/static\//, ''));
+  const asked = [], errors = [], sheets = [], file = href => join(statics, new URL(href, w.location.href).pathname.replace(/^\/ui\//, ''));
   const media = new Map();
   w.matchMedia = q => { if (!media.has(q)) { const m = new w.EventTarget(); m.media = q; m.matches = /dark/.test(q) ? dark : /max-width: 860px/.test(q) ? phone : false; media.set(q, m); } return media.get(q); };
   // a stylesheet that a script adds: the file must exist, then `load` comes as in a browser; --hn-skin is read from the files that came

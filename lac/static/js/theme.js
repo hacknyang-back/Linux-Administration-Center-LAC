@@ -8,7 +8,7 @@
 import * as HN from '../hsf/dist/hn-foundation.esm.js';
 
 export const DESIGNS = ['ember', 'classic', 'arena', 'dense', 'orbit'];
-const SKINS = '/static/hsf/dist/skins/{}.css /static/css/skin-{}.css', ORBIT = '/static/css/orbit.css';      // SKINS: the same words as in index.html
+const SKINS = '/ui/hsf/dist/skins/{}.css /ui/css/skin-{}.css', ORBIT = '/ui/css/orbit.css';      // SKINS: the same words as in index.html
 const root = document.documentElement;
 const quiet = fn => { try { return fn(); } catch { return null; } };      // storage may be blocked: the choice then holds until the page is closed
 const read = k => quiet(() => localStorage.getItem(k));
