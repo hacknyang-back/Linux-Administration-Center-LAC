@@ -142,7 +142,7 @@ Numbers in tables, stats and charts use `font-variant-numeric: tabular-nums`.
 | **Topbar** | host + OS, helper status badge (green ready / violet "permission required"), CLI history, language, theme, sign out. |
 | **Editor (v1.1)** | CodeMirror 6 themed only from `--ed-*` / `--syn-*` tokens (light: white surface, emerald keywords; dark: charcoal + Prompt green). Header = server chip (local green / remote blue) + full path + access badge; meta chips; toolbar groups separated by hairlines; dirty state = amber dot (also on the Content tab); read-only is the default. No animation. |
 | **Live topology (v1.1)** | one bordered node card per server; service cards with a 3px status edge (green owned port, amber noport/config-only, blue owner unknown, red conflict/failed); LISTEN chips, never green connecting lines; LAC manager in a dashed box. |
-| **Brand (v1.1)** | Prompt = the official mascot, cropped and not redrawn (`/ui/img/prompt-*.png`; since v1.3.1 the cat of the home page on a mint tile), shown at ≤ 72px; wordmark "HackNyang **LAC**" with LAC in `--accent-text`. No glow gradients. |
+| **Brand (v1.1)** | Prompt = the official mascot, not redrawn (`/ui/img/prompt-*.png`; since v1.3.1 the round picture of its card on the home page, with the ring inside the file), shown at ≤ 72px; wordmark "HackNyang **LAC**" with LAC in `--accent-text`. No glow gradients. |
 | **Terminal** | dark card with title bar (user@host, status badge, close), xterm themed from `--term-*`. |
 
 ## 7. Accessibility checklist

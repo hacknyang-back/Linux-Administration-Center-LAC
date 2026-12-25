@@ -85,7 +85,6 @@
 /* ================================================================ 3 frame: Orbit */
 .shell-orbit { background: var(--shell); }
 .shell-orbit .sidebar { color: var(--shell-text); padding: 16px 12px 14px 16px; }
-.shell-orbit .logo-img { border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, .25); }
 .shell-orbit .brand .wordmark { color: #fff; } .shell-orbit .brand .wordmark .wm-a { color: var(--shell-text-2); } .shell-orbit .brand .wordmark b { color: #fff; }
 .shell-orbit .host-card { background: var(--shell-hover); border-color: transparent; box-shadow: none; border-radius: 16px; }
 .shell-orbit .host-card:hover { background: rgba(255, 255, 255, .2); }

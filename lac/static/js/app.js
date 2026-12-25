@@ -55,7 +55,7 @@ const root = document.getElementById('app');
 
 const look = initLook();   // before the first render; boot() waits for it: Orbit's stylesheet is fetched only when it is the chosen design
 // Prompt (프롬프트), the HackNyang LAC mascot — the cat of the HackNyang home page, never redrawn (docs/brand)
-const logoMark = (size = 30) => h('img.logo-img', { src: size > 40 ? '/ui/img/prompt-176.png' : '/ui/img/prompt-64.png', width: size, height: size, alt: 'Prompt', draggable: 'false' });
+const logoMark = (size = 30) => h('img.logo-img', { src: size > 40 ? '/ui/img/prompt-176.png' : '/ui/img/prompt-96.png', width: size, height: size, alt: 'Prompt', draggable: 'false' });
 const wordmark = () => h('div.wordmark', h('span.wm-a', 'HackNyang '), h('b', 'LAC'));
 
 // ---------------------------------------------------------------- auth screen

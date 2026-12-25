@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/brand/prompt.png" width="132" alt="HackNyang LAC 의 고양이 Prompt(프롬프트): 초록 고글에 &gt;_ 가 켜진 모습">
+  <img src="docs/brand/prompt.png" width="132" alt="HackNyang LAC 의 고양이 Prompt(프롬프트): 초록 고글에 &gt;_ 를 켜고 책상에서 노트북을 보는 모습">
   <h1>HackNyang LAC</h1>
   <p><strong>Linux Administration Center</strong></p>
   <p>실제 Linux 서버를 브라우저에서 관리하면서, 모든 작업의 <b>실제 명령 · 결과 · 시스템 구조</b>를 그대로 보여 줍니다.</p>

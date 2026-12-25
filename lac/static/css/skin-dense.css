@@ -15,7 +15,7 @@
   .badge { height: 20px; } .empty { padding: 20px 12px; }
 
   /* dashboard: the same parts as Classic, close together */
-  .dash-hero { gap: 6px 14px; padding: 6px 12px; margin-bottom: 8px; } .dash-hero h1 { margin: 0; font-size: 18px; } .dash-hero .hero-mascot { width: 40px; height: 40px; border-radius: 6px; } .dash-hero .h-meta { font-size: 12px; } .quick { gap: 4px; } .quick a { height: 28px; padding: 0 8px; box-shadow: none; }
+  .dash-hero { gap: 6px 14px; padding: 6px 12px; margin-bottom: 8px; } .dash-hero h1 { margin: 0; font-size: 18px; } .dash-hero .hero-mascot { width: 40px; height: 40px; } .dash-hero .h-meta { font-size: 12px; } .quick { gap: 4px; } .quick a { height: 28px; padding: 0 8px; box-shadow: none; }
   .gauge-tile { min-height: 0; padding: 8px 12px; } .gauge-tile .value { margin-top: 0; font-size: 21px; } .gauge-tile .foot { margin-top: 2px; font-size: 12px; } .gauge-tile canvas { height: 26px; }
   .gauge-tile .hn-gauge { width: 60px; height: 60px; } .gauge-tile .hn-gauge-num { font-size: 17px; }
   .svc-row, .health-item, .fs-row { padding: 5px 10px; } .svc-row .btn.sm { height: 24px; } .heat { gap: 3px; } .heat div { height: 38px; padding: 3px 6px; border-radius: 2px; }

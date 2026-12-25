@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/brand/prompt.png" width="132" alt="Prompt, the cat of HackNyang LAC: green goggles showing &gt;_">
+  <img src="docs/brand/prompt.png" width="132" alt="Prompt, the cat of HackNyang LAC: at a desk with a laptop, green goggles showing &gt;_">
   <h1>HackNyang LAC</h1>
   <p><strong>Linux Administration Center</strong></p>
   <p>Manage real Linux servers from the browser, and see the <b>real command, result and system structure</b> behind every action.</p>
