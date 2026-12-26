@@ -1,11 +1,11 @@
 <div align="center">
-  <img src="docs/brand/prompt-header.png" width="560" alt="HackNyang LAC official brand: Prompt, a grey cat with a black visor and green eyes next to a green >_ terminal">
+  <img src="docs/brand/prompt.png" width="132" alt="Prompt, the cat of HackNyang LAC: at a desk with a laptop, green goggles showing &gt;_">
   <h1>HackNyang LAC</h1>
   <p><strong>Linux Administration Center</strong></p>
   <p>Manage real Linux servers from the browser, and see the <b>real command, result and system structure</b> behind every action.</p>
   <p>English · <a href="README.md">한국어</a></p>
   <p>
-    <img src="https://img.shields.io/badge/version-1.3.0-3EC08A" alt="version 1.3.0">
+    <img src="https://img.shields.io/badge/version-1.3.1-3EC08A" alt="version 1.3.1">
     <img src="https://img.shields.io/badge/Ubuntu-22.04_LTS-E95420?logo=ubuntu&logoColor=white" alt="Ubuntu 22.04 LTS">
     <img src="https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white" alt="Python 3.10">
     <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache License 2.0">
@@ -13,7 +13,7 @@
   <p><a href="#screens">Screens</a> · <a href="#how-it-works">How it works</a> · <a href="#install">Install</a> · <a href="#safety-and-security">Security</a> · <a href="#supported-environment-and-known-limits">Support & limits</a> · <a href="#documentation">Docs</a></p>
 </div>
 
-![LAC server dashboard, Ember design, dark: CPU, memory and disk usage, overall verdict, live charts, health checks and key services](docs/screenshots/v1.2.0/ember-en.webp)
+![LAC server dashboard, Ember design, dark: CPU, memory and disk usage, overall verdict, live charts, health checks and key services](docs/screenshots/v1.3.1/ember-en.webp)
 
 ## What is different
 
@@ -29,19 +29,19 @@ Change something in a terminal with `useradd`, `mdadm` or `systemctl` and LAC sh
 
 ## Screens
 
-Real LAC pages (only the host name, account and address labels were replaced with `lab-01` / `student`). The UI switches between Korean and English with one click; most screens below are in Korean. The feature screens show the Classic design (taken from v1.1.0).
+Real pages of LAC v1.3.1 installed on Ubuntu 22.04 (a lab container named `lab-01`). The UI switches between Korean and English with one click; most screens below are in Korean. The feature screens show the Classic design.
 
 ### Five designs × light/dark
 
 Not colour themes: **menu, header and dashboard layout differ.** Data, commands, permission checks and audit are the same code, so every design does the same. **Ember, Classic, Arena and One screen** are shared by the HackNyang products, **Orbit** is LAC's own. Switch with the palette button in the top bar; the open page and what you typed stay — [design guide (Korean)](docs/DESIGNS.md).
 
-The pictures below were **taken with v1.2.0**. Classic looks different since then, and there are no pictures of Arena and One screen yet.
-
-| v1.2.0 | Light | Dark |
+| | Light | Dark |
 |---|---|---|
-| **Ember** (default) — large figures and one verdict | ![Ember light dashboard](docs/screenshots/v1.2.0/ember.webp) | ![Ember dark dashboard](docs/screenshots/v1.2.0/ember-dark.webp) |
-| **Orbit** — labelled menu, three columns, for moving between screens | ![Orbit light dashboard](docs/screenshots/v1.2.0/orbit.webp) | ![Orbit dark dashboard](docs/screenshots/v1.2.0/orbit-dark.webp) |
-| **Classic** — the v1.1.0 screen | ![Classic light dashboard](docs/screenshots/v1.2.0/classic.webp) | ![Classic dark dashboard](docs/screenshots/v1.2.0/classic-dark.webp) |
+| **Ember (default)** — large figures and one verdict | ![Ember light dashboard](docs/screenshots/v1.3.1/ember.webp) | ![Ember dark dashboard](docs/screenshots/v1.3.1/ember-dark.webp) |
+| **Classic** — a menu with names, and cards | ![Classic light dashboard](docs/screenshots/v1.3.1/classic.webp) | ![Classic dark dashboard](docs/screenshots/v1.3.1/classic-dark.webp) |
+| **Arena** — looks like a game, for showing on a big screen | ![Arena light dashboard](docs/screenshots/v1.3.1/arena.webp) | ![Arena dark dashboard](docs/screenshots/v1.3.1/arena-dark.webp) |
+| **One screen** — tight spacing, much without scrolling | ![One screen light dashboard](docs/screenshots/v1.3.1/dense.webp) | ![One screen dark dashboard](docs/screenshots/v1.3.1/dense-dark.webp) |
+| **Orbit** — labelled menu, three columns, for moving between screens | ![Orbit light dashboard](docs/screenshots/v1.3.1/orbit.webp) | ![Orbit dark dashboard](docs/screenshots/v1.3.1/orbit-dark.webp) |
 
 ### v1.3.0 security review and shared designs
 
@@ -88,25 +88,25 @@ The pictures below were **taken with v1.2.0**. Classic looks different since the
 
 ### Before saving: diff, the call that will run, the CLI equivalent, the verification
 
-![Save preview of a config file: diff, internal API call, educational CLI equivalent and verification commands](docs/screenshots/v1.1.0/save.webp)
+![Save preview of a config file: diff, internal API call, educational CLI equivalent and verification commands](docs/screenshots/v1.3.1/save.webp)
 
 ### Ten service consoles
 
 SSH/SFTP · DNS · DHCP · time sync · NFS · Samba · Nginx · Apache · Tomcat · MariaDB. Effective configuration, runtime state and logs are separated, and each service is drawn as a structure. **The line style is the evidence**: solid = observed now, dashed = derived from configuration or records, `?` = could not check, `×` = observed that nothing is there.
 
-![SSH/SFTP console: the login path from client to sshd, allowed authentication methods and session](docs/screenshots/v1.1.0/ssh.webp)
+![SSH/SFTP console: the login path from client to sshd, allowed authentication methods and session](docs/screenshots/v1.3.1/ssh.webp)
 
 ### Live topology
 
 package → unit → PID → LISTEN port → configuration, read on that server, plus open connections between services, reverse-proxy targets, time sources and SSH logins. LISTEN is not reachability, and is not drawn as such.
 
-![Live topology: the LAC manager, OpenSSH, time sync and Apache with their units, PIDs, ports and config files](docs/screenshots/v1.1.0/topology.webp)
+![Live topology: the LAC manager, OpenSSH, time sync and Nginx with their units, PIDs, ports and config files](docs/screenshots/v1.3.1/topology.webp)
 
 ### Configuration editor
 
 Syntax highlighting for Apache, Nginx, sshd, systemd units, INI, named/dhcpd, DNS zones, YAML, JSON and shell. Saves check for version conflicts, back up, replace atomically and read back — and never reload a service by themselves.
 
-![Editing an nginx site file with syntax highlighting next to the file explorer](docs/screenshots/v1.1.0/editor.webp)
+![Editing an nginx site file with syntax highlighting next to the file explorer](docs/screenshots/v1.3.1/editor.webp)
 
 ## What you can manage
 
@@ -151,8 +151,9 @@ LAC began on 2026-12-04 with one brief: manage a real Linux system from the brow
 | **12-23** **v1.2.3** | upgrade instructions of the installer and the guides fixed | [v1.2.3](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.3) |
 | **12-23** **v1.2.4** | security update: GPG on managed servers without root, bounded output of servers, root helper must be reinstalled | [verification record](VERIFICATION.md), [v1.2.4](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.4) |
 | **12-25** **v1.3.0** | security review of seven areas, four shared designs next to Orbit, root helper must be reinstalled | [verification record](VERIFICATION.md), [v1.3.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.0) |
+| **12-26** **v1.3.1** | the mascot is the same cat as on the home page; nothing else changed | [verification record](VERIFICATION.md), [v1.3.1](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.1) |
 
-**Next**: fixes from the classroom (ongoing), then [use on two real Ubuntu 22.04 machines with real services](docs/TO_VERIFY.md) (planned for February and March 2027), then a new assessment of the 10 security areas, then Phase 6 Docker (planned only). See the [roadmap (Korean)](docs/DEVELOPMENT_JOURNEY.md#11-로드맵-2026-12-25).
+**Next**: fixes from the classroom (ongoing), then [use on two real Ubuntu 22.04 machines with real services](docs/TO_VERIFY.md) (planned for February and March 2027), then a new assessment of the 10 security areas, then Phase 6 Docker (planned only). See the [roadmap (Korean)](docs/DEVELOPMENT_JOURNEY.md#11-로드맵-2026-12-26).
 
 Goals, implementation, problems solved, verification and sources for each stage: **[development history](docs/DEVELOPMENT_JOURNEY.md)** (Korean). In the original records the early roadmap has Phases 4, 5 and 6 only; no Phases 1–3 or 7–10 were made up.
 
@@ -160,15 +161,15 @@ Goals, implementation, problems solved, verification and sources for each stage:
 
 Supported: **Ubuntu 22.04 LTS (x86_64)**, a normal account with sudo.
 
-The current release is **[v1.3.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.0)**. On a new Ubuntu, run this from top to bottom.
+The current release is **[v1.3.1](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.1)**. On a new Ubuntu, run this from top to bottom.
 
 ```bash
 # 1. base packages
 sudo apt update && sudo apt install -y wget python3-venv openssh-client
 
-# 2. download and check ("lac-1.3.0.tar.gz: OK")
+# 2. download and check ("lac-1.3.1.tar.gz: OK")
 mkdir -p ~/lac && cd ~/lac
-V=1.3.0
+V=1.3.1
 wget https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v$V/lac-$V.tar.gz
 wget https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v$V/SHA256SUMS
 sha256sum -c SHA256SUMS && tar xzf lac-$V.tar.gz && cd lac-$V
@@ -201,7 +202,7 @@ Check results, accepted risks and **what was not tested** are in [Security & Tru
 
 For v1.1.0: 6 of 10 areas pass, 1 needs a retest and 3 were not run (DAST, malware scan, traffic capture).
 
-![Security & Trust page: assessed commit, build match, areas passed, not tested and needing a retest](docs/screenshots/v1.1.0/security.webp)
+![Security & Trust page: assessed commit, build match, areas passed, not tested and needing a retest](docs/screenshots/v1.3.1/security.webp)
 
 ## Supported environment and known limits
 
@@ -224,6 +225,6 @@ Development: `./install.sh --with-tests`, then `.venv/bin/python -m pytest -q te
 
 <img src="docs/brand/prompt.png" width="64" align="left" alt="Prompt mascot">
 
-**Prompt** is the HackNyang LAC mascot. The green `>_` terminal is the command prompt LAC shows for every action — [provenance](docs/brand/PROVENANCE.md).
+**Prompt** is the HackNyang LAC mascot. The `>_` in the green goggles is the command prompt LAC shows for every action — [provenance](docs/brand/PROVENANCE.md).
 
 <br clear="left">

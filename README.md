@@ -1,11 +1,11 @@
 <div align="center">
-  <img src="docs/brand/prompt-header.png" width="560" alt="HackNyang LAC 공식 브랜드: 검은 바이저와 초록 눈의 회색 고양이 Prompt(프롬프트)와 초록 >_ 터미널">
+  <img src="docs/brand/prompt.png" width="132" alt="HackNyang LAC 의 고양이 Prompt(프롬프트): 초록 고글에 &gt;_ 를 켜고 책상에서 노트북을 보는 모습">
   <h1>HackNyang LAC</h1>
   <p><strong>Linux Administration Center</strong></p>
   <p>실제 Linux 서버를 브라우저에서 관리하면서, 모든 작업의 <b>실제 명령 · 결과 · 시스템 구조</b>를 그대로 보여 줍니다.</p>
   <p>한국어 · <a href="README.en.md">English</a></p>
   <p>
-    <img src="https://img.shields.io/badge/version-1.3.0-3EC08A" alt="버전 1.3.0">
+    <img src="https://img.shields.io/badge/version-1.3.1-3EC08A" alt="버전 1.3.1">
     <img src="https://img.shields.io/badge/Ubuntu-22.04_LTS-E95420?logo=ubuntu&logoColor=white" alt="Ubuntu 22.04 LTS">
     <img src="https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white" alt="Python 3.10">
     <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache License 2.0">
@@ -13,7 +13,7 @@
   <p><a href="#화면">화면</a> · <a href="#어떻게-동작하나">구조</a> · <a href="#개발-여정">개발 여정</a> · <a href="#설치">설치</a> · <a href="#안전-원칙과-보안">보안</a> · <a href="#지원-환경과-알려진-제한">지원·제한</a> · <a href="#문서">문서</a></p>
 </div>
 
-![LAC 서버 대시보드(Ember 디자인): CPU·메모리·디스크 사용률, 종합 판정, 실시간 그래프, 상태 점검과 주요 서비스](docs/screenshots/v1.2.0/ember.webp)
+![LAC 서버 대시보드(Ember 디자인): CPU·메모리·디스크 사용률, 종합 판정, 실시간 그래프, 상태 점검과 주요 서비스](docs/screenshots/v1.3.1/ember.webp)
 
 ## 무엇이 다른가
 
@@ -33,13 +33,13 @@ Cockpit이나 Windows Admin Center처럼 브라우저에서 서버를 관리합�
 
 색만 바꾼 테마가 아니라 **메뉴·머리글·대시보드 배치가 서로 다릅니다.** 데이터, 명령, 권한 검사, 감사 기록은 같은 코드가 처리하므로 어떤 디자인에서도 기능은 같습니다. **Ember, 클래식, 아레나, 한 화면**은 HackNyang 제품이 함께 쓰는 디자인이고 **Orbit**은 LAC에만 있습니다. 열어 둔 화면과 입력 중인 내용을 유지한 채 상단 바의 팔레트 버튼으로 바꿉니다 — [디자인 안내](docs/DESIGNS.md).
 
-아래 그림은 **v1.2.0에서 찍은 것**입니다. 클래식은 그 뒤 모양이 달라졌고, 아레나와 한 화면은 아직 그림이 없습니다.
-
-| v1.2.0 | 라이트 | 다크 |
+| | 라이트 | 다크 |
 |---|---|---|
-| **Ember** (기본) — 큰 숫자와 종합 판정으로 상태를 한눈에 | ![Ember 라이트 대시보드](docs/screenshots/v1.2.0/ember.webp) | ![Ember 다크 대시보드](docs/screenshots/v1.2.0/ember-dark.webp) |
-| **Orbit** — 이름이 보이는 메뉴와 3열 배치, 화면을 오가는 작업용 | ![Orbit 라이트 대시보드](docs/screenshots/v1.2.0/orbit.webp) | ![Orbit 다크 대시보드](docs/screenshots/v1.2.0/orbit-dark.webp) |
-| **Classic** — v1.1.0과 같은 화면 | ![Classic 라이트 대시보드](docs/screenshots/v1.2.0/classic.webp) | ![Classic 다크 대시보드](docs/screenshots/v1.2.0/classic-dark.webp) |
+| **Ember (기본)** — 큰 숫자와 종합 판정으로 상태를 한눈에 | ![Ember 라이트 대시보드](docs/screenshots/v1.3.1/ember.webp) | ![Ember 다크 대시보드](docs/screenshots/v1.3.1/ember-dark.webp) |
+| **클래식** — 이름이 보이는 메뉴와 카드 | ![클래식 라이트 대시보드](docs/screenshots/v1.3.1/classic.webp) | ![클래식 다크 대시보드](docs/screenshots/v1.3.1/classic-dark.webp) |
+| **아레나** — 게임 화면 같은 모습, 발표와 시연용 | ![아레나 라이트 대시보드](docs/screenshots/v1.3.1/arena.webp) | ![아레나 다크 대시보드](docs/screenshots/v1.3.1/arena-dark.webp) |
+| **한 화면** — 촘촘한 간격으로 스크롤 없이 많이 | ![한 화면 라이트 대시보드](docs/screenshots/v1.3.1/dense.webp) | ![한 화면 다크 대시보드](docs/screenshots/v1.3.1/dense-dark.webp) |
+| **Orbit** — 이름이 보이는 메뉴와 3열 배치, 화면을 오가는 작업용 | ![Orbit 라이트 대시보드](docs/screenshots/v1.3.1/orbit.webp) | ![Orbit 다크 대시보드](docs/screenshots/v1.3.1/orbit-dark.webp) |
 
 ### v1.3.0 보안 점검과 공통 디자인
 
@@ -84,29 +84,29 @@ Cockpit이나 Windows Admin Center처럼 브라우저에서 서버를 관리합�
 - **더 가볍게** — 같은 VM(4 vCPU / 8 GB)에서 전후 측정. 16개 화면 순회 3.95초 → 2.24초, 다시 열 때 전송량 약 137 KB → 10 KB, Classic 대시보드를 켜 둔 동안의 브라우저 CPU 4.7 % → 1.3 %. 방법, 나아지지 않은 항목까지 [성능 보고서](docs/PERFORMANCE.md)에 있습니다.
 - 설정 화면을 열 때마다 메모리에 화면이 남던 누수를 고쳤습니다. 전체 목록은 [변경 이력](CHANGELOG.md).
 
-화면 그림은 모두 실제 LAC입니다(호스트 이름·계정·주소 표시만 `lab-01`·`student`로 바꿨습니다). 아래 기능 화면은 Classic 디자인(v1.1.0에서 촬영)입니다.
+화면 그림은 모두 Ubuntu 22.04(컨테이너)에 설치한 실제 LAC v1.3.1입니다. 아래 기능 화면은 클래식 디자인입니다.
 
 ### 저장하기 전에: diff, 실행될 호출, CLI 대응 명령, 검증 방법
 
-![설정 파일 저장 미리보기: 추가된 줄의 diff, 내부 API 호출, 교육용 CLI 대응 명령, 검증 명령](docs/screenshots/v1.1.0/save.webp)
+![설정 파일 저장 미리보기: 추가된 줄의 diff, 내부 API 호출, 교육용 CLI 대응 명령, 검증 명령](docs/screenshots/v1.3.1/save.webp)
 
 ### 서비스 전문 콘솔 10종
 
 SSH/SFTP · DNS · DHCP · 시간 동기화 · NFS · Samba · Nginx · Apache · Tomcat · MariaDB. 유효 설정, 실행 상태, 로그를 나눠 보여 주고, 서비스가 어떻게 맞물리는지 그립니다. **선의 모양이 근거**입니다 — 실선은 지금 관찰한 것, 점선은 설정·기록에서 유도한 것, `?`는 확인하지 못한 것, `×`는 받는 쪽이 없음을 관찰한 것.
 
-![SSH/SFTP 콘솔: 클라이언트에서 sshd, 허용된 인증 방법, 세션까지의 로그인 구조](docs/screenshots/v1.1.0/ssh.webp)
+![SSH/SFTP 콘솔: 클라이언트에서 sshd, 허용된 인증 방법, 세션까지의 로그인 구조](docs/screenshots/v1.3.1/ssh.webp)
 
 ### 실시간 토폴로지
 
 패키지 → 유닛 → PID → LISTEN 포트 → 설정을 그 서버에서 직접 읽습니다. 서비스 사이의 열린 연결, 리버스 프록시 대상, 시간 소스, SSH 접속을 함께 그립니다. LISTEN은 외부 접속 성공이 아니므로 그렇게 표시하지 않습니다.
 
-![실시간 토폴로지: LAC 관리 서버와 OpenSSH, 시간 동기화, Apache의 유닛·PID·포트·설정 카드](docs/screenshots/v1.1.0/topology.webp)
+![실시간 토폴로지: LAC 관리 서버와 OpenSSH, 시간 동기화, Nginx의 유닛·PID·포트·설정 카드](docs/screenshots/v1.3.1/topology.webp)
 
 ### 설정 편집기
 
 Apache, Nginx, sshd, systemd 유닛, INI, named·dhcpd, DNS zone, YAML, JSON, Shell 구문 강조. 버전 충돌 검사, 백업, 원자적 교체, 다시 읽기 검증을 거치며 저장만으로 서비스를 다시 읽지 않습니다.
 
-![파일 탐색기 옆에서 nginx 설정 파일을 구문 강조와 함께 편집하는 화면](docs/screenshots/v1.1.0/editor.webp)
+![파일 탐색기 옆에서 nginx 설정 파일을 구문 강조와 함께 편집하는 화면](docs/screenshots/v1.3.1/editor.webp)
 
 ## 관리할 수 있는 것
 
@@ -151,8 +151,9 @@ LAC는 2026-12-04, "실제 Linux를 관리하면서 GUI 작업이 어떤 명령�
 | **12-23** **v1.2.3** | 설치 스크립트와 문서의 업데이트 안내 수정 | [v1.2.3](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.3) |
 | **12-23** **v1.2.4** | AI 보안 점검에서 나온 약점 2건과 같은 종류의 문제 수정: 원격 GPG 를 root 없이 실행, 서버 응답의 크기 한도, root 헬퍼 재설치 필요 ([무엇이 문제였나](docs/DEVELOPMENT_JOURNEY.md#104-보안-점검에서-나온-약점-수정--v124-12-23)) | [검증 기록](VERIFICATION.md), [v1.2.4](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.4) |
 | **12-25** **v1.3.0** | 일곱 분야 보안 점검에서 재현된 약점 수정, 공통 디자인 넷과 Orbit, root 헬퍼 재설치 필요 ([무엇이 문제였나](docs/SECURITY_LESSONS.md)) | [검증 기록](VERIFICATION.md), [v1.3.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.0) |
+| **12-26** **v1.3.1** | 마스코트 프롬프트를 홈페이지와 같은 새 고양이로 바꿈. 기능과 root 헬퍼는 v1.3.0 과 같음 | [검증 기록](VERIFICATION.md), [v1.3.1](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.1) |
 
-**다음 순서**: 수업에서 나온 문제 수정(계속) → Ubuntu 22.04 두 대와 실제 서비스로 [실사용 확인](docs/TO_VERIFY.md)(2027년 2~3월 예정) → 보안 10개 영역 재평가 → Phase 6 Docker 배포(계획만). 자세한 표는 [로드맵](docs/DEVELOPMENT_JOURNEY.md#11-로드맵-2026-12-25)에 있습니다.
+**다음 순서**: 수업에서 나온 문제 수정(계속) → Ubuntu 22.04 두 대와 실제 서비스로 [실사용 확인](docs/TO_VERIFY.md)(2027년 2~3월 예정) → 보안 10개 영역 재평가 → Phase 6 Docker 배포(계획만). 자세한 표는 [로드맵](docs/DEVELOPMENT_JOURNEY.md#11-로드맵-2026-12-26)에 있습니다.
 
 단계별 목표·구현·해결한 문제·검증·근거는 **[개발 역사 문서](docs/DEVELOPMENT_JOURNEY.md)** 에 있습니다. 초기 개발 로드맵의 "Phase" 번호는 원본 기록에 4·5·6만 남아 있어, 1~3과 7~10은 만들지 않았습니다.
 
@@ -160,15 +161,15 @@ LAC는 2026-12-04, "실제 Linux를 관리하면서 GUI 작업이 어떤 명령�
 
 지원 환경은 **Ubuntu 22.04 LTS (x86_64)**, sudo 가능한 일반 계정입니다.
 
-최신 정식 버전은 **[v1.3.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.0)** 입니다. 새 Ubuntu에서는 아래를 위에서부터 그대로 실행합니다.
+최신 정식 버전은 **[v1.3.1](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.1)** 입니다. 새 Ubuntu에서는 아래를 위에서부터 그대로 실행합니다.
 
 ```bash
 # 1. 기본 패키지
 sudo apt update && sudo apt install -y wget python3-venv openssh-client
 
-# 2. 릴리스 받기 + 무결성 확인 ("lac-1.3.0.tar.gz: OK" / "성공" 이 나와야 합니다)
+# 2. 릴리스 받기 + 무결성 확인 ("lac-1.3.1.tar.gz: OK" / "성공" 이 나와야 합니다)
 mkdir -p ~/lac && cd ~/lac
-V=1.3.0
+V=1.3.1
 wget https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v$V/lac-$V.tar.gz
 wget https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v$V/SHA256SUMS
 sha256sum -c SHA256SUMS && tar xzf lac-$V.tar.gz && cd lac-$V
@@ -205,7 +206,7 @@ ssh -N -L 18710:127.0.0.1:18710 사용자이름@서버IP
 
 검사 결과, 수용한 위험, **검사하지 못한 항목**은 [Security & Trust](docs/SECURITY_AND_TRUST.md)와 앱의 보안·신뢰 화면에 있습니다. 프로젝트 자체 검사이며 **공식 인증이 아닙니다**. 취약점 신고는 [SECURITY.md](SECURITY.md)를 따라 주세요.
 
-![보안·신뢰 화면: 평가한 커밋, 빌드 일치 표시, 10개 검증 영역 PASS 6·미검사 3·재검사 필요 1](docs/screenshots/v1.1.0/security.webp)
+![보안·신뢰 화면: 평가한 커밋, 빌드 일치 표시, 10개 검증 영역 PASS 6·미검사 3·재검사 필요 1](docs/screenshots/v1.3.1/security.webp)
 
 ## 지원 환경과 알려진 제한
 
@@ -228,6 +229,6 @@ ssh -N -L 18710:127.0.0.1:18710 사용자이름@서버IP
 
 <img src="docs/brand/prompt.png" width="64" align="left" alt="Prompt 마스코트">
 
-**Prompt(프롬프트)** 는 HackNyang LAC의 마스코트입니다. 초록 `>_` 터미널은 LAC가 모든 작업에서 보여 주는 명령 프롬프트를 뜻합니다 — [출처](docs/brand/PROVENANCE.md).
+**Prompt(프롬프트)** 는 HackNyang LAC의 마스코트입니다. 초록 고글의 `>_` 는 LAC가 모든 작업에서 보여 주는 명령 프롬프트를 뜻합니다 — [출처](docs/brand/PROVENANCE.md).
 
 <br clear="left">

@@ -1,44 +1,51 @@
 #!/usr/bin/env python3
-"""Reproduce the Prompt brand assets from the official reference card (crop + downscale only, nothing redrawn).
+"""Make the Prompt pictures of LAC from docs/brand/prompt-card.webp, the picture in Prompt's card on the HackNyang home page.
 
-usage: python3 scripts/brand_crop.py /path/to/LAC_Prompt_Official_Reference.png
-needs Pillow (system python3-pil is enough; not a runtime dependency of LAC).
-Expected input: 740x472 RGB, sha256 e995f2c1a1d5f3ee0a0632c7157a70e78384cb94495bda6c26a3894d7f07834b.
+usage: python3 scripts/brand_crop.py        needs Pillow (system python3-pil is enough; not a runtime dependency of LAC)
+  lac/static/img/prompt-{64,96,176}.png   the card: Prompt at the desk in a green ring, for the menu, the sign-in page and the dashboard
+  lac/static/img/prompt-32.png, prompt-tab-64.png   the same picture, closer to the face, for the browser tab
+  lac/static/img/prompt-touch.png         the picture without the ring, for the home screen of a phone (it rounds the corners itself)
+  docs/brand/prompt.png                   the card of the README
+The ring has the measures of the home page (css/site.css, .ring). Where the picture comes from: docs/brand/PROVENANCE.md.
 """
-import hashlib
-import sys
-from collections import Counter
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
-REF_SHA = "e995f2c1a1d5f3ee0a0632c7157a70e78384cb94495bda6c26a3894d7f07834b"
 ROOT = Path(__file__).resolve().parent.parent
-MASCOT_BOX = (40, 36, 216, 178)     # cat head + terminal badge on the dark header (176 x 142 px of real pixels)
-HEADER_BOX = (19, 30, 711, 180)     # dark header: mascot, "HackNyang LAC", "Prompt (프롬프트)", "리눅스·운영", subtitle
+RING, INK = "#2ee65c", "#3b2519"        # --c of .c-prompt and --ink of the home page
+FACE = (37, 4, 253, 220)                # the whole head with both ears, centred, inside a circle
+BIG = 1408                              # work size: every picture below is a downscale of it
 
 
-def main(src: str) -> None:
-    raw = Path(src).read_bytes()
-    digest = hashlib.sha256(raw).hexdigest()
-    if digest != REF_SHA:
-        sys.exit(f"unexpected reference image (sha256 {digest}); refusing to produce brand assets from another picture")
-    im = Image.open(src).convert("RGB")
-    assert im.size == (740, 472), im.size
-    bg = Counter(im.getpixel((x, y)) for x in range(25, 45) for y in range(150, 175)).most_common(1)[0][0]
-    tile = Image.new("RGB", (176, 176), bg)              # square tile: the crop centred on the header's own colour
-    tile.paste(im.crop(MASCOT_BOX), (0, 17))
-    out = ROOT / "lac/static/img"
-    out.mkdir(parents=True, exist_ok=True)
-    tile.save(out / "prompt-176.png", optimize=True)
-    for n in (32, 64, 96):                               # downscale only (LANCZOS); never enlarged
-        tile.resize((n, n), Image.LANCZOS).save(out / f"prompt-{n}.png", optimize=True)
-    docs = ROOT / "docs/brand"
-    docs.mkdir(parents=True, exist_ok=True)
-    im.crop(HEADER_BOX).save(docs / "prompt-header.png", optimize=True)
-    tile.save(docs / "prompt.png", optimize=True)
-    print("background", bg, "→", out, docs)
+def disc(margin):
+    m = Image.new("L", (BIG, BIG), 0)
+    ImageDraw.Draw(m).ellipse((margin, margin, BIG - 1 - margin, BIG - 1 - margin), fill=255)
+    return m
+
+
+def card(picture, ink=2.5 / 124, ring=.045):
+    """The picture in a ring; ink and ring are widths as a share of the whole."""
+    ink, edge = BIG * ink, BIG * (ink + ring)
+    side = round(BIG - 2 * edge)
+    c = Image.new("RGBA", (BIG, BIG), RING)
+    c.paste(picture.resize((side, side), Image.LANCZOS), (round(edge), round(edge)), disc(edge).crop((round(edge), round(edge), round(edge) + side, round(edge) + side)))
+    out = Image.new("RGBA", (BIG, BIG), INK)
+    out.paste(c, (0, 0), disc(ink))
+    out.putalpha(disc(0))
+    return out
+
+
+def main() -> None:
+    picture = Image.open(ROOT / "docs/brand/prompt-card.webp").convert("RGB")
+    whole, tab = card(picture), card(picture.crop(FACE), ink=0, ring=.06)
+    img = ROOT / "lac/static/img"
+    for im, size, path in ((whole, 176, img / "prompt-176.png"), (whole, 96, img / "prompt-96.png"), (whole, 64, img / "prompt-64.png"),
+                           (tab, 64, img / "prompt-tab-64.png"), (tab, 32, img / "prompt-32.png"), (picture, 180, img / "prompt-touch.png"),
+                           (whole, 352, ROOT / "docs/brand/prompt.png")):
+        im.resize((size, size), Image.LANCZOS).save(path, optimize=True)
+        print(path.relative_to(ROOT), size)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main()

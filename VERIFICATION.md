@@ -1436,3 +1436,29 @@ Three environments: **(C)** a container with Ubuntu 24.04 and no systemd, where 
 - **Size of the first load**: [docs/DESIGNS.md](docs/DESIGNS.md) §5.
 
 **NOT RUN:** a physical server; a managed server that is another computer; a server that restarts while its way back waits; Firefox and other browsers; `e2e_*.py`; `verify_remote.py`; the other areas of `verify_privileged.py`; Tomcat; a USB disk. The 10 security areas were not assessed again. The list: [docs/TO_VERIFY.md](docs/TO_VERIFY.md).
+
+## v1.3.1 release (2026-12-26)
+
+Only the mascot changed: pictures, the CSS rules that cut or framed it, its addresses in `index.html`, `app.js` and `shell.js`, documents and the pictures of the README. `lac/core`, the root helper, the dependencies and `install.sh` are those of v1.3.0, so only what can be affected was run.
+Environment: a container with Ubuntu 22.04.5, systemd, Python 3.10, LAC installed as the user service of an ordinary account with the root helper; Chromium (Playwright) on the machine around it.
+
+| What | Result |
+|---|---|
+| Sign-in page and dashboard in five designs, light and dark, 1440 and 390 px wide (40 views), looked at by eye | the picture of the home page card everywhere, whole and round; no script error, no answer of 400 or more |
+| Menu, topology, SSH console, editor with its save preview, Security & Trust in the browser (the pictures of the README) | no script error |
+| `test_designs`, `test_design_package`, `test_design_dom` (with jsdom), `test_js_syntax`, `test_perf_web`, `test_port`, `test_web_port`, `test_lacctl`, `security/test_ui_scripts` | **163 passed.** In the first run 9 failed because the container's Node did not start, and 1 because the installation guide still named v1.3.0; both were corrected and those tests run again. After the picture was changed once more, all were run again: 162 passed, and `test_boot_settings_equal_systemd_on_this_machine[service]` failed because another group of tests ran beside it and changed the unit files it counts; its file alone: 54 of 54 |
+| `check_i18n.py`, `check_designs.py`, `build_design_package.py --check` | PASS |
+| `./run.sh status` with the root helper installed | `'current': True`; the helper's version is the one of v1.3.0 (`0351121e00bf4ee3`) |
+
+Before the release, on the Ubuntu 22.04 development VM (tests, Chromium) and in a disposable Ubuntu 22.04.5 virtual machine with the public v1.3.0, an administrator and the root helper:
+
+| What | Result |
+|---|---|
+| `pytest` over all of `tests/` (commit `754c292`) | 1,466 passed, **0 failed**, 52 skipped. 51 of the skipped need Node parts that were missing (`jsdom` for `test_design_dom`, `tools/codemirror` for `test_syntax`); they were fetched and those files run separately: all passed. The last one needs a throw-away MariaDB |
+| `check_i18n.py`, `check_designs.py`, `build_design_package.py --check` | PASS |
+| `./run.sh update 1.3.1 --from DIR` from v1.3.0 with the unpublished package, then `./run.sh status` | updated, administrator kept, **`'current': True` without installing the helper again**; the helper's file is the one installed with v1.3.0 (same time and checksum) |
+| Sign-in page and dashboard of that updated LAC: five designs, light and dark, 1440 and 390 px (40 views) | the new picture everywhere, loaded and round; no script error, no sideways overflow. Three of them looked at by eye |
+
+The update straight from GitHub and a new installation of the public files are done after publishing; the results are in the release text.
+
+**NOT RUN:** Firefox and other browsers; the tab icon by eye in a browser with a real window; another computer as a managed server. The 10 security areas were not assessed again.

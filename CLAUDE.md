@@ -1,5 +1,8 @@
 # CLAUDE.md — Linux Administration Center (LAC)
 
+제품: LAC / 리눅스 서버 관리 웹 root 헬퍼 다중 서버 / Ubuntu 22.04, 로컬 웹, root 권한
+현황: memory/STATUS.md
+
 Guide for AI agents (Claude Code, Codex, …) working on this repository. `AGENTS.md` is a symlink to this file.
 **The full original spec is `docs/REQUIREMENTS.md` — re-read it whenever something is unclear.**
 **Follow-up scope (multi-server/Ansible, Tailscale, Docker) is `docs/REQUIREMENTS_PHASE4_6.md`.**
@@ -147,3 +150,13 @@ README (users), ARCHITECTURE, PROJECT_STATUS (status table), DEV_LOG, TROUBLESHO
 docs/INSTRUCTOR_GUIDE.md, docs/CLASSROOM_FEEDBACK.md (classroom issues; `[긴급]` = security/data loss/access → fix first).
 v1.0.0 = Stable Baseline: after it, do NOT start new development on your own — wait for the user's follow-up instructions.
 Docs must not claim more than is implemented and verified.
+
+## 발행 문 (HackNyang Dev Kit)
+
+`memory/gate.sh` 는 버전 태그를 올리기 전에 세 줄 기록, 시험, 보안 점검이 있는지 묻는다([사용법](https://github.com/hacknyang-back/HackNyang-Dev-Kit)). 새로 받은 폴더에서는 한 번만 `git -c alias.gate='!sh memory/gate.sh' gate start` 를 실행한다.
+
+1. `memory/LOG.md` 맨 위에 그 버전의 세 줄(정한 것, 덴 것, 다음 제품에게)을 쓰고 코드를 커밋한다.
+2. `git gate test .venv/bin/python -m pytest -q` 와 `git gate review …` 를 실행한다. 시험 줄과 점검 줄은 이 명령만 적는다. 안 했으면 했다고 적지 않는다.
+3. 커밋하고 태그를 `git push origin vX.Y.Z` 로 올린 뒤 릴리스를 만든다. `--no-verify` 로 건너뛰거나 `gh release create` 로 태그를 만들지 않는다.
+
+안 고친 약점, 집과 VM 의 주소, 계정은 `memory/private/` 에만 적는다(Git 에 올라가지 않는다).
