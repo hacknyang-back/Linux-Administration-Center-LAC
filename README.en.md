@@ -153,7 +153,7 @@ LAC began on 2026-12-04 with one brief: manage a real Linux system from the brow
 | **12-25** **v1.3.0** | security review of seven areas, four shared designs next to Orbit, root helper must be reinstalled | [verification record](VERIFICATION.md), [v1.3.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.0) |
 | **12-26** **v1.3.1** | the mascot is the same cat as on the home page; nothing else changed | [verification record](VERIFICATION.md), [v1.3.1](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.1) |
 
-**Next**: fixes from the classroom (ongoing), then [use on two real Ubuntu 22.04 machines with real services](docs/TO_VERIFY.md) (planned for February and March 2027), then a new assessment of the 10 security areas, then Phase 6 Docker (planned only). See the [roadmap (Korean)](docs/DEVELOPMENT_JOURNEY.md#11-로드맵-2026-12-25).
+**Next**: fixes from the classroom (ongoing), then [use on two real Ubuntu 22.04 machines with real services](docs/TO_VERIFY.md) (planned for February and March 2027), then a new assessment of the 10 security areas, then Phase 6 Docker (planned only). See the [roadmap (Korean)](docs/DEVELOPMENT_JOURNEY.md#11-로드맵-2026-12-26).
 
 Goals, implementation, problems solved, verification and sources for each stage: **[development history](docs/DEVELOPMENT_JOURNEY.md)** (Korean). In the original records the early roadmap has Phases 4, 5 and 6 only; no Phases 1–3 or 7–10 were made up.
 

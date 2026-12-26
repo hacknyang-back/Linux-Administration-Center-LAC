@@ -153,7 +153,7 @@ LAC는 2026-12-04, "실제 Linux를 관리하면서 GUI 작업이 어떤 명령�
 | **12-25** **v1.3.0** | 일곱 분야 보안 점검에서 재현된 약점 수정, 공통 디자인 넷과 Orbit, root 헬퍼 재설치 필요 ([무엇이 문제였나](docs/SECURITY_LESSONS.md)) | [검증 기록](VERIFICATION.md), [v1.3.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.0) |
 | **12-26** **v1.3.1** | 마스코트 프롬프트를 홈페이지와 같은 새 고양이로 바꿈. 기능과 root 헬퍼는 v1.3.0 과 같음 | [검증 기록](VERIFICATION.md), [v1.3.1](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.1) |
 
-**다음 순서**: 수업에서 나온 문제 수정(계속) → Ubuntu 22.04 두 대와 실제 서비스로 [실사용 확인](docs/TO_VERIFY.md)(2027년 2~3월 예정) → 보안 10개 영역 재평가 → Phase 6 Docker 배포(계획만). 자세한 표는 [로드맵](docs/DEVELOPMENT_JOURNEY.md#11-로드맵-2026-12-25)에 있습니다.
+**다음 순서**: 수업에서 나온 문제 수정(계속) → Ubuntu 22.04 두 대와 실제 서비스로 [실사용 확인](docs/TO_VERIFY.md)(2027년 2~3월 예정) → 보안 10개 영역 재평가 → Phase 6 Docker 배포(계획만). 자세한 표는 [로드맵](docs/DEVELOPMENT_JOURNEY.md#11-로드맵-2026-12-26)에 있습니다.
 
 단계별 목표·구현·해결한 문제·검증·근거는 **[개발 역사 문서](docs/DEVELOPMENT_JOURNEY.md)** 에 있습니다. 초기 개발 로드맵의 "Phase" 번호는 원본 기록에 4·5·6만 남아 있어, 1~3과 7~10은 만들지 않았습니다.
 

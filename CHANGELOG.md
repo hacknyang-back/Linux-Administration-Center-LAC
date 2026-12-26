@@ -10,6 +10,7 @@
 ## [1.3.1] — 2026-12-26 — 새 마스코트
 
 - 마스코트 프롬프트를 홈페이지 카드의 그림으로 바꾸었다(메뉴, 로그인, 대시보드, 브라우저 탭, README). 책상에 앉은 모습과 초록 테두리까지 같다. 그림만 바뀌고 기능, 의존성, 데이터, root 헬퍼는 v1.3.0 과 같다. 출처: [docs/brand/PROVENANCE.md](docs/brand/PROVENANCE.md)
+- 개발용: 버전 태그를 올리기 전에 기록, 시험, 보안 점검이 있는지 묻는 발행 문(`memory/`, [HackNyang Dev Kit](https://github.com/hacknyang-back/HackNyang-Dev-Kit))을 넣었다. LAC 가 실행하는 코드가 아니다.
 
 ## [1.3.0] — 2026-12-25 — 보안 점검과 공통 디자인
 
