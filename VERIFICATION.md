@@ -1450,4 +1450,15 @@ Environment: a container with Ubuntu 22.04.5, systemd, Python 3.10, LAC installe
 | `check_i18n.py`, `check_designs.py`, `build_design_package.py --check` | PASS |
 | `./run.sh status` with the root helper installed | `'current': True`; the helper's version is the one of v1.3.0 (`0351121e00bf4ee3`) |
 
-**NOT RUN:** the other tests of `tests/`; `./run.sh update` from v1.3.0; Firefox and other browsers; the tab icon by eye in a browser with a real window. The 10 security areas were not assessed again.
+Before the release, on the Ubuntu 22.04 development VM (tests, Chromium) and in a disposable Ubuntu 22.04.5 virtual machine with the public v1.3.0, an administrator and the root helper:
+
+| What | Result |
+|---|---|
+| `pytest` over all of `tests/` (commit `754c292`) | 1,466 passed, **0 failed**, 52 skipped. 51 of the skipped need Node parts that were missing (`jsdom` for `test_design_dom`, `tools/codemirror` for `test_syntax`); they were fetched and those files run separately: all passed. The last one needs a throw-away MariaDB |
+| `check_i18n.py`, `check_designs.py`, `build_design_package.py --check` | PASS |
+| `./run.sh update 1.3.1 --from DIR` from v1.3.0 with the unpublished package, then `./run.sh status` | updated, administrator kept, **`'current': True` without installing the helper again**; the helper's file is the one installed with v1.3.0 (same time and checksum) |
+| Sign-in page and dashboard of that updated LAC: five designs, light and dark, 1440 and 390 px (40 views) | the new picture everywhere, loaded and round; no script error, no sideways overflow. Three of them looked at by eye |
+
+The update straight from GitHub and a new installation of the public files are done after publishing; the results are in the release text.
+
+**NOT RUN:** Firefox and other browsers; the tab icon by eye in a browser with a real window; another computer as a managed server. The 10 security areas were not assessed again.

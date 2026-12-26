@@ -8,8 +8,8 @@ v1.3.0 은 Ubuntu 22.04.5 가상 머신 한 대와 Ubuntu 22.04 개발 VM 의 �
 
 | # | 할 일 | 나와야 하는 것 | 결과 |
 |---|---|---|---|
-| M1 | v1.3.0 을 v1.3.1 로 업데이트하고 `./run.sh status` | 관리자와 설정이 남고, 헬퍼를 다시 설치하지 않아도 `'current': True` | NOT RUN (같은 자리의 프로그램 폴더만 바꾼 컨테이너에서는 `'current': True`) |
-| M2 | 브라우저에서 로그인 화면, 대시보드, 메뉴, 탭 아이콘 보기 | 초록 고글의 새 고양이. 옛 얼굴이 없음 | PASS (컨테이너의 LAC, Chromium). Firefox 는 NOT RUN |
+| M1 | v1.3.0 을 v1.3.1 로 업데이트하고 `./run.sh status` | 관리자와 설정이 남고, 헬퍼를 다시 설치하지 않아도 `'current': True` | PASS (2026-12-26, 22.04.5 가상 머신, 발행 전 파일을 `--from` 으로 받음). GitHub 에서 바로 받은 결과는 릴리스 글에 적음 |
+| M2 | 브라우저에서 로그인 화면, 대시보드, 메뉴, 탭 아이콘 보기 | 초록 고글의 새 고양이. 옛 얼굴이 없음 | PASS (컨테이너의 LAC, 그리고 업데이트한 가상 머신의 LAC: 다섯 디자인 × 밝기 둘 × 폭 1440·390, Chromium). Firefox 와 창이 있는 브라우저의 탭 아이콘은 NOT RUN |
 
 ## v1.3.0 에서 바뀐 것
 
@@ -53,7 +53,7 @@ v1.2.3, v1.2.4 와 v1.3.0 을 준비하던 컨테이너(Ubuntu 24.04, systemd �
 
 | # | 할 일 | 나와야 하는 것 | 결과 |
 |---|---|---|---|
-| 1 | `.venv/bin/python -m pytest -q` | 실패 0. MariaDB 가 없으면 1개 건너뜀 | 2026-12-23: 777 통과, 6 실패, 9 건너뜀(MariaDB 1, Node 7, 암호 없는 sudo 계정 1). 6개는 시험 자체의 문제와 환경 때문이었고, 고친 뒤 그 6개만 다시 돌려 PASS. 2026-12-25 v1.3.0, 22.04 개발 VM: 한 번에 1,517 통과, **실패 0**, 1 건너뜀(MariaDB) |
+| 1 | `.venv/bin/python -m pytest -q` | 실패 0. MariaDB 가 없으면 1개 건너뜀 | 2026-12-23: 777 통과, 6 실패, 9 건너뜀(MariaDB 1, Node 7, 암호 없는 sudo 계정 1). 6개는 시험 자체의 문제와 환경 때문이었고, 고친 뒤 그 6개만 다시 돌려 PASS. 2026-12-25 v1.3.0, 22.04 개발 VM: 한 번에 1,517 통과, **실패 0**, 1 건너뜀(MariaDB). 2026-12-26 v1.3.1, 같은 VM: 1,466 통과, 실패 0, 52 건너뜀. 그 가운데 51개는 Node 부품(`jsdom`, `tools/codemirror`)이 없어서였고, 받은 뒤 따로 돌려 모두 PASS |
 | 2 | `.venv/bin/python scripts/verify_privileged.py` | `FAIL` 줄이 없음(컨테이너에서는 storage 9개가 `parted`·블록 장치가 없어 실패) | NOT RUN |
 | 3 | `.venv/bin/python scripts/verify_remote.py 서버이름` | 실패 없이 끝남 | NOT RUN |
 | 4 | `scripts/e2e_ui.py`, `e2e_fleet.py`, `e2e_consoles.py`, `ui_audit.py` (사용법은 각 파일 첫머리) | 실패 없이 끝남 | `ui_audit.py` 는 2026-12-25 에 실행(N5). `e2e_*.py` 는 NOT RUN |
