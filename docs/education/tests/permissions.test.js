@@ -104,3 +104,15 @@ test('B2 · CLI와 GUI 입력의 일치와 실제 권한 확인을 분리', () =
     assert.equal(W.compareRow(row, 'different', a, a).kind, 'hold');
   }
 });
+
+test('B2 · 이름을 다룰 때 파일 모드 불필요, Sticky에서는 소유자 확인', () => {
+  const missing = {file: '', role: '', folder: '0700'};
+  for (const action of ['create', 'list', 'rename']) {
+    assert.equal(state({...missing, action}), 'allow');
+    assert.equal(state({...missing, action, role: 'owner'}), 'allow');
+  }
+  assert.equal(state({...missing, action: 'read'}), 'hold');
+  assert.equal(state({...missing, folder: '1777', parentRole: 'other', action: 'rename'}), 'hold');
+  assert.equal(state({...missing, folder: '1777', parentRole: 'owner', action: 'rename'}), 'allow');
+  assert.equal(state({...missing, folder: '0500', action: 'create'}), 'deny');
+});

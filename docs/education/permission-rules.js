@@ -38,9 +38,8 @@
   function operation({file, folder, role, parentRole, acl, action, ancestor}) {
     const roles = {owner: 6, group: 3, other: 0};
     const hold = {state: 'hold', reason: '판단 보류 · 신원, 경로 또는 ACL을 먼저 확인하세요.'};
-    if (acl !== 'none' || !Object.hasOwn(roles, role) || !Object.hasOwn(roles, parentRole)
+    if (acl !== 'none' || !Object.hasOwn(roles, parentRole)
         || !['yes', 'no'].includes(ancestor) || !['read', 'write', 'create', 'rename', 'list'].includes(action)) return hold;
-    const access = (octal(file) >> roles[role]) & 7;
     const parent = octal(folder);
     const path = (parent >> roles[parentRole]) & 7;
     const deny = reason => ({state: 'deny', reason});
@@ -51,11 +50,14 @@
     if (!(path & 1)) return deny('부모 디렉터리의 x가 없어 이름으로 항목에 접근할 수 없습니다.');
     if (action === 'create' || action === 'rename') {
       if (!(path & 2)) return deny('부모 디렉터리의 w가 없어 항목을 변경할 수 없습니다.');
-      if (action === 'rename' && (parent & 0o1000) && parentRole !== 'owner' && role !== 'owner') {
-        return deny('Sticky 디렉터리에서 파일과 부모 어느 쪽의 소유자도 아닙니다.');
+      if (action === 'rename' && (parent & 0o1000) && parentRole !== 'owner') {
+        if (!Object.hasOwn(roles, role)) return {state: 'hold', reason: '판단 보류 · Sticky 디렉터리에서는 파일 소유자도 확인하세요.'};
+        if (role !== 'owner') return deny('Sticky 디렉터리에서 파일과 부모 어느 쪽의 소유자도 아닙니다.');
       }
       return permit('부모의 w와 x로 디렉터리 항목을 바꿀 수 있습니다. 파일의 내용 쓰기 권한은 따로 봅니다.');
     }
+    if (!Object.hasOwn(roles, role)) return hold;
+    const access = (octal(file) >> roles[role]) & 7;
     const [bit, label] = action === 'read' ? [4, 'r'] : [2, 'w'];
     return access & bit ? permit('부모를 통과하고 선택한 파일 권한에 ' + label + '이 있습니다.')
       : deny('적용되는 파일 권한에 ' + label + '이 없습니다. 더 넓은 다른 열로 넘어가지 않습니다.');

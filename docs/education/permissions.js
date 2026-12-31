@@ -97,6 +97,9 @@
     acl: ['0640', '0750', 'group', 'group', 'yes', 'yes', 'read']
   };
   function drawDecision() {
+    const action = $('action').value;
+    $('file').disabled = ['list', 'create', 'rename'].includes(action);
+    $('role').disabled = ['list', 'create'].includes(action);
     const output = $('verdict');
     output.className = 'attention';
     try {

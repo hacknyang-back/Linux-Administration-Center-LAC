@@ -146,12 +146,19 @@ async function test(browser) {
   await read('creation', /세 자리/);
   await go('diagnose');
   await read('verdict', /가능/);
+  await get('file').fill('');
+  await select('role', '');
   await select('action', 'create');
+  assert(await get('file').isDisabled());
+  assert(await get('role').isDisabled());
   await read('verdict', /거부/);
   await get('folder').fill('0700');
   await read('verdict', /가능/);
   await page.click('[data-scene=sticky]');
   await read('verdict', /거부/);
+  assert(await get('role').isEnabled());
+  await select('role', '');
+  await read('verdict', /판단 보류 · Sticky/);
   await select('role', 'owner');
   await read('verdict', /가능/);
   await page.click('[data-scene=acl]');
@@ -205,6 +212,33 @@ async function test(browser) {
   await read('progress', /완료 · T02/);
   await follow('index.html');
   await read('progress', /완료 · S01/);
+  await checkOld();
+  // 기록 접근이 막히거나 다른 버전의 자료가 있어도 같은 문제로 통과하거나 원래 기록을 덮지 않는다.
+  const oldRecord = '{"lesson":"lac.processes.evidence","version":99,"seen":[],"passed":null}';
+  await page.evaluate(record => localStorage.setItem('lac.processes.evidence.v1', record), oldRecord);
+  await follow('processes.html');
+  await read('warning', /이 창에서만/);
+  await start();
+  await go('test');
+  await answer({conclusion: 'yes', evidence: 'process', followup: 'ps'});
+  await read('progress', /완료 · T01/);
+  assert.equal(await page.evaluate(() => localStorage.getItem('lac.processes.evidence.v1')), oldRecord);
+  await page.addInitScript(() => {
+    if (location.pathname.endsWith('/permissions.html')) {
+      Object.defineProperty(window, 'localStorage', {get() { throw new Error('읽기 제한'); }});
+    }
+  });
+  await follow('permissions.html');
+  await read('warning', /이 창에서만/);
+  await start();
+  await go('test');
+  await click('hint');
+  await answer({outcome: 'deny', basis: 'path', proof: 'parent'});
+  await read('progress', /미완료/);
+  await click('another');
+  await answer({outcome: 'deny', basis: 'entry', proof: 'parent'});
+  await read('progress', /완료 · P02/);
+  await follow('index.html');
   await checkOld();
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
