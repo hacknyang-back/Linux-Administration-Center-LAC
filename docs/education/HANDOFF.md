@@ -12,7 +12,7 @@
 | HOME 재검증 | `79b27a57c69390df69e928152662a1e9067b15a609f187f58940e6b8a1becf00` · 기존 44건 |
 | B4-1 구현 | `e7cc811ba63e6744e04dcda0195669d61132f1a3576a72aca3aae3f5bdf1fbd0` · 인터페이스와 주소, 학생·강사 화면과 검증 도구 |
 | B4-1 인계 | `a39531b` · 승인 및 교육 브랜치 반영, 판정 51건 |
-| 단계 | B4-3까지 완료 |
+| 단계 | B5까지 완료 |
 | 최종 HEAD | `git rev-parse HEAD`와 아래 원격 조회로 전체 SHA-256 값을 대조한다. |
 
 단계별 커밋을 확인하려면 `git log --oneline a39531b..HEAD -- docs/education`을 사용한다. 이전 복제본에 없는 단원을 먼저 확인하고 작업 트리가 깨끗한 경우에만 갱신한다.
@@ -65,6 +65,7 @@ git ls-remote --heads origin refs/heads/edu/lac-prompt-academy
 - **[05 인터페이스와 주소](network.html)**　예상 선택 → 직접 관찰 또는 lo 실측 기록 → 원리 비교. ③과 ④에서 IPv4를 눌러 명령 필드와 카드를 함께 본다. 출처와 시각에서 실시간 토폴로지의 캐시 사례를 푼다.
 - **[06 경로 선택](routes.html)**　두 목적지의 선택 행을 비교하고 가장 긴 접두부와 metric을 차례로 적용합니다.
 - **[07 이름 해석](names.html)**　파일 매핑과 DNS 응답을 바꿔 시스템과 직접 질의의 결과를 비교합니다.
+- **[08 로그와 운영](logs.html)**　같은 사건의 시간대, 조회 대상, 필터와 보존 조건을 바꾸고 저널과 감사 이력을 구분합니다.
 
 각 단원에서 독립 퀴즈와 30초 설명을 이어 간다. 해설을 본 문제와 첫 오답은 복습이 된다. 다른 조건에서 첫 시도가 모두 맞아야 해당 단원의 개념 확인을 받는다. 기존 완료는 복습 오답으로 사라지지 않는다. 학생 창의 인쇄는 비어 있는 A4 관찰지이고 [강사용 안내](teacher.html)는 별도 창이다.
 
@@ -92,7 +93,7 @@ node docs/education/tests/network-browser.js
 node docs/education/tests/fieldwork-browser.js
 ```
 
-현재 판정 회귀는 **61건 PASS**다. 브라우저 네 경로, A4 관찰지, 실측과 독립 렌더링은 합계와 별개다. 환경과 미실시는 [검증 기록](VERIFICATION.md)에 남겼다. 운영판 시험과 보안 평가 결과는 갱신하지 않는다.
+현재 판정 회귀는 **66건 PASS**다. 브라우저 네 경로, A4 관찰지, 실측과 독립 렌더링은 합계와 별개다. 환경과 미실시는 [검증 기록](VERIFICATION.md)에 남겼다. 운영판 시험과 보안 평가 결과는 갱신하지 않는다.
 
 ## 변경 파일과 결정
 
@@ -107,6 +108,7 @@ node docs/education/tests/fieldwork-browser.js
 | 인터페이스와 주소 | `network.html`, `network.js`, `network-rules.js`에 직접 관찰표, 실측과 연습, 대응 값 강조, 출처·시점 확인, 독립 평가와 인쇄를 넣었다. `lac.network.interfaces.v1` 키를 따로 쓴다. |
 | 경로 선택 | routes.html과 routes.js, 공통 fieldwork.js. 12문항의 진도 키는 lac.network.routes.v1이다. |
 | 이름 해석 | names.html과 names.js, 공통 fieldwork.js. 12문항의 진도 키는 lac.network.names.v1이다. |
+| 로그와 운영 | logs.html과 logs.js, 공통 fieldwork.js. 12문항의 진도 키는 lac.operations.logs.v1이다. |
 | 공통 | `academy.js`의 기존 키와 형식을 보존했다. `workbook.js`가 수동 관찰표와 연습을, `cases.js`가 B2·B3·B4-1 수업 흐름과 문항 검사를, `lesson.css`가 화면과 인쇄를 담당한다. |
 | 시험 | `tests/*.test.js` 여섯 파일, `browser.js`, `home-browser.js`, `network-browser.js`, `fieldwork-browser.js`가 교재 회귀다. `observe_storage.py`, `observe_permissions.py`, `observe_processes.py`, `observe_network.py`와 `render-check.js`는 Ubuntu에서 선택 실행하는 별도 검증이다. |
 | 안내 | `teacher.html`, [강사 안내서](INSTRUCTOR_GUIDE.md), [시작 안내](README.md), [교육과정과 연결표](CURRICULUM.md), [검증 기록](VERIFICATION.md), 이 문서에 시작 절차와 한계가 있다. |

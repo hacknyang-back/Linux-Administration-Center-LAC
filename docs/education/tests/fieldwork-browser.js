@@ -8,7 +8,8 @@ if (out) fs.mkdirSync(out, {recursive:true});
 const url = id => pathToFileURL(path.resolve(__dirname,'..', id + '.html')).href;
 const lessons = [
   ['routes','R', ['장치 나','장치 가','장치 다','후보 없음']],
-  ['names','H', ['주소 가','주소 나','주소 가','응답 미확인']]
+  ['names','H', ['주소 가','주소 나','주소 가','응답 미확인']],
+  ['logs','J', ['경고 1건','조건에서 제외','판단 보류','출처 다름']]
 ];
 
 async function run(browser) {

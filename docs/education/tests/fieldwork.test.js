@@ -83,3 +83,19 @@ test('B4-3 · 파일 우선 성공, DNS 경로의 A 없음·이름 부재·시�
   assert.deepEqual(replies.map(v=>names.evaluate('absent',v).system),
     ['주소 가','주소 나','A 행 없음','이름 부재 응답','응답 미확인']);
 });
+
+const logs = verify('logs','J',[
+  'yes time time','hold permission permission','no filter filter','hold retention boots',
+  'no unit target','yes source audit','hold source journal','hold filter filter',
+  'no filter filter','no time time','yes retention boots','hold source audit'
+]);
+test('B5 · 같은 순간과 다른 시간대, 부팅·심각도·보존·권한 및 감사 출처 구분', () => {
+  for(const zone of ['kst','utc']) {
+    assert.equal(logs.evaluate('web',zone,'full').result,'경고 1건');
+    for(const access of ['denied','expired']) assert.equal(logs.evaluate('web',zone,access).result,'판단 보류');
+    for(const access of ['boot','priority']) assert.equal(logs.evaluate('web',zone,access).result,'조건에서 제외');
+  }
+  assert.equal(logs.evaluate('web','wrong','full').result,'조건에서 제외');
+  assert.equal(logs.evaluate('audit','kst','full').result,'출처 다름');
+  assert.equal(logs.evaluate('other','kst','full').result,'대상 다름');
+});
