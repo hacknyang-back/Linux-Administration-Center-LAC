@@ -130,6 +130,8 @@ async function test(browser) {
   await observe('가', 'current');
   await see('comparison', /실행 값 그대로 · 설정 값 그대로/);
   await get('enabled').fill('enabled');
+  await see('invalid', /이전 비교/);
+  assert(await get('reread').isHidden());
   await click('compare');
   await see('comparison', /입력 차이/);
   await see('comparison', /설정 변화 판단 보류/);
@@ -163,10 +165,61 @@ async function test(browser) {
     await shot(step + '-mobile');
   }
 
+  await page.setViewportSize({width: 1366, height: 768});
+  await page.click('nav [data-home]');
+  await page.click('footer a[href="storage.html"]');
+  await shot('disk-home');
+  await see('progress', /미완료/);
+  await page.click('[data-open=read]');
+  await see('required', /예상을/);
+  await page.keyboard.press('Space');
+  const disk = step => page.click('[data-open=' + step + ']:visible');
+  await disk('read');
+  await click('wrong');
+  await see('check', /PTTYPE/);
+  await disk('mine');
+  await get('same').selectOption('yes');
+  await get('terminal').selectOption('yes');
+  await get('df').selectOption('yes');
+  await page.click('#observeDisk button');
+  await see('compareDisk', /판단 보류/);
+  await get('lac').selectOption('yes');
+  await page.click('#observeDisk button');
+  await see('compareDisk', /입력한 값이 일치함/);
+  await disk('lab');
+  await get('example').selectOption('lv');
+  await see('diagram', /물리 볼륨/);
+  await shot('disk-lab');
+  await disk('test');
+  await click('hint');
+  const choose = async (layer, mount, reason, separate) => {
+    for (const [id, value] of Object.entries({layer, mount, reason, separate})) await get(id).selectOption(value);
+    await page.click('#diskAnswers button.primary');
+  };
+  await choose('part', 'no', 'offline', 'fstab');
+  await see('progress', /미완료/);
+  await click('another');
+  await choose('lv', 'yes', 'source', 'swap');
+  await see('progress', /완료 · D02/);
+  await page.setViewportSize({width: 390, height: 844});
+  await shot('disk-quiz-mobile');
+  await click('another');
+  await choose('whole', 'no', 'empty', 'df');
+  await see('feedback', /아직 모릅니다/);
+  await see('progress', /완료 · D02/);
+  await disk('explain');
+  await page.locator('#explain textarea').last().fill('나의 저장소 답변');
+  await shot('disk-talk-mobile');
+  if (out) await page.pdf({path: path.join(out, 'disk.pdf'), preferCSSPageSize: true});
+  await page.reload();
+  await see('progress', /완료 · D02/);
+  await page.click('.brand');
+  await see('progress', /완료 · S01/);
+
   // Exercise file:// from a separate Korean path, with all storage denied and no product assets.
   const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), '수업 자료 '));
   try {
-    for (const file of ['index.html', 'reboot.svg', 'lesson.css', 'rules.js', 'lesson.js']) {
+    for (const file of ['index.html', 'reboot.svg', 'lesson.css', 'academy.js', 'rules.js', 'lesson.js']) {
       fs.copyFileSync(path.join(dir, file), path.join(tmp, file));
     }
     await page.addInitScript(() => {

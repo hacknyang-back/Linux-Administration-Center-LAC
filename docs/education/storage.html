@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; img-src 'self' file:; base-uri 'none'; form-action 'none'">
+  <title>디스크와 df · LAC Prompt Academy</title>
+  <link rel="stylesheet" href="lesson.css">
+  <script defer src="academy.js"></script>
+  <script defer src="storage-rules.js"></script>
+  <script defer src="storage.js"></script>
+</head>
+<body>
+  <header><div class="wrap bar">
+    <a class="brand" href="index.html"><img src="../../lac/static/img/prompt-96.png" alt="Prompt" width="44" height="44">
+      <span>HackNyang <b>LAC</b></span><span class="academy">Prompt Academy</span></a>
+    <div class="row tools"><a href="index.html">서비스 수업</a><button id="print">관찰지 인쇄</button>
+      <a href="teacher.html#disk" target="_blank" rel="noopener">강사용 안내 ↗</a></div>
+  </div></header>
+  <main class="wrap">
+    <p role="alert" id="warning">교재를 불러오는 중입니다. 자료가 없으면 판정을 보류합니다.</p>
+    <section class="cover" id="start">
+      <div class="intro">
+        <div class="eyebrow"><span class="dash"></span>리눅스 관리 실습　/　02 저장소</div>
+        <h1>디스크는 보이는데<br>왜 <em>df</em>에 없을까요?</h1>
+        <fieldset><legend>디스크 이름이 안 보이면 데이터도 없을까요?</legend>
+          <div class="row predictions">
+            <label><input type="radio" name="guess">비어 있을 거예요</label>
+            <label><input type="radio" name="guess">아직 모르겠어요</label>
+          </div>
+        </fieldset>
+        <div class="row"><button class="primary" data-open="read">수업 시작 →</button><button data-open="mine">직접 관찰</button></div>
+        <p role="alert" id="required"></p>
+      </div>
+      <div class="art">
+        <svg class="disk" viewBox="0 0 320 260" role="img" aria-label="디스크와 사용량을 잇는 질문">
+          <g stroke-width="3">
+            <path class="shell" d="M45 60a74 27 0 0 1 148 0v116a74 27 0 0 1-148 0Z"/>
+            <ellipse class="surface" cx="119" cy="60" rx="74" ry="27"/>
+            <path d="M45 97a74 27 0 0 0 148 0M45 136a74 27 0 0 0 148 0"/>
+            <path d="M68 88v12m12-9v12m-12 24v12m12-9v12m-12 24v12m12-9v12"/>
+            <rect class="surface" x="142" y="116" width="143" height="97" rx="15"/>
+            <path d="M142 144h143m-124-14h2m8 0h2m8 0h2"/>
+            <path d="M204 174c0-14 22-14 22-1 0 9-11 8-11 15m0 9h.1" stroke-width="5"/>
+          </g>
+        </svg>
+      </div>
+    </section>
+    <nav id="nav" class="row" hidden aria-label="저장소 수업 단계">
+      <button data-open="start">처음</button><button data-open="read">01 근거 읽기</button>
+      <button data-open="mine">직접 관찰</button><button data-open="lab">02 원리와 연습</button>
+      <button data-open="test">03 독립 퀴즈</button><button data-open="explain">04 30초 설명</button>
+    </nav>
+    <section id="read" hidden>
+      <div class="eyebrow">터미널 실측 · 2026-12-31 Ubuntu 22.04.5</div>
+      <h2>이 폴더는 어느 파일시스템에 있나요?</h2>
+      <p>파일시스템은 파일을 저장하고 찾는 방식입니다. 디스크나 파티션에 만든 파일시스템을 디렉터리에 연결하는 것이 마운트입니다.</p>
+      <div class="mapping">
+        <div class="pair head"><b>터미널에서 볼 것</b><b>LAC에서 확인할 곳 · 도식</b></div>
+        <div class="pair"><div><code>findmnt -T docs/education -no FSTYPE</code><small>경로가 속한 마운트의 종류</small></div><div>스토리지 → 마운트 → 파일시스템</div></div>
+        <div class="pair"><div><code>df -hT docs/education</code><small>공간을 보고하는 파일시스템의 Type</small></div><div>같은 마운트 위치의 파일시스템과 사용량</div></div>
+      </div>
+      <p>저장소 루트에서 두 명령으로 읽은 종류는 모두 <b>ext4</b>였습니다. 당시의 LAC 화면은 확인하지 않았습니다.</p>
+      <div class="panel"><h3>이 결과에서 파티션 테이블의 종류도 읽었을까요?</h3>
+        <div class="row"><button id="wrong">ext4가 그 종류예요</button><button id="right">다른 필드가 필요해요</button></div>
+        <p role="status" id="check"></p></div>
+      <div class="row"><button class="primary" data-open="lab">장치부터 경로까지 따라가기 →</button><button data-open="mine">직접 관찰</button></div>
+    </section>
+    <section id="mine" hidden>
+      <div class="eyebrow">내 관찰 · 직접 입력 · 외부 검증 없음</div>
+      <h2>장치와 연결 위치를 대조하세요.</h2>
+      <p>승인된 VM에서 이미 있는 장치를 고르세요. 디스크 아래의 파티션이나 논리 볼륨까지 따라갑니다. 마운트·포맷·설정 변경은 하지 마세요.</p>
+      <div class="split">
+        <div class="panel"><h3>1　터미널에서 볼 것</h3>
+          <pre>lsblk
+lsblk -f
+lsblk -o NAME,TYPE,SIZE,PTTYPE,FSTYPE,MOUNTPOINTS
+findmnt
+df -hT</pre>
+          <p>장치 트리, 파일시스템, 마운트 위치를 차례로 봅니다. findmnt의 SOURCE와 TARGET을 df의 파일시스템과 연결 위치에 대응시키세요. 목록이나 경로를 복사해 넣지 마세요.</p></div>
+        <div class="panel"><h3>2　LAC에서 확인할 곳 · 도식</h3>
+          <p>선택 서버 → 저장소와 데이터(Storage &amp; Data) → 스토리지(Storage) → 새로고침(Refresh)</p>
+          <p>장치(Devices)에서 부모와 자식의 종류·크기·파일시스템을 봅니다. 마운트(Mounts)에서 장치(Device), 마운트 위치(Mount point), 파일시스템(Filesystem), 사용량(Usage)을 대조하세요.</p>
+          <p>트리에는 마운트 위치가 하나만 보입니다. 가상 파일시스템과 snap 루프 장치의 표시 필터도 확인하세요.</p></div>
+      </div>
+      <form class="panel" id="observeDisk">
+        <h3>지금 말할 수 있는 것</h3>
+        <label>같은 서버·파일시스템·시점인가요?<select id="same"><option value="">미확인</option><option value="yes">모두 확인</option><option value="no">다름</option></select></label>
+        <div id="evidenceFields"></div>
+        <button class="primary">입력한 값 비교</button><p id="compareDisk" role="status"></p>
+      </form>
+      <button data-open="lab">원리와 연습 →</button>
+    </section>
+    <section id="lab" hidden>
+      <div class="eyebrow">개념도 · 수업용 조건 · 실제 출력과 구분</div>
+      <h2>파일시스템이 있는 곳에서 경로를 찾으세요.</h2>
+      <p>파티션은 디스크를 나눈 구역입니다. 파티션 테이블(PTTYPE)은 구역을 나누는 방식이고 GPT와 DOS(MBR)가 그 예입니다.
+        ext4와 xfs는 파일시스템 종류(FSTYPE)입니다.</p>
+      <div class="panel"><label>연습할 조건<select id="example">
+        <option value="no">파티션에 ext4가 있고 연결이 없음</option>
+        <option value="yes">같은 구조에서 연결을 확인함</option>
+        <option value="whole">디스크 전체에 xfs를 직접 만든 경우</option>
+        <option value="lv">논리 볼륨에 파일시스템을 만든 경우</option>
+      </select></label>
+      <div id="diagram"></div><p id="meaning" role="status"></p></div>
+      <div class="split">
+        <div class="panel"><h3>지금 마운트와 부팅 설정은?</h3>
+          <p>findmnt는 현재 연결을 보여 줍니다. LAC 마운트 탭 아래의 fstab은 마운트 설정입니다. 자동 연결 여부는 옵션의 영향도 받습니다. 원본을 복사하거나 수정하지 마세요.</p>
+          <h3>스왑이라면?</h3>
+          <p>메모리를 보조하는 공간은 파일일 수도, 파티션일 수도 있습니다. <code>swapon --show=TYPE</code>과 스왑 탭에서 종류를 보세요. df로 사용 여부를 정할 수 없습니다.</p></div>
+        <div class="panel"><h3>전체 공간과 폴더 사용량은?</h3>
+          <p>df는 마운트된 파일시스템의 공간을 보고합니다. du는 지정한 파일과 폴더를 따라가며 공간을 집계합니다. 저장소 루트에 있을 때만 작은 교재 폴더로 비교하세요.</p>
+          <pre>df -hT docs/education
+du -sh docs/education</pre>
+          <p>범위와 권한에 따라 두 수치는 다를 수 있습니다. df는 일부 가상·중복 항목을 생략할 수 있어요.</p></div>
+      </div>
+      <button class="primary" data-open="test">다른 구조로 풀어 보기 →</button>
+    </section>
+    <section id="test" hidden>
+      <div class="eyebrow" id="diskTitle"></div>
+      <h2>df에서 상위 디스크 이름을 찾지 못했습니다.</h2>
+      <div class="panel"><div id="problem"></div><p id="finding"></p></div>
+      <form id="diskAnswers" class="panel" autocomplete="off">
+        <div id="questions"></div>
+        <div class="row"><button class="primary">답 확인</button><button type="button" id="hint">해설 먼저 보기 · 연습 전환</button></div>
+      </form>
+      <div id="feedback" tabindex="-1" role="status"></div>
+      <div class="row"><button id="another">다른 조건으로 풀기</button><button data-open="explain">30초 설명으로 →</button></div>
+    </section>
+    <section id="explain" hidden>
+      <div class="eyebrow">면접 연습 · 화면에서만 작성</div>
+      <h2>디스크가 비었다고 보고해도 될까요?</h2>
+      <div id="last"></div>
+      <div class="panel">
+        <label>어느 장치에 어떤 파일시스템이 있었나요?<textarea rows="2" maxlength="240"></textarea></label>
+        <label>현재 마운트는 어디서 확인했나요?<textarea rows="2" maxlength="240"></textarea></label>
+        <label>df만으로는 무엇을 모르며 다음엔 무엇을 대조할까요?<textarea rows="2" maxlength="240"></textarea></label>
+        <p>개인 정보나 경로는 적지 마세요. 자동 채점하거나 저장하지 않습니다. 다음에는 같은 폴더를 다른 사용자가 읽을 수 있는지 생각해 보세요.</p>
+      </div>
+      <button data-open="test">퀴즈로 돌아가기</button>
+    </section>
+    <footer><span id="progress"></span><span>익명 자기기록 · 공식 성적 아님</span></footer>
+  </main>
+  <article id="sheet">
+    <h1>스토리지 관찰지 <small>HackNyang LAC · Prompt Academy</small></h1>
+    <h2>디스크는 보이는데 왜 df에 없을까요?</h2>
+    <p>예상과 이유 _____________________________________________________________________</p>
+    <p>수업용 별칭 ______　조회 시각 ______　□ 같은 서버　□ 같은 대상　□ 새로 읽음</p>
+    <p>장치와 폴더는 별칭으로 적으세요. 실제 경로와 계정, 로그는 적지 마세요.</p>
+    <pre>lsblk
+lsblk -f
+lsblk -o NAME,TYPE,SIZE,PTTYPE,FSTYPE,MOUNTPOINTS
+findmnt
+df -hT</pre>
+    <p>LAC의 저장소와 데이터 → 스토리지 → 새로고침 → 장치와 마운트를 대조하세요.</p>
+    <table><thead><tr><th>확인할 곳</th><th>터미널에서 읽은 것</th><th>LAC에서 읽은 것</th></tr></thead>
+      <tbody>
+        <tr><th>장치와 자식</th><td></td><td></td></tr>
+        <tr><th>파티션 테이블</th><td></td><td></td></tr>
+        <tr><th>파일시스템</th><td></td><td></td></tr>
+        <tr><th>마운트 위치</th><td></td><td></td></tr>
+        <tr><th>사용량</th><td></td><td></td></tr>
+      </tbody></table>
+    <p>이 장치에서 파일시스템과 연결 경로까지의 구조를 그려 보세요.</p><br><br><hr>
+    <h3>30초 설명</h3>
+    <p>어느 장치에 무엇이 있었나요?</p><hr><p>현재 마운트는 어디서 확인했나요?</p><hr><p>아직 단정할 수 없는 점과 다음 확인 방법은?</p><hr>
+  </article>
+</body>
+</html>

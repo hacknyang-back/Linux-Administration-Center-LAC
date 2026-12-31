@@ -139,7 +139,6 @@
     ['S09', 'inactive/dead', 'static', 'time'], ['S10', 'active/running', 'masked', 'server'],
     ['S11', 'active/exited', 'pending', 'unit'], ['S12', 'failed/failed', 'enabled-runtime', 'agree']
   ].map(([id, run, boot, check]) => ({id, run, boot, check, source}));
-  const axes = ['now', 'install', 'reason', 'evidence'];
   function validateBank(items) {
     const cases = new Set(), ids = new Set();
     if (!Array.isArray(items) || items.length !== 12) fail('필수 문항이 비었거나 누락되었습니다.');
@@ -153,35 +152,21 @@
     }
   }
   validateBank(bank);
-  function initial() { return {lesson, version, seen: [], passed: null}; }
-  function restore(data) {
-    const known = id => bank.some(q => q.id === id);
-    if (data?.lesson !== lesson || data.version !== version || !Array.isArray(data.seen)
-        || new Set(data.seen).size !== data.seen.length || !data.seen.every(known)
-        || !(data.passed === null || known(data.passed) && data.seen.includes(data.passed))) fail('진도 형식을 확인할 수 없습니다.');
-    return {lesson, version, seen: [...data.seen], passed: data.passed};
-  }
-  function assess(progress, id, answers, reveal = false) {
-    const next = restore(progress);
-    const q = bank.find(item => item.id === id);
-    if (!q) fail('문항 자료를 읽을 수 없습니다.');
+  function answerFor(q) {
     const [active, sub] = q.run.split('/');
     const expected = {now: sub, install: q.boot, reason: ({running: 'health', exited: 'daemon'})[sub] || 'cause', evidence: q.check};
-    const wrong = axes.filter(key => answers?.[key] !== expected[key]);
-    const practice = reveal || next.seen.includes(id);
-    if (!next.seen.includes(id)) next.seen.push(id);
-    if (!practice && !wrong.length && !next.passed) next.passed = id;
     const hints = {
       now: '활성 상태 옆 세부를 보세요. ' + runText(active, sub),
       install: '부팅 시 표시를 따로 읽으세요. ' + (q.boot === 'pending' ? '읽는 중에는 설정을 알 수 없습니다.' : bootText(q.boot)),
       reason: reasons[sub][expected.reason],
       evidence: choices.evidence[q.check] + ' · 서버와 유닛, 읽은 시점이 맞아야 두 값의 일치 여부를 말할 수 있어요.'
     };
-    return {next, practice, correct: !wrong.length && !reveal, wrong, hints};
+    return {expected, hints};
   }
 
-  const api = {lesson, version, fields, parseShow, runs, boots, runText, bootText, compare, change,
-    choices, reasons, checks, bank, validateBank, initial, restore, assess};
+  const common = typeof module !== 'undefined' ? require('./academy.js') : root.Academy;
+  const api = {...common.quiz(lesson, version, bank, answerFor), fields, parseShow, runs, boots, runText, bootText, compare, change,
+    choices, reasons, checks, validateBank};
   if (typeof module !== 'undefined') module.exports = api;
   else root.ServiceLesson = api;
 })(globalThis);

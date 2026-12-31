@@ -7,37 +7,7 @@
     if (cls) node.className = cls;
     return node;
   };
-  const key = R.lesson + '.v' + R.version;
-  let progress = R.initial(), memoryOnly = false;
-  function warn() {
-    memoryOnly = true;
-    $('warning').hidden = false;
-    $('warning').textContent = '저장소가 제한되었거나 기록 형식이 다릅니다. 이 창에서만 진도를 유지합니다. 새로 열면 독립 확인 이력이 이어지지 않을 수 있어요.';
-  }
-  function status() {
-    $('progress').textContent = '개념 확인 ' + (progress.passed ? '완료 · ' + progress.passed : '미완료')
-      + '　|　실제 환경·강사 확인 미실시';
-  }
-  function save(next) {
-    progress = next;
-    status();
-    if (!memoryOnly) {
-      try { localStorage.setItem(key, JSON.stringify(progress)); } catch { warn(); }
-    }
-  }
-  function sync() {
-    if (memoryOnly) return;
-    try {
-      const saved = localStorage.getItem(key);
-      if (saved === null) return save(progress);
-      const other = R.restore(JSON.parse(saved));
-      progress.seen = [...new Set([...other.seen, ...progress.seen])];
-      progress.passed ||= other.passed;
-    } catch { warn(); }
-  }
-  $('warning').hidden = true;
-  sync();
-  status();
+  const journal = Academy.journal(R, $('warning'), $('progress'));
 
   const map = [
     ['Id', '유닛 이름', '유닛 / Unit', 'cron.service'],
@@ -179,6 +149,12 @@
   };
 
   let a, b, second = false;
+  $('observation').oninput = event => {
+    if (event.target.id === 'paste') $('parsed').textContent = '';
+    if (second ? !b : !a) return;
+    $('invalid').textContent = '입력이 바뀌었습니다. 아래는 이전 비교입니다. 비교 버튼을 다시 누르세요.';
+    $('reread').hidden = true;
+  };
   function snapshot(d, letter) {
     const result = R.compare(d);
     const box = el('article', null, 'panel snapshot');
@@ -239,12 +215,11 @@
   };
 
   function explain() {
-    sync();
     const run = $('run').value, boot = $('boot').value;
     $('runMeaning').textContent = R.runText(...run.split('/'));
     $('bootMeaning').textContent = R.bootText(boot);
     const seen = R.bank.find(q => q.run === run && q.boot === boot);
-    if (seen && !progress.seen.includes(seen.id)) save(R.assess(progress, seen.id, {}, true).next);
+    if (seen && !journal.seen(seen.id)) journal.check(seen.id, {}, true);
     if (seen && question?.id === seen.id) updateQuizTitle();
   }
   for (const value of [...Object.keys(R.runs), 'activating/start', 'deactivating/stop']) $('run').add(new Option(value, value));
@@ -266,14 +241,11 @@
     return panel;
   }
   function updateQuizTitle(passed = false) {
-    const reviewed = progress.seen.includes(question.id);
+    const reviewed = journal.seen(question.id);
     $('quizTitle').textContent = '수업용 조건 · ' + question.id + (passed ? ' · 독립 확인 통과' : reviewed ? ' · 연습 문제' : ' · 독립 확인');
   }
   function nextQuestion() {
-    sync();
-    const index = R.bank.indexOf(question);
-    const rotated = [...R.bank.slice(index + 1), ...R.bank.slice(0, index + 1)];
-    question = rotated.find(q => !progress.seen.includes(q.id)) || rotated[0];
+    question = journal.next(question);
     updateQuizTitle();
     $('case').replaceChildren(condition(question));
     $('questions').replaceChildren();
@@ -284,27 +256,29 @@
       $('questions').append(entry);
     }
     $('feedback').replaceChildren();
-    $('next').textContent = progress.seen.length === R.bank.length ? '모든 조건을 봤어요 · 다음 복습' : '다른 조건으로 풀기';
+    $('next').textContent = journal.exhausted() ? '모든 조건을 봤어요 · 다음 복습' : '다른 조건으로 풀기';
   }
   function check(reveal) {
-    sync();
     const answers = Object.fromEntries(new FormData($('answers')));
-    const result = R.assess(progress, question.id, answers, reveal);
-    save(result.next);
+    const result = journal.check(question.id, answers, reveal);
     updateQuizTitle(result.correct && !result.practice);
     const title = reveal ? '해설을 본 조건은 연습으로 남아요.' :
       result.correct ? (result.practice ? '연습 정답 · 독립 확인에는 새 조건이 필요해요.' : '네 판단이 모두 맞아요. 개념 확인 완료!') :
       '다시 볼 근거가 있어요. 이 문제는 이제 연습이에요.';
     const box = el('div', null, 'panel');
-    box.append(el('h3', title));
+    box.append(el('small', '수업용 조건 · ' + question.id + ' · 개념 판정'), el('h3', title));
     for (const [name, text] of Object.entries(result.hints)) {
       if (reveal || result.correct || result.wrong.includes(name)) box.append(el('p', titles[name] + '　' + text));
     }
     $('feedback').replaceChildren(box);
     $('feedback').focus();
-    if (progress.seen.length === R.bank.length) $('next').textContent = '모든 조건을 봤어요 · 다음 복습';
+    if (journal.exhausted()) $('next').textContent = '모든 조건을 봤어요 · 다음 복습';
   }
   $('answers').onsubmit = event => { event.preventDefault(); check(false); };
+  $('answers').onchange = () => {
+    $('feedback').replaceChildren();
+    updateQuizTitle();
+  };
   $('reveal').onclick = () => check(true);
   $('next').onclick = () => { nextQuestion(); $('now').focus(); };
   function showRecap() {
