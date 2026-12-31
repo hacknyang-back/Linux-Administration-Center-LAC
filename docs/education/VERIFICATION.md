@@ -2,6 +2,36 @@
 
 2026-12-31 KST · SCHOOL 및 HOME B · 운영판 기준 `2fea394` / v1.3.1. 교육 자료에 한정한다. PASS는 직접 통과, FAIL은 기대와 불일치, NOT RUN은 실행하지 않음, BLOCKED는 시도했으나 차단, N/A는 해당하지 않음을 뜻한다. 기존 제품의 시험 수와 보안 평가를 여기에 더하지 않는다.
 
+## HOME B4-2 · 경로 선택
+
+2026-12-31 KST · Ubuntu 22.04.5 LTS, 일반 사용자. 판정 **56건 PASS** (이전 51건 + 신규 5건, 실패·건너뜀 0). 이전 실행과 중복 합산하지 않는다.
+
+- **실측 PASS**　23시 24분 루프백과 문서용 목적지의 dev·via·src를 텍스트와 JSON에서 대조했다. 루프백은 local이고 via가 없었으며 문서용 목적지는 via가 있었다. IPv4 경로 JSON을 LAC 변환 함수에 재생해 일치를 확인했다. 재현 명령은 `python3 -B docs/education/tests/observe_routes.py`이다.
+- **교재 PASS**　12문항의 별도 정답표, 축별 오답, 힌트 후 복습, 다른 단원 차단, 결측과 시점 불일치, 연습 조건을 검사했다. 목적지와 경로 후보 12조합의 선택 결과를 대조했다.
+- **전체 회귀 PASS**　Node 판정 및 Chromium 오프라인 네 경로. 아래 재현 절차에서 현재 단원까지 실행했다. 320·390·1024·1366px, 기존 모의 기록 보존, 새로고침, 잘못된 버전 보호, 외부 요청·페이지 오류 0건, 관찰지 6종 각각 A4 한 쪽과 입력 메모 미포함을 확인했다. 제품 코드 독립 렌더링 두 경로도 통과했다.
+- **NOT RUN**　실제 외부 도달, 정책 라우팅과 다중 경로. 운영 GUI 로그인 후 동시 대조, 실제 학생·강사 평가, 물리 인쇄, 운영판 전체 pytest와 보안 재평가. 네트워크·계정·운영 서비스 설정은 변경하지 않았다.
+
+## HOME 06 이후 · 누적 교재 회귀 재현
+
+Node.js 26.15.1 · Playwright 1.67.0-alpha-2026-12-17 · Chromium Headless Shell 161.0.8219.4. 설치된 모듈 및 실행 파일은 아래 B4-1 절의 환경 지정을 따른다. 브라우저와 netlink가 기본 샌드박스에서 차단되어 일반 사용자로 실행했다. 브라우저별로 독립된 임시 프로필을 사용한다.
+
+```bash
+set -eo pipefail
+out=$(mktemp -d)
+node --test --experimental-test-isolation=none --test-reporter=spec docs/education/tests/*.test.js
+for script in browser home-browser network-browser fieldwork-browser; do
+  node "docs/education/tests/$script.js" "$out"
+done
+node docs/education/tests/render-check.js --network
+python3 -B docs/education/tests/observe_storage.py | node docs/education/tests/render-check.js
+for sheet in "$out"/*.pdf; do
+  pdfinfo "$sheet" | grep -E '^(Pages|Page size)'
+  pdftotext -raw "$sheet" - | tr -d '[:space:]' | grep -q '30초설명'
+done
+```
+
+신규 단원은 `fieldwork-browser.js`에서 순서대로 연다. 선행 다섯 수업의 기록을 미리 만들고 각 단원의 독립 확인 후 전체 저장 문자열을 검사한다. 실제 학생 저장소에 접근하지 않는다. 실측 도구는 브라우저와 독립적으로 실행한다.
+
 ## HOME B4-1 · 인터페이스와 주소 · 2026-12-31 KST
 
 기준 `79b27a5`, 구현 `e7cc811`. **판정 51건 PASS**. 서비스 19, 저장소 10, 사용자와 권한 9, 프로세스·서비스·포트 6, 인터페이스와 주소 7건이다. 실패·취소·건너뜀 0건이다. 브라우저와 실측은 이 합계에 포함하지 않는다. 아래 인계본 재검증의 B4-1 미실시는 구현 전의 기록이다.

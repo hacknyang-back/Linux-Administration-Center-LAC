@@ -203,3 +203,10 @@ pre { border-radius: 12px; padding: 1rem; white-space: pre-wrap; overflow-wrap: 
 .network-trace mark { background: var(--hn-brand-text); color: var(--hn-bg-surface); border-radius: 3px }
 .network-trace pre mark { background: var(--hn-brand-soft); color: var(--hn-ink) }
 .network-trace [data-mark][aria-pressed=true] { background: var(--hn-brand-soft); border-color: var(--hn-brand-text); color: var(--hn-brand-text) }
+
+.fieldwork .presets [aria-pressed=true] { background: var(--hn-brand-soft); border-color: var(--hn-brand-text); color: var(--hn-brand-text) }
+.fieldwork .flow li { display: grid; place-items: center; font-weight: 650; padding: .9rem }
+.fieldwork #proof .pair { padding-block: .8rem }
+.fieldwork #controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)) }
+.fieldwork .record { padding: 1rem 1.2rem; border-left: 4px solid var(--hn-brand); background: var(--hn-brand-soft); margin: 1rem 0 }
+.fieldwork #pairs { margin-bottom: 1rem }
