@@ -168,3 +168,19 @@ pre { border-radius: 12px; padding: 1rem; white-space: pre-wrap; overflow-wrap: 
   .triple label::before { content: '터미널 · '; color: var(--hn-brand-text) }
   .triple label + label::before { content: 'LAC · ' }
 }
+
+.mode-legend, #bits { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .6rem; margin: 1rem 0 }
+.mode-legend > div { background: var(--hn-brand-soft); border-radius: 10px; padding: .75rem; text-align: center }
+.mode-legend > p { grid-column: 1 / -1 }
+.mode-legend code, #specialInfo code { font: bold 1.2rem/1.5 monospace; color: var(--hn-brand-text) }
+.bit-set { border: 1px solid var(--hn-line); border-radius: 12px; padding: 0 .75rem .55rem }
+.bit-set legend { padding: 0 .3rem }
+.bit-set label { display: flex; align-items: center; gap: .5rem; cursor: pointer; font-weight: 500; min-height: 44px }
+.bit-set input[type=checkbox] { width: 1.2rem; height: 1.2rem; padding: 0; accent-color: var(--hn-brand-text); flex: none }
+.presets { gap: .5rem; margin-block: .9rem }
+.presets button { padding: .5rem .75rem; font-size: .95rem }
+#answers { display: grid; gap: .5rem }
+@media (max-width: 700px) {
+  .mode-legend, #bits { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .bit-set { padding: 0 .3rem .3rem; font-size: .9rem }
+}
