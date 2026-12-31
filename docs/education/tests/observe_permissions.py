@@ -97,6 +97,7 @@ def observe():
             print("ACL NOT RUN · 도구 없음")
         run("chmod", "3770", "--", parent)
         inspect(parent, "3770")
+        print("공유 디렉터리와 현재 유효 GID 일치", parent.stat().st_gid == int(gid))
         child = parent / "child"
         child.mkdir()
         require(child.stat().st_gid == parent.stat().st_gid and child.stat().st_mode & 0o2000, "SGID 상속 확인 필요")

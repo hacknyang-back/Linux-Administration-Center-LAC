@@ -176,6 +176,9 @@ async function test(browser) {
   await page.keyboard.press('Space');
   const disk = step => page.click('[data-open=' + step + ']:visible');
   await disk('read');
+  await page.click('#displayCheck summary');
+  await see('displayCheck', /disk · GPT/);
+  await see('displayCheck', /part · ext4/);
   await click('wrong');
   await see('check', /PTTYPE/);
   await disk('mine');
