@@ -51,6 +51,27 @@
     $('compareDisk').textContent = R.compare({same: $('same').value, terminal: $('terminal').value, lac: $('lac').value, df: $('df').value});
   };
   $('observeDisk').onchange = () => { $('compareDisk').textContent = ''; };
+  Workbook.observations($('diskPairs'), R.rows, '각 행에서 같은 서버와 대상, 관찰 시점을 확인했나요?');
+  function updateMount() {
+    const values = R.mountPlan($('currentMount').value, $('configMount').value);
+    $('mountResult').replaceChildren(...values.map(text => {
+      const item = el('div', text);
+      item.className = 'note';
+      return item;
+    }));
+  }
+  $('currentMount').onchange = $('configMount').onchange = updateMount;
+  updateMount();
+  Workbook.practice($('diskChecks'), [
+    ['ptCheck', '디스크의 dos가 LAC에서 MBR로 보이면?', {same: '같은 테이블 방식', fs: '파일시스템이 변함'}, 'same',
+      'FSTYPE과 PTTYPE을 구분해 보세요.', '같은 표 형식을 다르게 표시한 것입니다.'],
+    ['lvCheck', 'PV에 LVM2_member가 보이면 어느 쪽을 더 볼까요?', {pv: 'PV에 표시된 종류만 사용', lv: 'LV의 FSTYPE과 경로'}, 'lv',
+      '구성원 표시와 파일시스템은 다른 정보예요.', 'VG를 거쳐 실제 파일시스템이 있는 LV를 확인해요.'],
+    ['swapCheck', '파일형 스왑이 df에 독립 항목으로 없으면?', {off: '꺼짐', type: 'swapon의 활성 목록 확인'}, 'type',
+      'df는 파일 하나의 스왑 사용 상태를 보여 주지 않아요.', '사용 중인 파일은 스왑 탭과 swapon에서 확인합니다.'],
+    ['sizeCheck', '폴더의 du보다 파일시스템의 df 사용량이 크면?', {range: '집계 범위를 먼저 비교', fault: '즉시 장애 판정'}, 'range',
+      '폴더 밖 파일도 같은 공간을 쓸 수 있어요.', '수치 차이만으로 장애의 원인을 결정할 수 없어요.']
+  ]);
 
   // Values below describe a teaching diagram, never a simulated terminal or an LAC response.
   function flow(data) {
@@ -74,6 +95,7 @@
   const examples = {
     no: {layer: 'part', table: 'gpt', fs: 'ext4', mount: 'no', text: '이 파일시스템이 현재 연결되지 않았다면 df에는 용량이 나오지 않습니다. 데이터의 유무는 알 수 없어요.'},
     yes: {layer: 'part', table: 'gpt', fs: 'ext4', mount: 'yes', text: '상위 디스크 이름이 안 보여도 파티션의 파일시스템과 마운트 위치를 대조할 수 있어요.'},
+    mbr: {layer: 'part', table: 'dos', fs: 'xfs', mount: 'yes', text: 'dos는 MBR 형식의 파티션 테이블입니다. 여기서 마운트한 파티션의 파일시스템은 xfs입니다.'},
     whole: {layer: 'whole', fs: 'xfs', mount: 'yes', text: '파티션을 거치지 않고 전체 장치에 파일시스템이 있을 수도 있어요.'},
     lv: {layer: 'lv', table: 'gpt', fs: 'ext4', mount: 'yes', text: 'LVM은 저장 공간을 묶어 나눕니다. 이 구성에서는 논리 볼륨이 파일시스템을 담습니다. 실제 장치 관계는 여러 갈래일 수 있어요.'}
   };

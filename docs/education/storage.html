@@ -7,6 +7,7 @@
   <title>디스크와 df · LAC Prompt Academy</title>
   <link rel="stylesheet" href="lesson.css">
   <script defer src="academy.js"></script>
+  <script defer src="workbook.js"></script>
   <script defer src="storage-rules.js"></script>
   <script defer src="storage.js"></script>
 </head>
@@ -61,6 +62,16 @@
         <div class="pair"><div><code>df -hT docs/education</code><small>공간을 보고하는 파일시스템의 Type</small></div><div>같은 마운트 위치의 파일시스템과 사용량</div></div>
       </div>
       <p>저장소 루트에서 두 명령으로 읽은 종류는 모두 <b>ext4</b>였습니다. 당시의 LAC 화면은 확인하지 않았습니다.</p>
+      <details><summary>한 폴더를 네 명령으로 따라가기 · 실측 기록</summary>
+        <p>Ubuntu 22.04.5에서 2026년 12월 31일 16시 43분에 읽었습니다. 경로와 장치명은 생략했습니다.</p>
+        <div class="facts">
+          <div><b>① lsblk · 어떤 장치인가?</b>마운트의 장치 번호를 대조하니 disk 아래 part가 있었습니다. 디스크의 PTTYPE은 gpt, 파티션의 FSTYPE은 ext4였습니다.</div>
+          <div><b>② findmnt · 어디에 연결됐나?</b>교재 폴더가 속한 현재 마운트는 ext4였습니다. 같은 위치를 fstab에서 찾은 조회는 일치 행 없이 종료됐습니다. 부팅 동작은 보류합니다.</div>
+          <div><b>③ df · 전체 공간은?</b>교재 경로가 속한 파일시스템의 Type은 ext4였습니다. 이 공간은 교재 외의 파일도 함께 씁니다.</div>
+          <div><b>④ du · 이 폴더만 보면?</b>당시 <code>du -sh docs/education</code>은 184K를 보고했습니다. 편집하거나 다른 파일시스템에 복제하면 달라질 수 있습니다.</div>
+        </div>
+        <p>한 번 더 확인해 보세요. 같은 종류인 ext4라는 사실만으로 장치가 동일하다고 결론 낼 수 있을까요?</p>
+      </details>
       <div class="panel"><h3>이 결과에서 파티션 테이블의 종류도 읽었을까요?</h3>
         <div class="row"><button id="wrong">ext4가 그 종류예요</button><button id="right">다른 필드가 필요해요</button></div>
         <p role="status" id="check"></p></div>
@@ -89,6 +100,14 @@ df -hT</pre>
         <div id="evidenceFields"></div>
         <button class="primary">입력한 값 비교</button><p id="compareDisk" role="status"></p>
       </form>
+      <details><summary>CLI와 GUI의 필드별 대조 · 장치에서 스왑까지</summary>
+        <p>같은 장치와 하위 경로를 따라가며 읽은 항목만 선택하세요. 경로·UUID·원본 설정을 적지 마세요. 이 표에서는 교재가 두 화면의 값만 대조합니다.</p>
+        <pre>findmnt --mountpoint / -n -o FSTYPE
+findmnt --fstab --mountpoint / -n -o FSTYPE,OPTIONS
+swapon --show=TYPE</pre>
+        <p>처음 두 명령은 루트 경로(/) 예시입니다. 현재 연결과 설정 항목을 구분하세요. 설정에 x-systemd.automount가 있다면 그 항목을 먼저 고릅니다. 스왑이 여러 개면 같은 항목을 가려낼 수 있을 때만 대조하세요.</p>
+        <div id="diskPairs"></div>
+      </details>
       <button data-open="lab">원리와 연습 →</button>
     </section>
     <section id="lab" hidden>
@@ -96,24 +115,53 @@ df -hT</pre>
       <h2>파일시스템이 있는 곳에서 경로를 찾으세요.</h2>
       <p>파티션은 디스크를 나눈 구역입니다. 파티션 테이블(PTTYPE)은 구역을 나누는 방식이고 GPT와 DOS(MBR)가 그 예입니다.
         ext4와 xfs는 파일시스템 종류(FSTYPE)입니다.</p>
+      <details><summary>물리 디스크와 가상 디스크 · MBR과 GPT 구별하기</summary>
+        <p>물리 디스크는 실제 저장 매체입니다. 가상 머신에서는 호스트가 제공한 가상 디스크도 운영체제에 <code>disk</code>로 보입니다. 그 표시만으로 물리 장치 수나 SSD 여부를 알 수 없습니다.</p>
+        <div class="facts">
+          <div><b>dos → MBR</b>전통적인 주 파티션 표에는 네 자리가 있습니다. 그중 한 자리에 확장 파티션을 두고 논리 파티션을 담을 수 있습니다.</div>
+          <div><b>gpt → GPT</b>파티션마다 고유 식별자를 사용하며 표에 오류 확인 정보가 있습니다. 보호용 MBR이 있어도 디스크의 표 유형은 GPT입니다.</div>
+        </div>
+        <p>아래 그림에서 테이블은 구획 정보를 나타냅니다. 별도 저장 장치나 파일시스템을 하나 더 만든다는 뜻은 아닙니다.</p>
+      </details>
       <div class="panel"><label>연습할 조건<select id="example">
         <option value="no">파티션에 ext4가 있고 연결이 없음</option>
         <option value="yes">같은 구조에서 연결을 확인함</option>
+        <option value="mbr">MBR 디스크의 파티션을 연결한 경우</option>
         <option value="whole">디스크 전체에 xfs를 직접 만든 경우</option>
         <option value="lv">논리 볼륨에 파일시스템을 만든 경우</option>
       </select></label>
       <div id="diagram"></div><p id="meaning" role="status"></p></div>
+      <details><summary>LVM에서 파일시스템은 어느 층에 놓일까요?</summary>
+        <p>논리 볼륨 관리(LVM)는 물리 볼륨(PV)으로 등록한 파티션이나 전체 장치를 볼륨 그룹(VG)으로 묶습니다. 여기서 할당한 논리 볼륨(LV)에 파일시스템을 둘 수 있습니다. 여러 PV가 하나의 LV를 뒷받침할 수도 있어요.</p>
+        <p><code>lsblk -f</code>의 LVM2_member는 구성원 표지입니다. 자식 lvm 행의 FSTYPE과 경로를 확인하세요. LAC의 장치 트리와 <b>RAID · LVM</b> 탭에서 같은 관계를 찾습니다. 도구가 없거나 읽지 못하면 구성이 없다고 결론 내리지 마세요.</p>
+      </details>
+      <div class="panel">
+        <h3>현재와 부팅 설정을 따로 바꿔 보세요.</h3>
+        <p>일반적인 로컬 데이터용 파일시스템의 수업 조건입니다. 제외 조건과 다른 유닛의 요청은 별도입니다.</p>
+        <div class="split">
+          <label>현재 조회 · findmnt<select id="currentMount">
+            <option value="mounted">연결 확인</option><option value="detached">연결 없음 확인</option><option value="">읽기 실패</option>
+          </select></label>
+          <label>설정 · fstab 옵션<select id="configMount">
+            <option value="noauto">noauto</option><option value="defaults">defaults</option>
+            <option value="automount">noauto,x-systemd.automount</option><option value="">항목 미확인</option>
+          </select></label>
+        </div>
+        <div class="split" id="mountResult" role="status"></div>
+      </div>
       <div class="split">
         <div class="panel"><h3>지금 마운트와 부팅 설정은?</h3>
           <p>findmnt는 현재 연결을 보여 줍니다. LAC 마운트 탭 아래의 fstab은 마운트 설정입니다. 자동 연결 여부는 옵션의 영향도 받습니다. 원본을 복사하거나 수정하지 마세요.</p>
           <h3>스왑이라면?</h3>
-          <p>메모리를 보조하는 공간은 파일일 수도, 파티션일 수도 있습니다. <code>swapon --show=TYPE</code>과 스왑 탭에서 종류를 보세요. df로 사용 여부를 정할 수 없습니다.</p></div>
+          <p>메모리를 보조하는 공간은 파일일 수도, 파티션일 수도 있습니다. <code>swapon --show=TYPE</code>과 스왑 탭에서 종류를 보세요. df로 사용 여부를 정할 수 없습니다.</p>
+          <p>이 Ubuntu에서 확인한 활성 스왑의 TYPE은 <b>file</b>이었습니다. <b>partition</b>이라면 스왑 장치 쪽을 확인합니다. 기존 파일시스템 안의 스왑 파일은 별도 파티션이 아닙니다.</p></div>
         <div class="panel"><h3>전체 공간과 폴더 사용량은?</h3>
           <p>df는 마운트된 파일시스템의 공간을 보고합니다. du는 지정한 파일과 폴더를 따라가며 공간을 집계합니다. 저장소 루트에 있을 때만 작은 교재 폴더로 비교하세요.</p>
           <pre>df -hT docs/education
 du -sh docs/education</pre>
           <p>범위와 권한에 따라 두 수치는 다를 수 있습니다. df는 일부 가상·중복 항목을 생략할 수 있어요.</p></div>
       </div>
+      <details><summary>오답 찾기 · 채점 없는 짧은 연습</summary><div id="diskChecks"></div></details>
       <button class="primary" data-open="test">다른 구조로 풀어 보기 →</button>
     </section>
     <section id="test" hidden>

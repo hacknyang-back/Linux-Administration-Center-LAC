@@ -150,3 +150,21 @@ pre { border-radius: 12px; padding: 1rem; white-space: pre-wrap; overflow-wrap: 
   .flow { flex-direction: column }
   .flow li + li::before { content: '↓'; top: -1.8rem; left: 49% }
 }
+
+/* Side-by-side readings collapse by question on narrow screens. */
+.triple { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: 1rem; padding: .8rem 1.15rem }
+.triple + .triple, .prompt-row + .prompt-row { border-top: 1px solid var(--hn-line) }
+.triple .note, .triple .attention { font-size: .95rem; font-weight: 550 }
+.prompt-row { padding: .8rem 0 }
+.prompt-row p:empty { display: none }
+.facts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .8rem; margin-block: 1rem }
+.facts > div { padding: 1rem; border-radius: 12px; background: var(--hn-bg-panel) }
+.facts b { display: block; margin-bottom: .4rem }
+.tabular { font-variant-numeric: tabular-nums }
+@media (max-width: 800px) {
+  .triple, .facts { grid-template-columns: 1fr; gap: .6rem }
+  .triple { padding: .9rem }
+  .triple.head { display: none }
+  .triple label::before { content: '터미널 · '; color: var(--hn-brand-text) }
+  .triple label + label::before { content: 'LAC · ' }
+}

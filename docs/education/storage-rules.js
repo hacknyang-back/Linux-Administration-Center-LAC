@@ -63,7 +63,39 @@
       : '현재 연결을 찾지 못했습니다. 데이터가 없거나 새로 포맷해야 한다고 결론 내릴 수 없습니다.');
   }
 
-  const api = {...common.quiz('lac.storage.df', 1, bank, answerFor), compare, options, prompts, validateBank};
+  const rows = [
+    {id: 'tableType', cli: 'lsblk · 디스크 PTTYPE', gui: '장치 · 디스크 배지',
+      values: {dos: 'dos', gpt: 'gpt'}, guiValues: {dos: 'MBR', gpt: 'GPT'},
+      hint: '부모 디스크의 배지를 다시 보세요. 비어 있어도 초기화를 뜻하지 않아요.'},
+    {id: 'deviceType', cli: 'lsblk · 선택한 층의 TYPE', gui: '장치 · 선택한 행의 종류',
+      values: {disk: 'disk', part: 'part', lvm: 'lvm', crypt: 'crypt', loop: 'loop'},
+      hint: '트리에서 같은 부모와 자식을 따라가세요. 다른 종류는 미확인으로 둡니다.'},
+    {id: 'fsType', cli: 'lsblk -f · FSTYPE', gui: '장치 · 같은 행의 파일시스템',
+      values: {ext4: 'ext4', xfs: 'xfs', vfat: 'vfat', btrfs: 'btrfs', member: 'LVM2_member', swap: 'swap'},
+      hint: '식별값이 없으면 파일시스템 유무를 추측하지 마세요. LVM 구성 표지도 구분하세요.'},
+    {id: 'mountType', cli: 'findmnt · 경로의 FSTYPE', gui: '마운트 · 해당 위치의 파일시스템',
+      values: {ext4: 'ext4', xfs: 'xfs', vfat: 'vfat', btrfs: 'btrfs', tmpfs: 'tmpfs'},
+      hint: '마운트 위치와 장치 별칭, 가상 파일시스템 필터를 확인하세요.'},
+    {id: 'bootOption', cli: 'findmnt --fstab · 옵션', gui: '마운트 아래 fstab · 옵션',
+      values: {noauto: 'noauto 있음', auto: 'noauto 없음', automount: 'x-systemd.automount 있음'},
+      hint: '해당 항목을 읽었는지 확인하세요. 항목이 안 보이면 미확인입니다.'},
+    {id: 'swapType', cli: 'swapon --show · TYPE', gui: '스왑 · 사용 중인 항목의 종류',
+      values: {file: 'file', partition: 'partition'},
+      hint: '활성 스왑과 부팅 설정만 존재하는 행을 구분하세요.'}
+  ];
+
+  function mountPlan(current, config) {
+    const now = {mounted: '현재 마운트됨', detached: '현재 연결 없음'};
+    const plans = {
+      defaults: '기본 자동 연결 대상입니다. 다음 부팅의 성공은 조건과 오류에 달려 있어요.',
+      noauto: '기본 자동 연결에서 빠집니다. 다른 유닛이 따로 요청할 수 있어요.',
+      automount: '경로에 접근할 때 마운트를 요청합니다. 이 경우 noauto가 자동 마운트 유닛 생성을 막지 않습니다.'
+    };
+    return [Object.hasOwn(now, current) ? now[current] : '현재 연결 판단 보류',
+      Object.hasOwn(plans, config) ? plans[config] : '설정을 확인하지 못했습니다. 다른 연결 경로도 확인하세요.'];
+  }
+
+  const api = {...common.quiz('lac.storage.df', 1, bank, answerFor), compare, options, prompts, validateBank, rows, mountPlan};
   if (typeof module !== 'undefined') module.exports = api;
   else root.StorageLesson = api;
 })(globalThis);

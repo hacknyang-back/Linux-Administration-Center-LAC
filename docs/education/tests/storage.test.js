@@ -41,3 +41,33 @@ test('B1 · separate journals, complete bank and valid source required', () => {
   assert.throws(() => R.validateBank([R.bank[1], ...R.bank.slice(1)]));
   assert.throws(() => R.validateBank([{...R.bank[0], source: null}, ...R.bank.slice(1)]));
 });
+
+test('B1 · different source labels share a meaning only within a row', () => {
+  const {compareRow} = require('../workbook.js');
+  const table = R.rows.find(r => r.id === 'tableType');
+  assert.equal(table.guiValues.dos, 'MBR');
+  assert.equal(compareRow(table, 'same', 'dos', 'dos').kind, 'match');
+  assert.equal(compareRow(table, 'same', 'gpt', 'dos').kind, 'different');
+  assert.equal(compareRow(table, 'same', 'ext4', 'ext4').kind, 'hold');
+  assert.match(compareRow(table, 'different', 'dos', 'dos').text, /비교 중단/);
+  assert.match(compareRow(table, 'same', 'denied', 'gpt').text, /권한 부족/);
+  for (const row of R.rows) {
+    for (const v of [null, undefined, '', 'unknown', 'constructor', '__proto__']) {
+      assert.equal(compareRow(row, 'same', v, v).kind, 'hold');
+    }
+  }
+});
+
+test('B1 · current mount, fstab and automount do not substitute for each other', () => {
+  for (const state of ['mounted', 'detached', '']) {
+    const normal = R.mountPlan(state, 'defaults');
+    assert.match(normal[1], /기본 자동 연결 대상/);
+    assert.match(R.mountPlan(state, 'noauto')[1], /기본 자동 연결에서 빠/);
+    assert.match(R.mountPlan(state, 'automount')[1], /접근할 때/);
+    assert.match(R.mountPlan(state, '')[1], /확인하지 못/);
+    assert.equal(normal[0], R.mountPlan(state, 'noauto')[0]);
+  }
+  assert.match(R.mountPlan('', 'defaults')[0], /보류/);
+  assert.match(R.mountPlan('mounted', 'noauto')[0], /현재 마운트됨/);
+  assert.match(R.mountPlan('detached', 'defaults')[0], /연결 없음/);
+});
