@@ -8,6 +8,7 @@
 | 기준 | v1.3.1 · `2fea3941454dc90d654022511119abbcc6883e56e148bad4e81199602f411d0d` |
 | 브랜치 | `edu/lac-prompt-academy` |
 | 마지막 구현 | `3902b52d7e6df76e5986ed2ef5a46cd7191c162b36b6d76f715eef07fe3276d1` |
+| 마지막 시험 수정 | `6a8e7607f1ebec29aac56ac57b9678875d03a33832652434c99bad6995b982b6` · 단원 전환 시 로드 대기 |
 | 단계 | A 서비스 수업과 B1 저장소 한 과제 구현 및 오프라인 시험 완료. 실습 현장 대조는 남아 있음 |
 | 최종 HEAD | 개인 이동 폴더에 동봉한 HEAD.txt와 대조한다. 위 마지막 구현 뒤에 문서 인계 커밋이 있다. |
 
@@ -18,7 +19,7 @@
 ```bash
 git status --short --branch
 git rev-parse HEAD
-git log -5 --oneline
+git log -7 --oneline
 git diff --name-only 2fea394 HEAD
 git diff --check 2fea394 HEAD
 node docs/education/tests/service.test.js
