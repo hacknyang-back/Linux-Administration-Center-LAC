@@ -168,6 +168,7 @@ async function test(browser) {
   await page.setViewportSize({width: 1366, height: 768});
   await page.click('nav [data-home]');
   await page.click('footer a[href="storage.html"]');
+  await page.waitForURL('**/storage.html', {waitUntil: 'load'});
   await shot('disk-home');
   await see('progress', /미완료/);
   await page.click('[data-open=read]');
@@ -214,6 +215,8 @@ async function test(browser) {
   await page.reload();
   await see('progress', /완료 · D02/);
   await page.click('.brand');
+  // The new DOM can be interactive before deferred scripts have restored progress.
+  await page.waitForURL('**/index.html', {waitUntil: 'load'});
   await see('progress', /완료 · S01/);
 
   // Exercise file:// from a separate Korean path, with all storage denied and no product assets.
