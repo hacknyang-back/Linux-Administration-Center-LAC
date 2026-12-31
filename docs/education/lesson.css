@@ -199,3 +199,7 @@ pre { border-radius: 12px; padding: 1rem; white-space: pre-wrap; overflow-wrap: 
   .snapshot-grid b { font-size: 1rem }
   #evidenceBoard .pair { grid-template-columns: 1fr; gap: .25rem }
 }
+
+.network-trace mark { background: var(--hn-brand-text); color: var(--hn-bg-surface); border-radius: 3px }
+.network-trace pre mark { background: var(--hn-brand-soft); color: var(--hn-ink) }
+.network-trace [data-mark][aria-pressed=true] { background: var(--hn-brand-soft); border-color: var(--hn-brand-text); color: var(--hn-brand-text) }
