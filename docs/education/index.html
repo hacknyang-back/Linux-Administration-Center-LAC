@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; img-src 'self' file:; base-uri 'none'; form-action 'none'">
+  <title>지금과 재부팅 후의 서비스 · LAC Prompt Academy</title>
+  <link rel="stylesheet" href="lesson.css">
+  <script defer src="rules.js"></script>
+  <script defer src="lesson.js"></script>
+</head>
+<body>
+  <header><div class="wrap bar">
+    <a class="brand" href="index.html"><img src="../../lac/static/img/prompt-96.png" alt="Prompt" width="44" height="44">
+      <span>HackNyang <b>LAC</b></span><span class="academy">Prompt Academy</span></a>
+    <div class="row tools">
+      <button class="plain" id="print"><svg viewBox="0 0 24 24"><path d="M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1"/></svg>관찰지 인쇄</button>
+      <a href="teacher.html" target="_blank" rel="noopener">강사용 안내 ↗</a>
+    </div>
+  </div></header>
+  <main class="wrap">
+    <noscript>자바스크립트를 켜고 다시 여세요. 관찰지는 인쇄 메뉴로 열 수 있어요.</noscript>
+    <p id="warning" role="alert">수업 자료를 읽는 중입니다. 이 안내가 계속 보이면 같은 폴더의 rules.js와 lesson.js를 확인하세요. 판정은 보류됩니다.</p>
+    <div id="home">
+      <section class="cover">
+        <div class="intro">
+          <div class="eyebrow"><span class="dash"></span>리눅스 관리 실습　/　01 서비스</div>
+          <h1>서비스가 지금 실행 중이면<br>재부팅할 때도 <em>자동으로</em><br class="compact"> 시작할까?</h1>
+          <fieldset><legend>먼저 내 예상을 골라 보세요.</legend>
+            <div class="row predictions">
+              <label><input type="radio" name="prediction" value="yes">자동으로 시작해요</label>
+              <label><input type="radio" name="prediction" value="maybe">지금은 알 수 없어요</label>
+            </div>
+          </fieldset>
+          <div class="row">
+            <button id="start" class="primary" data-start="record">수업 시작 <span>→</span></button>
+            <span class="muted">약 12분 · 설치 없이 기록부터 읽기</span>
+          </div>
+          <div id="predictNote" role="alert"></div>
+        </div>
+        <div class="art"><img src="reboot.svg" alt="켜진 서버와 재부팅을 나타낸 개념도" width="410" height="380"></div>
+      </section>
+      <div class="shortcuts">
+        <button data-start="observe"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>
+          <span><strong>직접 관찰</strong><small>실습 VM의 터미널과 LAC 대조</small></span><span>→</span></button>
+        <button id="group"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10M7 8h10M7 12h5"/></svg>
+          <span><strong>함께 보기</strong><small>강의용으로 확인 위치만 크게 보기</small></span><span>→</span></button>
+      </div>
+    </div>
+
+    <section id="groupView" hidden>
+      <div class="heading"><div><div class="eyebrow">함께 보기 · 진도에 반영하지 않음</div>
+        <h2 tabindex="-1">터미널과 LAC에서 어디를 볼까요?</h2></div>
+        <button data-home>첫 질문으로</button></div>
+      <p>같은 서버인지, 같은 유닛인지, 새로 읽은 값인지부터 확인하세요.</p>
+      <div id="projection"></div>
+    </section>
+
+    <div id="lesson" hidden>
+      <nav class="row" aria-label="수업 단계">
+        <button data-home>처음</button><button data-go="record">01 기록 읽기</button>
+        <button data-go="observe">직접 관찰</button><button data-go="practice">02 원리와 연습</button>
+        <button data-go="quiz">03 독립 퀴즈</button><button data-go="talk">04 30초 설명</button>
+      </nav>
+      <section id="record" hidden>
+        <div class="eyebrow">기록으로 연습 · 터미널 실측</div>
+        <h2 tabindex="-1">이 서비스는 지금 어떤 상태일까요?</h2>
+        <p>2026년 12월 31일 16시 12분 KST · Ubuntu 22.04.5, systemd 249 · <code>systemctl show</code>로 읽은 다섯 값입니다.
+          <br>오른쪽은 LAC에서 확인할 곳을 표시한 도식입니다. 이때의 LAC 화면은 확인하지 않았습니다.</p>
+        <div id="recordMap"></div>
+        <div class="panel">
+          <h3>여기서 다음 부팅의 성공까지 확인했나요?</h3>
+          <div class="row"><button data-guess="yes">성공도 확인했어요</button><button data-guess="no">설정까지만 알 수 있어요</button></div>
+          <p id="recordFeedback" role="status"></p>
+        </div>
+        <div class="row"><button class="primary" data-go="practice">두 값을 바꿔 보기 →</button>
+          <button data-go="observe">실습 VM에서 직접 관찰</button></div>
+      </section>
+      <section id="observe" hidden>
+        <div class="eyebrow">내 관찰 · 직접 입력 · 외부 검증 없음</div>
+        <h2 tabindex="-1">같은 서비스를 두 곳에서 읽어 보세요.</h2>
+        <p>먼저 서버와 유닛(서비스를 관리하는 단위)을 맞추고 새로 읽으세요. 별칭만 쓰고 계정, IP, 로그는 적지 마세요.
+          이 페이지는 접속하거나 명령을 실행하지 않습니다.</p>
+        <details open id="steps"><summary>터미널에서 볼 것과 LAC에서 확인할 곳</summary>
+          <div class="split">
+            <div><h3>1　Ubuntu 터미널</h3>
+              <p>UNIT에서 이미 있는 이름을 고르세요. 아래 <code>cron.service</code>는 예시입니다. 없다면 선택한 이름으로 직접 바꿔 읽으세요.</p>
+              <pre>systemctl list-units --type=service --all --no-pager
+systemctl show cron.service --no-pager -p Id -p LoadState -p ActiveState -p SubState -p UnitFileState
+systemctl is-active cron.service
+systemctl is-enabled cron.service</pre>
+              <p>show에서 Id와 LoadState를 먼저 보고, 마지막 두 명령은 상태 단어를 대조하세요. 종료 코드만 보면 설정을 잘못 읽을 수 있어요.</p>
+            </div>
+            <div><h3>2　LAC에서 확인할 곳 · 도식</h3>
+              <p>선택한 서버 → 시스템(System) → 서비스(Services) → 같은 유닛 검색 → 새로고침(Refresh)</p>
+              <p>표 위에서 실행 상태와 부팅 설정을 읽은 시각을 각각 보세요. 부팅 설정은 파일이 바뀌지 않으면 앞서 읽은 시각이 남을 수 있어요. 읽는 중이면 기다리세요.</p>
+              <p>유닛 열에서 .service가 생략됩니다. 행을 눌러 상세 제목과 상태를 확인하세요. 세부 값은 활성 상태 옆에 있어요. 상세의 부팅 시 값은 is-enabled에서 옵니다.</p>
+              <strong>상태를 바꾸는 버튼은 누르지 마세요.</strong>
+            </div>
+          </div>
+        </details>
+        <form id="observation" class="panel" autocomplete="off" novalidate>
+          <div class="heading"><h3 id="round">관찰 A</h3><span>빈칸은 미확인으로 남겨요.</span></div>
+          <details><summary>선택 사항 · show의 다섯 줄만 붙여넣기</summary>
+            <label>Id, LoadState, ActiveState, SubState, UnitFileState만 허용
+              <textarea id="paste" rows="5" spellcheck="false"></textarea></label>
+            <button type="button" id="parse">터미널 칸 채우기</button><span id="parsed" role="status"></span>
+          </details>
+          <div id="entry"></div>
+          <div class="row"><button class="primary" id="compare">관찰 A 비교</button><span id="invalid" role="alert"></span></div>
+        </form>
+        <div id="comparison" tabindex="-1"></div>
+        <div class="row"><button id="reread" hidden>새로 읽고 B 입력</button><button data-go="practice">원리와 연습 →</button></div>
+      </section>
+      <section id="practice" hidden>
+        <div class="eyebrow">개념 연습판 · 수업용 조건 · 서버 연결 없음</div>
+        <h2 tabindex="-1">지금 실행과 부팅 설정을 따로 바꿔 보세요.</h2>
+        <p id="prediction"></p>
+        <div class="split">
+          <div class="panel"><label>지금 · ActiveState / SubState<select id="run"></select></label>
+            <p id="runMeaning" role="status"></p></div>
+          <div class="panel"><label>활성화 설정 · UnitFileState<select id="boot"></select></label>
+            <p id="bootMeaning" role="status"></p></div>
+        </div>
+        <div class="panel"><h3>왜 따로 볼까요?</h3>
+          <p>systemd는 서비스를 관리하는 프로그램이에요. <b>start / stop</b>은 지금 실행을 바꾸고,
+            <b>enable / disable</b>은 시작 경로의 연결을 바꿉니다. <b>--now</b>를 함께 쓰면 시작이나 중지도 요청합니다. 여기서는 개념만 살펴봐요.</p>
+          <p>다른 유닛이 필요로 하거나 연결 요청(소켓), 예약 시각(타이머)이 오면 disabled인 서비스도 시작할 수 있습니다.
+            enabled여도 시작 조건이나 오류에 따라 결과는 달라집니다. 배포판 권장값인 프리셋과 현재 설정도 구별하세요.</p>
+        </div>
+        <button class="primary" data-go="quiz">새 조건에서 직접 풀기 →</button>
+      </section>
+      <section id="quiz" hidden>
+        <div class="eyebrow" id="quizTitle"></div>
+        <h2 tabindex="-1">이 조건에서 어디까지 말할 수 있을까요?</h2>
+        <p>LAC 항목으로 만든 조건입니다. 같은 서버와 유닛이며 실행 값은 상세로 확인했고, 설정은 목록에서 읽었다고 가정하세요.</p>
+        <div class="case" id="case"></div>
+        <form id="answers" class="panel" autocomplete="off">
+          <div id="questions"></div>
+          <div class="row"><button class="primary" id="grade">답 확인</button>
+            <button type="button" id="reveal">해설 먼저 보기 · 연습 전환</button></div>
+        </form>
+        <div id="feedback" tabindex="-1" role="status"></div>
+        <div class="row"><button id="next">다른 조건으로 풀기</button><button data-go="talk">30초 설명으로 →</button></div>
+      </section>
+      <section id="talk" hidden>
+        <div class="eyebrow">면접 연습 · 자기 설명</div>
+        <h2 tabindex="-1">재부팅하면 어떻게 될까요?</h2>
+        <p>마지막 조건이나 내 관찰에서 근거를 가리키며 30초 동안 설명해 보세요. 이름이나 계정 정보는 쓰지 마세요.</p>
+        <div id="recap"></div>
+        <div class="panel">
+          <label>지금 무엇을 확인했나요? <textarea rows="2" maxlength="240"></textarea></label>
+          <label>활성화 설정은 무엇이고 어디서 읽었나요? <textarea rows="2" maxlength="240"></textarea></label>
+          <label>무엇을 단정할 수 없고 다음에 어디를 볼까요? <textarea rows="2" maxlength="240"></textarea></label>
+          <p>글은 이 화면에서만 사용하며 자동 채점하거나 저장하지 않아요. 다음에는 같은 서비스의 프로세스와 실제 응답을 어떻게 구별할지 생각해 보세요.</p>
+        </div>
+        <div class="row"><button data-go="quiz">퀴즈로 돌아가기</button><button data-go="observe">내 관찰 보기</button><button data-home>첫 질문으로</button></div>
+      </section>
+    </div>
+    <footer><span id="progress"></span><span>익명 자기기록 · 공식 성적 아님</span></footer>
+  </main>
+  <article id="sheet">
+    <h1>서비스 관찰지 <small>HackNyang LAC · Prompt Academy</small></h1>
+    <h2>서비스가 지금 실행 중이면 재부팅할 때도 자동으로 시작할까?</h2>
+    <p>예상과 이유 _____________________________________________________________________</p>
+    <p>날짜 ____________　수업용 별칭 ______　유닛 ____________________________</p>
+    <p>□ 같은 서버　 □ 같은 유닛　 □ 새로 읽은 시점　　계정·IP·로그는 적지 마세요.</p>
+    <p>1. 터미널에서 기존 서비스 이름을 골라 아래 예시 이름을 바꿔 읽으세요.</p>
+    <pre>systemctl list-units --type=service --all --no-pager
+systemctl show cron.service --no-pager -p Id -p LoadState -p ActiveState -p SubState -p UnitFileState
+systemctl is-active cron.service
+systemctl is-enabled cron.service</pre>
+    <p>2. LAC에서 선택 서버 → 시스템 → 서비스 → 유닛 검색 → 새로고침. 변경 버튼은 누르지 마세요.</p>
+    <table><thead><tr><th>관찰 항목</th><th>A 터미널</th><th>A LAC</th><th>B 터미널</th><th>B LAC</th></tr></thead>
+      <tbody>
+      <tr><th>실행을 읽은 시각</th><td></td><td></td><td></td><td></td></tr>
+      <tr><th>설정을 읽은 시각</th><td></td><td></td><td></td><td></td></tr>
+      <tr><th>Id / 유닛</th><td></td><td></td><td></td><td></td></tr>
+      <tr><th>LoadState</th><td></td><td>목록 열 없음</td><td></td><td>목록 열 없음</td></tr>
+      <tr><th>ActiveState / 활성 상태</th><td></td><td></td><td></td><td></td></tr>
+      <tr><th>SubState / 활성 상태 옆</th><td></td><td></td><td></td><td></td></tr>
+      <tr><th>UnitFileState / 부팅 시</th><td></td><td></td><td></td><td></td></tr>
+      </tbody></table>
+    <p>3. 다시 읽은 뒤 그대로인 값과 달라진 값, 더 확인할 곳은?</p><hr>
+    <h3>30초 설명</h3>
+    <p>현재 무엇을 확인했나요?</p><hr><p>활성화 설정은 무엇인가요?</p><hr><p>아직 무엇을 단정할 수 없나요?</p><hr>
+  </article>
+</body>
+</html>
