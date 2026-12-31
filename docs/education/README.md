@@ -33,3 +33,9 @@ xdg-open docs/education/index.html
 ## 개발자가 다시 확인하기
 
 저장소 루트에서 Node.js로 `node docs/education/tests/service.test.js`를 실행합니다. 브라우저 검증에만 별도로 Playwright와 Chromium이 필요합니다. 절차와 한계는 [검증 기록](VERIFICATION.md)에 있습니다. 교육 자료는 v1.3.1 운영판 설치와 별개이며 빌드 단계가 없습니다.
+
+## 추가 실습 한 가지 · 저장소
+
+첫 화면 아래의 **02 저장소** 또는 [storage.html](storage.html)을 엽니다. “디스크는 보이는데 왜 df에 없을까요?”에 예상한 다음 실측한 파일시스템 종류를 읽습니다. 장치와 마운트 표를 직접 대조하거나, 개념도에서 같은 파티션을 연결했을 때와 연결하지 않았을 때를 비교합니다. 전체 장치와 LVM 예외도 살펴봅니다. 독립 확인은 여섯 변형이며 서비스 진도와 따로 보관합니다. 이 수업에도 별도의 인쇄용 관찰지와 30초 설명란이 있습니다.
+
+추가 과제의 최소 회귀 명령은 `node docs/education/tests/storage.test.js`입니다. 이후 단원은 [교육과정](CURRICULUM.md)에 계획으로만 적었습니다.

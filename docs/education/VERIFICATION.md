@@ -24,11 +24,13 @@ systemctl is-enabled cron.service
 저장소 루트에서 실행한다. 판정 시험은 Node 내장 모듈만 쓴다. 이 환경의 기본 `node --test` 출력은 파일 단위로 합쳐져 아래 옵션으로 개별 결과를 확인했다. 짧은 대안은 `node docs/education/tests/service.test.js`다.
 
 ```bash
-node --test --experimental-test-isolation=none --test-reporter=spec docs/education/tests/service.test.js
+node --test --experimental-test-isolation=none --test-reporter=spec docs/education/tests/*.test.js
 out=$(mktemp -d)
 node docs/education/tests/browser.js "$out"
 pdfinfo "$out/sheet.pdf"
+pdfinfo "$out/disk.pdf"
 pdftotext -layout "$out/sheet.pdf" -
+pdftotext -layout "$out/disk.pdf" -
 git diff --check 2fea394
 git diff --name-only 2fea394
 git ls-files --stage AGENTS.md
@@ -61,3 +63,18 @@ git status --short --branch
 - NOT RUN · 실제 초보 학생의 무도움 완주, 실제 강사 평가, 물리 프로젝터·프린터·스마트폰, 보조공학 기기. 화면 크기와 PDF는 브라우저 검증 범위다.
 - NOT RUN · 운영 LAC 로그인과 같은 대상의 실제 GUI 대조, 다른 서버, 부팅 후 동작. 승인된 실습 대상에서만 수행한다. 운영판 전체 pytest와 보안 재평가도 수행하지 않았다.
 - N/A · Linux 환경 지시에 따라 다른 운영체제와 그 셸 절차는 적용하지 않았다. 이 수업에는 서버 업로드, 공식 성적, 기록 가져오기, 배포 과정이 없다.
+
+## 저장소 과제와 최종 회귀
+
+마지막 구현 `3902b52`에 해당하는 두 단원을 함께 검사했다. 판정 시험은 **서비스 19건 + 저장소 8건 = 27건 PASS**다. 먼저 돌린 시험 수를 다시 더하지 않았다. 브라우저 회귀와 실제 명령은 별도다.
+
+- PASS · util-linux 2.37.2와 GNU coreutils 8.32에서 `lsblk`, `lsblk -f`, `lsblk -o NAME,TYPE,SIZE,PTTYPE,FSTYPE,MOUNTPOINTS`, `findmnt`, `df -hT`, `du -sh docs/education` 실행과 출력 유무를 확인했다. 여섯 열이 지원된다. 처음 출력 유무를 집계할 때 awk의 비교식이 리다이렉션으로 처리돼 괄호를 씌워 다시 확인했고 임시 결과는 제거했다. `swapon --show=TYPE`은 종류 조회만 했다.
+- PASS · `findmnt -T docs/education -no FSTYPE`과 `df -hT docs/education`의 종류가 모두 ext4였다. 마운트 원본·장치명·계정·주소를 기록하지 않았다.
+- PASS · D01–D06의 첫 독립 정답과 대표 오답, 해설 후 복습, 부팅 설정과 스왑 질문, 읽기 실패, 불일치, 잘못된 자료와 다른 단원의 진도 거절을 검사했다.
+- PASS · Chromium에서 서비스 → 저장소 이동, 오답 해설, 마운트 입력 누락과 일치, LVM 구조 전환, 해설 후 같은 조건 불인정, 새 조건 통과, 다른 조건 오답 후 완료 보존, 저장소 재진입, 서비스 진도 독립 유지까지 확인했다. 서비스에서 비교 후 입력을 수정하면 이전 비교라는 경고가 나온다.
+- PASS · 저장소 화면을 포함해 관찰지 두 장을 각각 별도 PDF로 생성했다. 두 파일 모두 1쪽 A4였고 작성한 설명이나 강사 답안은 들어가지 않았다. 강사용 창은 학생 창에서 별도로 열었다.
+- NOT RUN · 실제 장치 구성 변경, 마운트·포맷·스왑 변경, fstab 원문 실습과 부팅 검증. 수업 범위에서 실행하지 않는다.
+
+최종 회귀 당시 미해결 FAIL 및 BLOCKED는 없다. 미실시 항목은 위 범위를 따른다. 화면 시험 스크립트는 Chromium만 대상으로 하며 실제 사용자가 기기에서 보는 결과까지 보장하지 않는다.
+
+문서 검사에서는 HTML의 중복 ID와 저장소 내부 링크를 확인했다. 인계 문서의 커밋을 처음에는 40자리로 줄여 적어 전체 해시 대조가 실패했다. Git 2.34.1에서 이 복제본의 오브젝트 형식이 SHA-256임을 확인하고 기준·마지막 구현 값을 64자리로 바로잡은 뒤 대조와 링크 검사 모두 PASS였다.

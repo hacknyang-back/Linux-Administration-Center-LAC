@@ -44,6 +44,22 @@
 
 2026-12-31에 Ubuntu의 systemd 249에서 `man systemctl`의 list-units, show, is-active, is-enabled 표와 --now, `man systemd.unit`의 [Install], `man systemd.service`의 RemainAfterExit 설명을 읽었다. 웹 공식 문서도 열람 시 표시된 systemd 263의 [systemctl](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html), [systemd.unit](https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html), [systemd.service](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html) 해당 절을 확인했다. 최신판의 신규 옵션을 Ubuntu 22.04에 가정하지 않는다. 새 상태 이름은 원문과 판단 보류를 유지한다. 명령 재현은 [검증 기록](VERIFICATION.md)에 있다.
 
+## 지금 열리는 수업 02 · 저장소 한 과제
+
+[디스크는 보이는데 왜 df에 없을까?](storage.html)에서 블록 장치(데이터 블록을 읽고 쓰는 대상)와 파일시스템, 디렉터리 연결을 구분한다. 선수 조건이 없다. 학생은 같은 마운트 위치를 명령과 화면에서 찾고, 장치명 하나가 보이지 않는 이유를 설명한다. 단원 ID는 `lac.storage.df`, 규칙 버전 1, 교육용 변형 D01–D06이다. 첫 독립 시도에서 파일시스템이 있는 층, 마운트 여부, df에 상위 이름이 없는 이유와 별도의 확인 질문까지 네 가지 판단을 맞혀야 한다.
+
+| 학생 질문 | 읽기 명령 | 필드 | LAC 메뉴와 소스 위치 | 실측 여부 | 흔한 오답 | 다음에 볼 곳 |
+|---|---|---|---|---|---|---|
+| 디스크와 파티션은 어떻게 이어지나? | `lsblk`, `lsblk -o NAME,TYPE,SIZE,PTTYPE,FSTYPE,MOUNTPOINTS` | NAME, TYPE, SIZE, PTTYPE | 저장소와 데이터 → 스토리지 → 장치, `lac/core/actions/storage.py:lsblk`, `lac/static/js/pages/storage.js:node` | 명령과 열 지원 실측, GUI는 코드 | gpt나 dos를 파일시스템으로 읽음 | 자식 장치와 FSTYPE. dos는 화면에서 MBR로 표시 |
+| 파일시스템은 어디 있나? | `lsblk -f` | FSTYPE, MOUNTPOINTS | 장치 트리의 종류·경로, 같은 node 함수 | 명령 실행 확인, GUI는 코드 | 디스크 전체에 항상 파티션이 있다 | 디스크 전체에 만든 경우와 LVM 논리 볼륨 확인 |
+| 지금 어떤 경로에 연결됐나? | `findmnt`, `df -hT` | SOURCE, TARGET, FSTYPE, df의 Type과 연결 경로 | 마운트 → 장치·마운트 위치·파일시스템·사용량, `lac/core/queries/ops.py:storage`, `storage.js:draw` | 명령 실측, GUI는 코드 | df에 상위 장치가 없으면 데이터가 없다 | 하위 장치의 실제 연결과 가상·중복 항목 생략 여부 |
+| 이 폴더만 얼마나 쓰나? | 저장소 루트에서 `du -sh docs/education`, `df -hT docs/education` | 폴더 합계와 파일시스템 전체 공간 | 마운트 표의 사용량은 findmnt에서 옴. 이 탭에는 du 전용 열 없음 | 교재 폴더만 확인 | 두 값이 같아야 한다 | 집계 범위와 읽기 권한 |
+| 부팅 설정과 스왑도 같은가? | 현재 연결은 findmnt, 현재 스왑 종류는 `swapon --show=TYPE` | TARGET과 스왑 TYPE | 마운트 표 아래 fstab, 스왑 탭. `storage.js:draw`, `swapView` | 스왑 종류 조회 명령 확인. fstab 실습 미실시 | fstab 항목은 지금 연결됨, 모든 스왑은 파티션 | 설정과 실제 상태, 파일과 파티션 구분 |
+
+`#/storage`에서 새로고침하면 `/api/storage`가 선택 서버의 `ex_for(request)`를 통해 자료를 읽는다. 제품의 lsblk 요청은 단수 MOUNTPOINT를 사용한다. 교재의 복수 MOUNTPOINTS는 여러 연결을 보여 줄 수 있다. 장치 트리의 대시와 필터로 숨긴 행은 미마운트의 증명이 아니다. 마운트 표는 findmnt의 TARGET, SOURCE, FSTYPE, USE% 등을 표시하고 사용률이 숫자 형식이 아닌 행을 기본으로 감춘다. 장치 탭에는 snap 루프 장치 표시 선택도 있다.
+
+2026-12-31에 Ubuntu에 설치된 util-linux 2.37.2의 man lsblk·findmnt·swapon, GNU coreutils 8.32의 man df·du와 [GNU Coreutils 9.10 설명서 14.1–14.2](https://www.gnu.org/s/coreutils/manual/coreutils.pdf#page=163)를 확인했다. 웹에서 열리지 않은 Ubuntu 판본은 설치된 매뉴얼과 명령을 기준으로 했다. 실측 기록은 두 명령의 ext4 종류만 사용한다. 모든 구조 그림은 수업용 조건이며 실제 장치 구성을 옮기지 않았다.
+
 ## 이후의 순서
 
 사용자·권한에서는 현재 셸과 계정 DB, 디렉터리 탐색과 ACL을 비교한다. `#/permissions`와 `lac/static/js/pages/permissions.js`에서 파일 상세 조회 경로를 확인했다. 이후 프로세스·포트와 응답, 네트워크·이름 해석, 로그·감사, 종합 장애 설명을 각각 검증한다. 이 항목들은 수업으로 구현하지 않았다.
