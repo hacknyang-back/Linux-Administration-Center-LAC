@@ -184,3 +184,18 @@ pre { border-radius: 12px; padding: 1rem; white-space: pre-wrap; overflow-wrap: 
   .mode-legend, #bits { grid-template-columns: repeat(2,minmax(0,1fr)) }
   .bit-set { padding: 0 .3rem .3rem; font-size: .9rem }
 }
+
+.timeline, .snapshot-grid { display: grid; gap: .75rem; grid-template-columns: repeat(4,minmax(0,1fr)) }
+.timeline button { padding: .6rem .35rem }
+.timeline [aria-pressed=true] { color: var(--hn-brand-text); background: var(--hn-brand-soft); box-shadow: inset 0 0 0 1px; border-color: currentColor }
+.snapshot-grid b { margin: .5rem 0 0; font-size: 1.2rem; font-variant-numeric: tabular-nums }
+#evidenceBoard > label { margin-bottom: 1rem }
+#evidenceBoard .pair { border-top: 1px solid var(--hn-line) }
+#limit { padding-top: .75rem; font-weight: 650 }
+@media (max-width: 800px) {
+  .timeline, .snapshot-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem }
+  .timeline button { font-size: .9rem }
+  .snapshot-grid > div { padding: .6rem }
+  .snapshot-grid b { font-size: 1rem }
+  #evidenceBoard .pair { grid-template-columns: 1fr; gap: .25rem }
+}
