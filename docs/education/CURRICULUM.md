@@ -44,24 +44,75 @@
 
 2026-12-31에 Ubuntu의 systemd 249에서 `man systemctl`의 list-units, show, is-active, is-enabled 표와 --now, `man systemd.unit`의 [Install], `man systemd.service`의 RemainAfterExit 설명을 읽었다. 웹 공식 문서도 열람 시 표시된 systemd 263의 [systemctl](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html), [systemd.unit](https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html), [systemd.service](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html) 해당 절을 확인했다. 최신판의 신규 옵션을 Ubuntu 22.04에 가정하지 않는다. 새 상태 이름은 원문과 판단 보류를 유지한다. 명령 재현은 [검증 기록](VERIFICATION.md)에 있다.
 
-## 지금 열리는 수업 02 · 저장소 한 과제
+## 지금 열리는 수업 02 · 저장소
 
 [디스크는 보이는데 왜 df에 없을까?](storage.html)에서 블록 장치(데이터 블록을 읽고 쓰는 대상)와 파일시스템, 디렉터리 연결을 구분한다. 선수 조건이 없다. 학생은 같은 마운트 위치를 명령과 화면에서 찾고, 장치명 하나가 보이지 않는 이유를 설명한다. 단원 ID는 `lac.storage.df`, 규칙 버전 1, 교육용 변형 D01–D06이다. 첫 독립 시도에서 파일시스템이 있는 층, 마운트 여부, df에 상위 이름이 없는 이유와 별도의 확인 질문까지 네 가지 판단을 맞혀야 한다.
 
 | 학생 질문 | 읽기 명령 | 필드 | LAC 메뉴와 소스 위치 | 실측 여부 | 흔한 오답 | 다음에 볼 곳 |
 |---|---|---|---|---|---|---|
-| 디스크와 파티션은 어떻게 이어지나? | `lsblk`, `lsblk -o NAME,TYPE,SIZE,PTTYPE,FSTYPE,MOUNTPOINTS` | NAME, TYPE, SIZE, PTTYPE | 저장소와 데이터 → 스토리지 → 장치, `lac/core/actions/storage.py:lsblk`, `lac/static/js/pages/storage.js:node` | 명령과 열 지원 실측, GUI는 코드 | gpt나 dos를 파일시스템으로 읽음 | 자식 장치와 FSTYPE. dos는 화면에서 MBR로 표시 |
-| 파일시스템은 어디 있나? | `lsblk -f` | FSTYPE, MOUNTPOINTS | 장치 트리의 종류·경로, 같은 node 함수 | 명령 실행 확인, GUI는 코드 | 디스크 전체에 항상 파티션이 있다 | 디스크 전체에 만든 경우와 LVM 논리 볼륨 확인 |
+| 디스크와 파티션은 어떻게 이어지나? | `lsblk`, `lsblk -o NAME,TYPE,SIZE,PTTYPE,FSTYPE,MOUNTPOINTS` | NAME, TYPE, SIZE, PTTYPE | 저장소와 데이터 → 스토리지 → 장치, `lac/core/actions/storage.py:lsblk`, `lac/static/js/pages/storage.js:node` | 실측 후 장치 탭 표시 코드로 disk·GPT·part 배지 대조 | gpt나 dos를 파일시스템으로 읽음 | 자식 장치와 FSTYPE. dos는 화면에서 MBR로 표시 |
+| 파일시스템은 어디 있나? | `lsblk -f` | FSTYPE, MOUNTPOINTS | 장치 트리의 종류·경로, 같은 node 함수 | 실측 후 ext4 배지 확인, 전체 장치·LV는 개념도 | 디스크 전체에 항상 파티션이 있다 | 디스크 전체에 만든 경우와 LVM 논리 볼륨 확인 |
 | 지금 어떤 경로에 연결됐나? | `findmnt`, `df -hT` | SOURCE, TARGET, FSTYPE, df의 Type과 연결 경로 | 마운트 → 장치·마운트 위치·파일시스템·사용량, `lac/core/queries/ops.py:storage`, `storage.js:draw` | 명령 실측, GUI는 코드 | df에 상위 장치가 없으면 데이터가 없다 | 하위 장치의 실제 연결과 가상·중복 항목 생략 여부 |
 | 이 폴더만 얼마나 쓰나? | 저장소 루트에서 `du -sh docs/education`, `df -hT docs/education` | 폴더 합계와 파일시스템 전체 공간 | 마운트 표의 사용량은 findmnt에서 옴. 이 탭에는 du 전용 열 없음 | 교재 폴더만 확인 | 두 값이 같아야 한다 | 집계 범위와 읽기 권한 |
-| 부팅 설정과 스왑도 같은가? | 현재 연결은 findmnt, 현재 스왑 종류는 `swapon --show=TYPE` | TARGET과 스왑 TYPE | 마운트 표 아래 fstab, 스왑 탭. `storage.js:draw`, `swapView` | 스왑 종류 조회 명령 확인. fstab 실습 미실시 | fstab 항목은 지금 연결됨, 모든 스왑은 파티션 | 설정과 실제 상태, 파일과 파티션 구분 |
+| 부팅 설정과 스왑도 같은가? | 현재 연결은 findmnt, 현재 스왑 종류는 `swapon --show=TYPE` | TARGET과 스왑 TYPE | 마운트 표 아래 fstab, 스왑 탭. `storage.js:draw`, `swapView` | 활성 file과 fstab의 루트 설정 조회·모델 대조, 부팅 결과 미실시 | fstab 항목은 지금 연결됨, 모든 스왑은 파티션 | 설정과 실제 상태, 파일과 파티션 구분 |
 
 `#/storage`에서 새로고침하면 `/api/storage`가 선택 서버의 `ex_for(request)`를 통해 자료를 읽는다. 제품의 lsblk 요청은 단수 MOUNTPOINT를 사용한다. 교재의 복수 MOUNTPOINTS는 여러 연결을 보여 줄 수 있다. 장치 트리의 대시와 필터로 숨긴 행은 미마운트의 증명이 아니다. 마운트 표는 findmnt의 TARGET, SOURCE, FSTYPE, USE% 등을 표시하고 사용률이 숫자 형식이 아닌 행을 기본으로 감춘다. 장치 탭에는 snap 루프 장치 표시 선택도 있다.
 
-2026-12-31에 Ubuntu에 설치된 util-linux 2.37.2의 man lsblk·findmnt·swapon, GNU coreutils 8.32의 man df·du와 [GNU Coreutils 9.10 설명서 14.1–14.2](https://www.gnu.org/s/coreutils/manual/coreutils.pdf#page=163)를 확인했다. 웹에서 열리지 않은 Ubuntu 판본은 설치된 매뉴얼과 명령을 기준으로 했다. 실측 기록은 두 명령의 ext4 종류만 사용한다. 모든 구조 그림은 수업용 조건이며 실제 장치 구성을 옮기지 않았다.
+2026-12-31에 Ubuntu에 설치된 util-linux 2.37.2의 man lsblk·findmnt·swapon, GNU coreutils 8.32의 man df·du와 [GNU Coreutils 9.10 설명서 14.1–14.2](https://www.gnu.org/s/coreutils/manual/coreutils.pdf#page=163)를 확인했다. 웹에서 열리지 않은 Ubuntu 판본은 설치된 매뉴얼과 명령을 기준으로 했다. 첫 실측 기록은 두 명령의 ext4를 사용했다. HOME에서 한 장치의 상하 관계, 교재 폴더의 합계, 루트 설정과 활성 스왑 종류를 추가 확인했다. 구조를 선택해 보는 그림은 개념도다.
 
-## 이후의 순서
+### HOME B1의 추가 근거
 
-사용자·권한에서는 현재 셸과 계정 DB, 디렉터리 탐색과 ACL을 비교한다. `#/permissions`와 `lac/static/js/pages/permissions.js`에서 파일 상세 조회 경로를 확인했다. 이후 프로세스·포트와 응답, 네트워크·이름 해석, 로그·감사, 종합 장애 설명을 각각 검증한다. 이 항목들은 수업으로 구현하지 않았다.
+| 학생 질문 | 읽기 명령 | 필드 | LAC 메뉴와 소스 위치 | 실측 여부 | 흔한 오답 | 다음에 볼 곳 |
+|---|---|---|---|---|---|---|
+| 내 폴더와 장치가 어떻게 연결되나? | `findmnt -T docs/education -o FSTYPE,MAJ:MIN`, lsblk의 같은 장치 번호 | MAJ:MIN, TYPE, PTTYPE, FSTYPE | 장치와 마운트 탭, `storage.js:node`와 `draw` | disk → gpt → part → ext4, 네 배지만 브라우저 독립 렌더링 | ext4가 같으면 같은 장치 | 소스와 대상 경로를 확인하고 계층을 다시 추적 |
+| VMware의 disk가 물리 매체 한 개를 뜻할까? | `lsblk`, `lsblk -f` | TYPE, 계층과 FSTYPE | 장치와 RAID · LVM, `storage.js:volumes` | VM 장치 확인. 물리 매체, dos, LVM은 NOT RUN | LVM2_member가 마운트할 파일시스템 | 하위 LV, 파일시스템과 연결 위치 |
+| 설정이 현재 마운트와 같을까? | `findmnt --mountpoint / -n -o FSTYPE`, `findmnt --fstab --mountpoint / -n -o FSTYPE,OPTIONS` | FSTYPE, noauto와 x-systemd.automount의 유무 | 마운트 아래 fstab, `lac/core/actions/storage.py:fstab_entries` | 루트의 설정 확인. 교재 경로가 속한 별도 마운트는 일치 항목 미확인 | 설정만 있으면 항상 연결 | 조회 범위, 조건과 실제 현재 연결. 목록 읽기 실패도 빈 목록으로 보일 수 있음 |
+| 스왑 파일은 어디서 보나? | `swapon --show=TYPE` | TYPE | 스왑 탭, `lac/core/actions/swap.py:active`, `storage.js:swapView` | 활성 file을 모델과 대조. 파티션은 NOT RUN | 부팅 시 켜짐이 현재 사용 중 | 사용 중 표시와 설정 배지를 분리 |
 
-운영판 메뉴 연결은 별도 승인을 받은 뒤 검토한다. 학습과 감사에서 읽기 전용 교재를 열고, 대상과 조회 시점을 직접 대조하는 교육 흐름을 유지하는 것이 제안이다. 현재 링크, API, 권한 경계, 설치 경로에는 변화가 없다.
+처음 두 표의 화면 대조는 운영판 세션에 접속하지 않고 진행했다. 실측한 장치 두 행에서 네 분류만 가져와 LAC의 실제 `pages/storage.js`가 배지를 만들도록 했다. 스왑과 fstab은 조회 코드까지만 확인했다. 부팅 설정의 이름과 옵션은 비식별 분류로만 비교한다.
+
+설치된 fdisk·fstab·systemd.mount 매뉴얼과 [fdisk의 파티션 테이블 설명](https://man7.org/linux/man-pages/man8/fdisk.8.html), [fstab 필드](https://man7.org/linux/man-pages/man5/fstab.5.html), [systemd.mount의 자동 마운트 옵션](https://www.freedesktop.org/software/systemd/man/latest/systemd.mount.html), [Red Hat Enterprise Linux 9의 LVM 개요](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/configuring_and_managing_logical_volumes/overview-of-logical-volume-management_configuring-and-managing-logical-volumes)를 대조했다. LVM은 구조 설명에만 활용했다.
+
+## 지금 열리는 수업 03 · 사용자와 권한
+
+[파일에 쓰기 권한이 있는데 저장이 거부될 수 있을까?](permissions.html)에서 파일 내용과 부모 디렉터리의 항목을 구별한다. 선행 지식은 폴더와 파일의 관계다. 단원 ID는 `lac.permissions.diagnosis`, 규칙 버전 1, 조건 P01–P12다. 동작 가능 여부, 근거, 다음에 볼 자료를 첫 독립 시도에서 모두 맞히고 한계를 설명한다.
+
+| 학생 질문 | 읽기 명령 | 필드 | LAC 메뉴와 소스 위치 | 실측 여부 | 흔한 오답 | 다음에 볼 곳 |
+|---|---|---|---|---|---|---|
+| 누구의 권한을 보나? | id, getent passwd | 유효 UID·GID, passwd의 세 번째·네 번째 값 | 계정과 권한 → 사용자 → 상세, `lac/static/js/pages/users.js`, `lac/core/queries/accounts.py:user` | 본인만 실측, 조회 모델 대조 | 이름만 같으면 동일 | 같은 서버에서 UID·GID 대조 |
+| 어느 그룹이 적용되나? | id -G, 계정을 지정한 id -G, getent group | 현재 그룹과 계정의 기본 GID·명시적 구성원 | 그룹 → 멤버, `pages/groups.js`, `accounts.py`의 primary_members와 all_members | 두 집합의 차이와 명시적 목록 확인 | 표시된 그룹이 기존 셸에 즉시 적용 | 현재 프로세스 신원. 차이의 원인은 보류 |
+| 저장은 어디에 쓰나? | ls -ld, stat | 파일과 부모 각각의 숫자·문자 모드, 소유자 | 파일과 권한 → 권한·ACL, `pages/permissions.js:symbolic`, `lac/core/queries/files.py:detail` | 새 임시 폴더에서 내용 추가·새 항목 생성·이름 변경, 표시 함수 대조 | 파일 w면 항상 저장 | 상위 x, 부모 w와 x, 작업 방식 |
+| 누가 파일을 읽거나 바꿀 수 있나? | getfacl -p, stat | user, group, mask, 유효 권한 | 파일 상세 → getfacl, `files.py:detail` | 접근 ACL과 mask 교집합 실측, 다른 사용자 동작 미실시 | 그룹 표시만으로 모든 멤버의 권한 확정 | 일치한 ACL 항목, 상위 경로, 추가 제한 |
+| 생성과 변경이 같은가? | umask, stat, id | 생성 요청·제한·소유권·특수 비트 | 권한·ACL의 모드와 소유권, `pages/permissions.js`. 셸의 생성 마스크는 이 화면에 없음 | 임시 항목에서 chmod, 같은 신원으로 chown, SGID 상속, Sticky 표기 | umask가 기존 항목도 바꿈 | 생성 당시 요청과 부모의 기본 ACL |
+| 관리 명령을 실행할 수 있나? | id와 허용된 정책 자료 | 현재 신원, 대상 사용자, 허용 명령 | 사용자 상세, `pages/users.js:sudoBox` | 그룹에 따른 판정 한계만 연습. sudo 실행 NOT RUN | 그룹명만 보고 실행 가능 확정 | 강사가 승인한 정책 근거 |
+
+일반 사용자와 로컬 파일시스템을 기본 조건으로 정했다. 실험실은 디렉터리의 이름 열람·경로 탐색, 파일 내용 읽기·추가, 새 이름 생성과 같은 디렉터리 내 이름 변경을 계산한다. 확장 ACL이 개입하거나 적용할 신원을 모르면 보류한다. 기본 ACL이 있으면 umask만으로 결과를 산출하지 않는다. LAC의 읽기·쓰기 가능 표시는 조회 계정 기준이다. 상세 조회가 실패해 목록만 남거나 ACL을 읽지 못할 수 있다.
+
+Ubuntu에서 id·getent·chmod·sudo·umask·path_resolution의 매뉴얼을 확인했다. [경로 탐색](https://man7.org/linux/man-pages/man7/path_resolution.7.html), [inode의 모드 비트](https://man7.org/linux/man-pages/man7/inode.7.html), [umask와 기본 ACL](https://man7.org/linux/man-pages/man2/umask.2.html), [ACL 검사 순서](https://man7.org/linux/man-pages/man5/acl.5.html), [소유권 변경](https://man7.org/linux/man-pages/man2/chown.2.html), [실행 시 신원과 예외](https://man7.org/linux/man-pages/man2/execve.2.html), [sudo 정책](https://www.sudo.ws/docs/man/sudo.man/)도 참조했다. 실제 유효 권한 전체를 계산하는 도구로 사용하지 않는다.
+
+## 지금 열리는 수업 04 · 프로세스·서비스·포트
+
+[포트가 수신 대기 중이면 웹 페이지도 열릴까?](processes.html)에서 누가 실행 중인지, 유닛이 어떤 상태인지, 어디에서 통신을 기다리는지, 애플리케이션이 무엇을 돌려줬는지, 외부에서 도달하는지를 구분한다. 서비스 수업의 두 상태를 먼저 떠올리면 도움이 된다. 단원 ID는 `lac.processes.evidence`, 규칙 버전 1, 조건 T01–T12다. 새 조건에서 결론, 근거, 보완 자료 세 가지를 맞히고 관찰한 범위를 설명한다.
+
+| 학생 질문 | 읽기 명령 | 필드 | LAC 메뉴와 소스 위치 | 실측 여부 | 흔한 오답 | 다음에 볼 곳 |
+|---|---|---|---|---|---|---|
+| 이 프로세스가 있었나? | ps -p와 지정한 PID | PID, PPID, STAT, 명령 | 시스템 → 프로세스와 포트 → 프로세스, `lac/core/queries/ops.py:processes`, `lac/static/js/pages/processes.js:procTable` | cron의 PID·STAT·명령과 임시 프로그램의 PID 확인 | PID가 같으면 언제나 같은 프로그램 | 서버·시점과 명령, 상세의 부모와 유닛. 목록에 STAT 전용 열은 없음 |
+| 유닛이 어떤 상태인가? | systemctl show | Id, LoadState, ActiveState, SubState, MainPID | 시스템 → 서비스 → 상세, `ops.py:service_detail`, `pages/services.js` | cron.service에서 양수 주 PID와 ps 대조 | active면 항상 프로세스가 상주 | 두 상태와 주 PID, 0이면 현재 주 PID 없음 |
+| 대기하는 소켓이 있나? | ss -H -tulpn, 실습 주소와 번호로 한정 | 프로토콜, 상태, 로컬 주소, 포트, 소유 PID | 프로세스와 포트 → 수신 대기 포트, `ops.py:ports`, `parse_ss`, `pages/processes.js:listenTable` | 일반 사용자 루프백 TCP와 UDP, 소켓 해석 모델 대조 | 소유 PID가 없으면 소유자가 없다 | 소유 정보 제한, cgroup과 작업자 PID |
+| 기존 연결은 새 연결도 받는가? | ss의 established 상태 | 로컬·상대 주소와 프로토콜 | 연결 탭, `pages/processes.js:estTable` | 화면 코드 확인, 연결 탭 실측 NOT RUN | 연결이 있으면 계속 수신 대기 | 같은 조건의 LISTEN을 별도 확인 |
+| 웹 요청에 응답했나? | 허용한 로컬 GET의 curl 상태 코드 | 요청 위치·경로·기대 코드·실제 코드 | 위 두 메뉴에 일반 HTTP 성공 판정 열은 없음 | 임시 경로 404와 200 실측 | 404는 응답 없음 | 같은 요청의 조건과 예상 응답 |
+| 다른 위치에서도 되는가? | 승인된 다른 위치의 해당 요청 기록만 사용 | 위치·시점·예상 결과 | 로컬 유닛·프로세스·포트만으로는 확인 불가 | 외부 접근과 방화벽 검증 NOT RUN | 로컬에서 응답하면 모두 접속 가능 | 특정 위치와 경로에서 얻은 증거만 사용 |
+
+`#/processes`의 프로세스 탭은 화면이 보이고 자동 새로고침을 켠 경우 등에 한해 주기적으로 목록을 다시 읽는다. 수신 대기와 연결 탭은 직접 새로고침한다. 포트 조회가 보통 사용자 범위이면 소유 정보가 제한될 수 있다. 서비스 상세는 MainPID와 상태 트리에서 찾은 PID를 소켓 소유 PID와 연결한다. 서비스 상세의 포트 누락은 대기가 없다는 증명이 아니다. 임시 프로그램 관찰과 cron.service 관찰은 서로 독립이다.
+
+설치된 ps·ss·systemd.socket·curl 매뉴얼을 검토했다. [ps 상태 문자](https://man7.org/linux/man-pages/man1/ps.1.html), [ss 대기 소켓과 프로세스 표시](https://man7.org/linux/man-pages/man8/ss.8.html), [systemd의 MainPID](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.systemd1.html), [소켓 활성화](https://www.freedesktop.org/software/systemd/man/latest/systemd.socket.html), [HTTP 상태 코드 의미](https://www.rfc-editor.org/rfc/rfc9110.html#section-15), [curl의 프록시 제외와 출력 옵션](https://curl.se/docs/manpage.html)을 함께 확인했다. B1–B3의 매뉴얼과 웹 근거를 확인한 날짜는 2026-12-31이다. 실제 시험 버전과 재현 명령은 [검증 기록](VERIFICATION.md)에 있다.
+
+## 후속 수업 계획 · 미구현
+
+| 순서 | 질문과 도달 기준 | 경계 |
+|---|---|---|
+| B4 네트워크와 이름 해석 | 인터페이스·주소, 경로 선택, DNS와 로컬 이름 해석을 나눠 토폴로지의 출처와 관찰 시점을 설명한다. | 실제 DNS와 기본 경로를 바꾸지 않는다. |
+| B5 로그와 운영 | 시간대·서비스 로그·감사 이력의 대상과 권한, 보존 범위를 대조한다. | 빈 기록으로 사건 부재를 단정하거나 원문을 제출하지 않는다. |
+| B6 종합 장애 설명 | 웹 서비스가 보이지 않는 상황에서 두 가설을 비교하고 관찰표·반증·다음 확인·3분 설명을 준비한다. | 상태를 변경하지 않고 확인한 범위만 결론으로 삼는다. |
+
+운영판 메뉴 연결은 별도 승인을 받은 뒤 검토한다. 학습과 감사에서 읽기 전용 교재를 열고, 대상과 조회 시점을 직접 대조하는 교육 흐름을 유지하는 것이 제안이다. 현재 운영판의 링크, API, 권한 경계와 설치 경로에는 변화가 없다.
