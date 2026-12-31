@@ -2,6 +2,51 @@
 
 2026-12-31 KST · SCHOOL 및 HOME B · 운영판 기준 `2fea394` / v1.3.1. 교육 자료에 한정한다. PASS는 직접 통과, FAIL은 기대와 불일치, NOT RUN은 실행하지 않음, BLOCKED는 시도했으나 차단, N/A는 해당하지 않음을 뜻한다. 기존 제품의 시험 수와 보안 평가를 여기에 더하지 않는다.
 
+## HOME B4-1 · 인터페이스와 주소 · 2026-12-31 KST
+
+기준 `79b27a5`, 구현 `e7cc811`. **판정 51건 PASS**. 서비스 19, 저장소 10, 사용자와 권한 9, 프로세스·서비스·포트 6, 인터페이스와 주소 7건이다. 실패·취소·건너뜀 0건이다. 브라우저와 실측은 이 합계에 포함하지 않는다. 아래 인계본 재검증의 B4-1 미실시는 구현 전의 기록이다.
+
+### 재현 방법
+
+Ubuntu 22.04.5 LTS의 일반 사용자, Node.js 26.15.1, Python 3.10.12, iproute2 5.15.0, Playwright 1.67.0-alpha-2026-12-17, Chromium Headless Shell 161.0.8219.4를 사용했다. 저장소 루트에서 실행한다. 이번 환경은 캐시한 Playwright의 모듈 경로와 Chromium 실행 파일을 각각 NODE_PATH와 CHROMIUM으로 지정했다. 출력은 Git 밖의 임시 폴더에 둔다.
+
+```bash
+node --test --experimental-test-isolation=none --test-reporter=spec docs/education/tests/*.test.js
+out=$(mktemp -d)
+node docs/education/tests/browser.js "$out"
+node docs/education/tests/home-browser.js "$out"
+node docs/education/tests/network-browser.js "$out"
+for name in sheet disk permissions processes network; do
+  pdfinfo "$out/$name.pdf" | grep -E '^(Pages|Page size)'
+  pdftotext -raw "$out/$name.pdf" - | tr -d '[:space:]' | grep -q '30초설명' || exit 1
+done
+python3 -B docs/education/tests/observe_network.py
+node docs/education/tests/render-check.js --network
+git diff --check 79b27a5 HEAD
+git diff --exit-code 79b27a5 HEAD -- . ':(exclude)docs/education/**'
+git diff --exit-code 79b27a5 HEAD -- docs/education/academy.js docs/education/cases.js docs/education/workbook.js
+```
+
+### 실측과 표시를 구분한 결과
+
+| 항목 | 실제 실행과 판정 |
+|---|---|
+| 명령 관찰 | 23시 02분 일반 사용자로 `ip link`, `ip addr`, `ip -br addr`, `ip -j addr show` 실행. lo의 LOOPBACK·UP·LOWER_UP, state UNKNOWN, inet과 inet6 각각 한 개와 scope host, 요약 주소 두 개를 확인했다. 학생 화면은 해당 필드만 기록했다. |
+| 재측정 및 변환 | 23시 08분 `observe_network.py` PASS. lo의 플래그·상태와 상세·요약의 주소 및 접두부를 비교했다. 같은 JSON만 `ops.network`에 재생해 변환한 상태와 주소 목록을 대조했다. 나머지 명령·파일은 재생기에서 비워 두었다. 주소나 출력 전문을 저장하지 않았다. |
+| 환경 제한 | 기본 샌드박스에서 netlink를 열지 못해 ip 조회가 BLOCKED였다. 일반 사용자로 같은 읽기를 다시 실행해 확인했다. Chromium도 앞선 통신 제한을 고려해 일반 사용자 임시 프로필을 사용했다. |
+| 인터페이스 카드 | `render-check.js --network` PASS. 격리한 브라우저 문서에서 LAC의 `pages/network.js`에 **수업용** 두 장치의 값을 제공했다. 관리 활성과 DOWN 배지가 함께 있는 조건의 빈 주소 표시, UP 배지와 IPv4 두 개·IPv6 한 개의 실제 렌더링을 검사했다. 제품 API에는 접속하지 않았다. |
+| 기존 표시 회귀 | 이전 HOME B 절차의 저장소 실측과 `render-check.js` 기본 모드도 재실행했다. disk / GPT / part / ext4 배지 네 개 및 권한 표기 8,192개 PASS. |
+| 토폴로지 | [교육과정](CURRICULUM.md)의 출처와 시각은 저장소 코드와 대조했다. 캐시 시각 문제는 수업용 조건이다. 운영 토폴로지를 실제 수집한 기록은 없다. |
+
+### 판정·화면·보존
+
+- **PASS** · `network.test.js` 7건. 12문항의 독립 기대값, 축별 오답과 누락, 재시도와 해설, 최초 완료 유지·문항 소진, 오염된 문항·다른 단원 진도 거절, 관리 활성과 신호·운용 상태·주소의 독립성, 대상 및 시점 차이, 빈칸과 계열별 불일치를 확인했다.
+- **PASS** · 기존 `browser.js`, `home-browser.js` 및 신규 `network-browser.js`. 오프라인 file 문서에서 예상을 고른 뒤 직접 입력, 값 차이·시점 차이·초기화, 실측 기록, 네 연습 장면, 필드 강조, 캐시 문제, 강사 창과 면접 화면을 확인했다. 320·390·1024·1366px에서 각 단계의 가로 넘침과 중복 ID를 검사했다. 교재의 외부 요청과 페이지 예외는 0건이었다.
+- **PASS** · N01 해설과 N02 오답 후 재시도는 복습에 남았다. N03 최초 통과 후 N04 오답에도 완료가 유지됐다. 재진입 시 N05가 열렸다. 저장 접근 차단과 다른 버전의 기록을 각각 시험했다. 임시 프로필에서 기존 네 수업의 모의 완료 기록 S02·D02·P02·T02와 새 진도를 함께 넣고 단원을 왕복해 저장 문자열을 대조했다. 실제 학생 프로필은 열지 않았다.
+- **PASS** · 다섯 PDF 모두 A4 세로 1쪽. 30초 설명란과 입력한 시험 메모·해설의 미포함을 확인했다. B4-1은 렌더링한 관찰지의 표와 빈칸도 확인했다.
+- **PASS** · HTML 여섯 파일의 정적 ID 중복과 교육 문서의 로컬 링크·자산 경로 141개를 검사했다. 운영판 동결 기준 대비 교재 밖 차이는 없고 공통 진도·평가·관찰 모듈은 인계 시점과 같은 파일이다.
+- **NOT RUN** · 운영 GUI 로그인 후 같은 시각의 CLI 대조, 실제 물리 케이블과 유선 상태 전환, 다른 서버, 실제 학생·강사 평가, 물리 인쇄·프로젝터, 다른 브라우저, 운영판 전체 pytest와 보안 재평가. 실제 네트워크·DNS·기본 경로·방화벽·서비스는 변경하지 않았다.
+
 ## HOME 인계본 재검증 · 2026-12-31 22시 26분 KST
 
 시작 시 `edu/lac-prompt-academy`의 작업 트리는 깨끗했다. 인계값, 로컬 HEAD, 원격 추적 브랜치와 `git ls-remote --heads origin refs/heads/edu/lac-prompt-academy`의 SHA-256 값이 모두 `2d3457c44d4d74dc1dd5536fe4a83bc05f9c93655944f2bbb1f582e7739ab635`로 일치했다. 동결 기준 `2fea394` 이후 변경한 35개 파일은 모두 교재 폴더에 있었다. `git diff --check`와 교육 범위 밖의 차이 검사에 통과했고 AGENTS.md는 모드 120000을 유지했다.

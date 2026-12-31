@@ -107,11 +107,34 @@ Ubuntu에서 id·getent·chmod·sudo·umask·path_resolution의 매뉴얼을 확
 
 설치된 ps·ss·systemd.socket·curl 매뉴얼을 검토했다. [ps 상태 문자](https://man7.org/linux/man-pages/man1/ps.1.html), [ss 대기 소켓과 프로세스 표시](https://man7.org/linux/man-pages/man8/ss.8.html), [systemd의 MainPID](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.systemd1.html), [소켓 활성화](https://www.freedesktop.org/software/systemd/man/latest/systemd.socket.html), [HTTP 상태 코드 의미](https://www.rfc-editor.org/rfc/rfc9110.html#section-15), [curl의 프록시 제외와 출력 옵션](https://curl.se/docs/manpage.html)을 함께 확인했다. B1–B3의 매뉴얼과 웹 근거를 확인한 날짜는 2026-12-31이다. 실제 시험 버전과 재현 명령은 [검증 기록](VERIFICATION.md)에 있다.
 
+## 지금 열리는 수업 05 · 인터페이스와 주소
+
+[학생 화면](network.html)과 [강사용 카드](teacher.html#network)에서 “인터페이스가 UP이면 IP 주소도 있을까?”로 시작한다. 하나의 이름에 플래그, 운용 상태와 여러 주소가 연결된다. 각 질문에 필요한 필드가 무엇인지 짚고 그 필드로 알 수 없는 사실을 나눈다.
+
+| 학생 질문 | 터미널에서 볼 근거 | LAC의 대응 위치와 판정 범위 |
+|---|---|---|
+| 장치가 보이나? | `ip link`의 번호 뒤 이름과 목록 범위 | 네트워크 → 인터페이스의 카드 제목. 다른 서버나 다른 네트워크 네임스페이스에 같은 이름이 있을 수 있다. |
+| 관리상 켜졌나? | 꺾쇠 안의 독립된 `UP` | 카드 상태 배지는 운용 상태다. 관리 플래그는 터미널에서 따로 확인한다. |
+| 물리 유선 링크의 신호가 있나? | 장치 종류와 `LOWER_UP` 또는 `NO-CARRIER` | 전용 표시가 없다. 신호 미감지의 원인은 미확인이다. 가상 장치에서 호스트의 물리 상태를 추정하지 않는다. |
+| 커널이 보고한 운용 상태는? | `ip link`의 state와 `ip -br addr` 두 번째 열 | `operstate`가 배지로 표시된다. UNKNOWN과 조회 실패를 분리한다. |
+| 각 계열에 주소가 몇 개인가? | `ip addr`의 같은 이름 아래 inet·inet6, 요약 행의 각 주소와 접두부 길이 | `addr_info`의 family별 local과 prefixlen이 IPv4·IPv6 목록에 대응한다. 표의 입력은 개수 범주에 한정한다. 주소와 접두부의 일치는 직접 확인한다. |
+| 토폴로지가 현재 할당을 증명하나? | 같은 대상에서 주소 목록을 따로 읽는다. | 실시간은 서비스 발견 결과다. 역할 기반은 등록 정보다. 상단에서 읽은 시각과 캐시 여부를 확인하고 네트워크 화면의 관찰 시각과 구분한다. |
+
+관리 활성, 드라이버 신호, 운용 상태의 관계는 [Linux 커널의 Operational States](https://docs.kernel.org/networking/operstates.html)를 따른다. 한 인터페이스에 여러 주소가 붙는 구조와 주소 조회는 [ip-address(8)](https://man7.org/linux/man-pages/man8/ip-address.8.html)를 참고한다.
+
+### 운영판의 조회 경로
+
+- `lac/web/app.py`의 `GET /api/network` → `lac/core/queries/ops.py`의 `network` → `lac/static/js/pages/network.js`의 인터페이스 카드. `ip -j addr show`에서 읽은 이름·상태·주소를 사용한다. 명령과 화면은 같은 커널 정보에 의존한다. 상단의 경로 그림은 전체 장치 목록을 대신하지 않는다. 카드별 수집 시각은 없으므로 관찰자가 새로고침한 시각을 적는다.
+- [토폴로지](../TOPOLOGY.md)의 실시간 보기 → `GET /api/discovery` → `lac/core/queries/discovery.py` → `lac/static/js/pages/topology.js`. 패키지, 유닛, PID와 소켓을 연결한다. 수집을 마치며 기록한 `checked_at`과 대상별 캐시의 `age`를 표시한다. 캐시 유효 시간은 20초다. ‘지금 다시 읽기’는 새 조회를 요청한다. 관계 그림은 별도 `/api/infra/relations` 요청이다.
+- 역할 기반 보기의 `GET /api/topology`는 등록 서버의 역할 구성을 사용한다. 마지막 연결 성공 시각은 인터페이스 조회 시각과 구분한다. 이 수업은 연결 테스트를 실행하지 않는다.
+
+루프백 실측과 네 가지 유선 연습 조건, 12개 독립 문항을 분리했다. 입력한 범주와 구두 설명은 저장하지 않는다. 최초 독립 통과와 실습·강사 확인은 별개다. [검증 기록](VERIFICATION.md)에 CLI, 모델 재생, 표시 코드와 미실시 범위를 구분했다.
+
 ## 후속 수업 계획 · 미구현
 
 | 순서 | 질문과 도달 기준 | 경계 |
 |---|---|---|
-| B4 네트워크와 이름 해석 | 인터페이스·주소, 경로 선택, DNS와 로컬 이름 해석을 나눠 토폴로지의 출처와 관찰 시점을 설명한다. | 실제 DNS와 기본 경로를 바꾸지 않는다. |
+| B4-2 경로 선택 · B4-3 이름 해석 | 경로 선택, DNS와 로컬 이름 해석을 별도 과제로 구분한다. | 실제 DNS와 기본 경로를 바꾸지 않는다. |
 | B5 로그와 운영 | 시간대·서비스 로그·감사 이력의 대상과 권한, 보존 범위를 대조한다. | 빈 기록으로 사건 부재를 단정하거나 원문을 제출하지 않는다. |
 | B6 종합 장애 설명 | 웹 서비스가 보이지 않는 상황에서 두 가설을 비교하고 관찰표·반증·다음 확인·3분 설명을 준비한다. | 상태를 변경하지 않고 확인한 범위만 결론으로 삼는다. |
 
