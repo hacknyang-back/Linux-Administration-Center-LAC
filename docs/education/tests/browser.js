@@ -43,17 +43,18 @@ async function test(browser) {
   await go('practice');
   await shot('practice');
   await go('quiz');
-  async function answer(now, install, reason) {
+  async function answer(now, install, reason, evidence) {
     await get('now').selectOption(now);
     await get('install').selectOption(install);
     await get('reason').selectOption(reason);
+    await get('evidence').selectOption(evidence);
     await click('grade');
   }
-  await answer('dead', 'enabled', 'cause');
+  await answer('dead', 'enabled', 'cause', 'server');
   await see('progress', /완료 · S01/);
   await shot('correct');
   await click('next');
-  await answer('running', 'disabled', 'sure');
+  await answer('running', 'disabled', 'sure', 'time');
   await see('feedback', /데몬/);
   await see('progress', /완료 · S01/);
   await go('talk');
@@ -64,6 +65,128 @@ async function test(browser) {
   await see('progress', /완료 · S01/);
   await page.setViewportSize({width: 390, height: 844});
   await shot('mobile');
+  const start = async route => {
+    await page.locator('[name=prediction]').last().check();
+    await page.click('[data-start=' + route + ']');
+  };
+  const snapshot = () => page.evaluate(() => JSON.stringify(localStorage));
+  const before = await snapshot();
+  await click('group');
+  await see('groupView', /활성 상태 옆/);
+  await shot('projection');
+  await page.click('#groupView [data-home]');
+  assert.equal(await snapshot(), before);
+  const teacherPromise = ctx.waitForEvent('page');
+  await page.click('a[href="teacher.html"]');
+  const teacher = await teacherPromise;
+  await teacher.waitForLoadState();
+  assert.match(await teacher.locator('body').innerText(), /강사용 진행 카드/);
+  await teacher.close();
+  await start('observe');
+  await shot('observe-mobile');
+  await get('steps').locator('summary').click();
+  await get('observation').locator('summary').click();
+  const raw = 'Id=demo.service\nLoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=disabled';
+  async function paste(value) {
+    await get('paste').fill(value);
+    await click('parse');
+    assert.equal(await get('paste').inputValue(), '');
+  }
+  for (const bad of [raw + '\nId=other.service', raw + '\nBad=field', raw.replace('active', '<img>'), 'x'.repeat(513)]) {
+    await paste(bad);
+    assert.notEqual(await get('parsed').innerText(), '');
+    assert.equal(await get('Id').inputValue(), '');
+  }
+  await paste(raw);
+  await paste(raw.replace('disabled', 'enabled'));
+  await see('parsed', /기존 입력/);
+  assert.equal(await get('UnitFileState').inputValue(), 'disabled');
+  await get('observation').locator('summary').click();
+  async function observe(target, state) {
+    for (const [field, value] of Object.entries({server: '가', target, source: 'detail', runState: 'current', bootState: state, fresh: 'yes', LoadState: 'loaded'})) {
+      await get(field).selectOption(value);
+    }
+    for (const [field, value] of Object.entries({unit: 'demo.service', Id: 'demo.service',
+      active: 'active', sub: 'running', enabled: state === 'pending' ? '' : 'disabled', ActiveState: 'active',
+      SubState: 'running', UnitFileState: 'disabled', runAt: '16:10:12'})) await get(field).fill(value);
+    await click('compare');
+  }
+  await observe('나', 'current');
+  await see('comparison', /비교 중단/);
+  await get('target').selectOption('가');
+  await get('unit').fill('<img>.service');
+  await click('compare');
+  await see('invalid', /유닛 이름/);
+  await observe('가', 'pending');
+  await see('comparison', /실행 · 입력한 값이 일치함/);
+  await see('comparison', /판단 보류 · 읽는 중/);
+  await see('comparison', /16:10:12/);
+  await shot('pending-mobile');
+  await get('bootState').selectOption('current');
+  await get('enabled').fill('disabled');
+  await click('compare');
+  await click('reread');
+  assert.equal(await get('active').inputValue(), '');
+  await observe('가', 'current');
+  await see('comparison', /실행 값 그대로 · 설정 값 그대로/);
+  await get('enabled').fill('enabled');
+  await click('compare');
+  await see('comparison', /입력 차이/);
+  await see('comparison', /설정 변화 판단 보류/);
+  assert.equal(await snapshot(), before);
+  await page.setViewportSize({width: 1366, height: 768});
+  await shot('compare');
+  await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+  await shot('large');
+  await page.evaluate(() => document.documentElement.style.fontSize = '');
+  await page.reload();
+  await start('record');
+  await go('quiz');
+  await see('quizTitle', /S03/);
+  await click('reveal');
+  await see('feedback', /해설/);
+  await answer('failed', 'enabled', 'cause', 'time');
+  await see('feedback', /연습 정답/);
+  await page.reload();
+  await start('record');
+  await go('quiz');
+  await see('quizTitle', /S04/);
+  await go('practice');
+  await get('boot').selectOption('enabled-runtime');
+  await go('quiz');
+  await see('quizTitle', /연습 문제/);
+  await click('next');
+  await see('quizTitle', /S05/);
+  await page.setViewportSize({width: 390, height: 844});
+  for (const step of ['record', 'practice', 'quiz', 'talk']) {
+    await go(step);
+    await shot(step + '-mobile');
+  }
+
+  // Exercise file:// from a separate Korean path, with all storage denied and no product assets.
+  const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), '수업 자료 '));
+  try {
+    for (const file of ['index.html', 'reboot.svg', 'lesson.css', 'rules.js', 'lesson.js']) {
+      fs.copyFileSync(path.join(dir, file), path.join(tmp, file));
+    }
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', {get() { throw new Error('storage unavailable'); }});
+    });
+    await page.goto(pathToFileURL(path.join(tmp, 'index.html')).href);
+    await see('warning', /이 창에서만/);
+    await start('record');
+    await go('quiz');
+    await click('reveal');
+    await answer('dead', 'enabled', 'cause', 'server');
+    await see('progress', /미완료/);
+    await click('next');
+    await answer('exited', 'static', 'daemon', 'unit');
+    await see('progress', /완료 · S02/);
+    await go('talk');
+    await shot('without-storage');
+  } finally {
+    fs.rmSync(tmp, {recursive: true, force: true});
+  }
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
   console.log('PASS · file, keyboard, independent answer, correction, reload, offline · ' + browser.version());

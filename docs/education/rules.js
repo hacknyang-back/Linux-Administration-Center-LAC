@@ -116,24 +116,37 @@
     now: {running: '실행 중', dead: '비활성', exited: '작업 종료 후 활성 유지', failed: '실패'},
     install: {disabled: '영구 활성화 꺼짐', enabled: '영구 활성화 연결', pending: '읽는 중이라 미확인',
       static: '직접 활성화 지시 없음', 'enabled-runtime': '이번 부팅에만 활성화', masked: '새 시작 차단'},
-    reason: {cause: '현재 값으로 중지나 실패의 원인을 알 수 없다.', daemon: '활성 표시만으로 프로세스 상주를 단정할 수 없다.',
-      health: '실행 중이어도 실제 응답 여부는 따로 확인해야 한다.', sure: '현재 상태를 보면 다음 부팅의 결과도 확정할 수 있다.'}
+    evidence: {unit: '상세 제목과 Id를 먼저 대조', server: '선택 서버부터 일치시키기',
+      time: '같은 시점에 다시 읽기', agree: '입력한 값이 일치한다고만 말하기'}
+  };
+  const reasons = {
+    dead: {failure: '서비스가 실패했다.', cause: '비활성인 이유는 아직 모른다.', sure: '부팅 후에도 계속 꺼져 있다.'},
+    failed: {cause: '실패 원인은 더 확인해야 한다.', ok: '오류 없이 정지했다.', sure: '다음 부팅에도 반드시 실패한다.'},
+    exited: {failure: '작업이 실패했다.', sure: '데몬이 계속 실행 중이다.', daemon: '상주 프로세스 유무는 더 확인해야 한다.'},
+    running: {sure: '다음 부팅에도 실행된다.', health: '실제 응답은 따로 확인해야 한다.', ok: '응답이 정상임을 확인했다.'}
+  };
+  const checks = {
+    server: '터미널은 교실 가, LAC는 교실 나입니다.',
+    unit: '같은 서버에서 터미널 Id와 LAC 상세 제목이 다릅니다.',
+    time: '같은 유닛이지만 LAC에는 어제 읽은 값만 있습니다.',
+    agree: '같은 서버·유닛·관찰 구간이고 상세와 터미널에서 확인한 두 값이 모두 같습니다.'
   };
   const bank = [
-    ['S01', 'inactive/dead', 'enabled'], ['S02', 'active/exited', 'static'],
-    ['S03', 'failed/failed', 'enabled'], ['S04', 'active/running', 'enabled-runtime'],
-    ['S05', 'inactive/dead', 'masked'], ['S06', 'active/running', 'pending'],
-    ['S07', 'failed/failed', 'disabled'], ['S08', 'active/exited', 'enabled'],
-    ['S09', 'inactive/dead', 'static'], ['S10', 'active/running', 'masked'],
-    ['S11', 'active/exited', 'pending'], ['S12', 'failed/failed', 'enabled-runtime']
-  ].map(([id, run, boot]) => ({id, run, boot, source}));
-  const axes = ['now', 'install', 'reason'];
+    ['S01', 'inactive/dead', 'enabled', 'server'], ['S02', 'active/exited', 'static', 'unit'],
+    ['S03', 'failed/failed', 'enabled', 'time'], ['S04', 'active/running', 'enabled-runtime', 'agree'],
+    ['S05', 'inactive/dead', 'masked', 'unit'], ['S06', 'active/running', 'pending', 'time'],
+    ['S07', 'failed/failed', 'disabled', 'agree'], ['S08', 'active/exited', 'enabled', 'server'],
+    ['S09', 'inactive/dead', 'static', 'time'], ['S10', 'active/running', 'masked', 'server'],
+    ['S11', 'active/exited', 'pending', 'unit'], ['S12', 'failed/failed', 'enabled-runtime', 'agree']
+  ].map(([id, run, boot, check]) => ({id, run, boot, check, source}));
+  const axes = ['now', 'install', 'reason', 'evidence'];
   function validateBank(items) {
     const cases = new Set(), ids = new Set();
-    if (!Array.isArray(items) || !items.length) fail('수업 자료가 비었습니다.');
+    if (!Array.isArray(items) || items.length !== 12) fail('필수 문항이 비었거나 누락되었습니다.');
     for (const q of items) {
       const key = q.run + '|' + q.boot;
-      if (!q.id || q.source !== source || !Object.hasOwn(runs, q.run) || !Object.hasOwn(choices.install, q.boot)
+      if (!/^S(0[1-9]|1[0-2])$/.test(q.id) || q.source !== source || !Object.hasOwn(checks, q.check)
+          || !Object.hasOwn(runs, q.run) || !Object.hasOwn(choices.install, q.boot)
           || cases.has(key) || ids.has(q.id)) fail('수업 자료의 출처·조건·중복을 확인하세요.');
       cases.add(key);
       ids.add(q.id);
@@ -153,7 +166,7 @@
     const q = bank.find(item => item.id === id);
     if (!q) fail('문항 자료를 읽을 수 없습니다.');
     const [active, sub] = q.run.split('/');
-    const expected = {now: sub, install: q.boot, reason: ({running: 'health', exited: 'daemon'})[sub] || 'cause'};
+    const expected = {now: sub, install: q.boot, reason: ({running: 'health', exited: 'daemon'})[sub] || 'cause', evidence: q.check};
     const wrong = axes.filter(key => answers?.[key] !== expected[key]);
     const practice = reveal || next.seen.includes(id);
     if (!next.seen.includes(id)) next.seen.push(id);
@@ -161,13 +174,14 @@
     const hints = {
       now: '활성 상태 옆 세부를 보세요. ' + runText(active, sub),
       install: '부팅 시 표시를 따로 읽으세요. ' + (q.boot === 'pending' ? '읽는 중에는 설정을 알 수 없습니다.' : bootText(q.boot)),
-      reason: choices.reason[expected.reason]
+      reason: reasons[sub][expected.reason],
+      evidence: choices.evidence[q.check] + ' · 서버와 유닛, 읽은 시점이 맞아야 두 값의 일치 여부를 말할 수 있어요.'
     };
     return {next, practice, correct: !wrong.length && !reveal, wrong, hints};
   }
 
   const api = {lesson, version, fields, parseShow, runs, boots, runText, bootText, compare, change,
-    choices, bank, validateBank, initial, restore, assess};
+    choices, reasons, checks, bank, validateBank, initial, restore, assess};
   if (typeof module !== 'undefined') module.exports = api;
   else root.ServiceLesson = api;
 })(globalThis);

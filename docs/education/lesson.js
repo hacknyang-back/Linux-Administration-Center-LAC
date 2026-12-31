@@ -25,12 +25,18 @@
       try { localStorage.setItem(key, JSON.stringify(progress)); } catch { warn(); }
     }
   }
+  function sync() {
+    if (memoryOnly) return;
+    try {
+      const saved = localStorage.getItem(key);
+      if (saved === null) return save(progress);
+      const other = R.restore(JSON.parse(saved));
+      progress.seen = [...new Set([...other.seen, ...progress.seen])];
+      progress.passed ||= other.passed;
+    } catch { warn(); }
+  }
   $('warning').hidden = true;
-  try {
-    const saved = localStorage.getItem(key);
-    if (saved !== null) progress = R.restore(JSON.parse(saved));
-    else save(progress);
-  } catch { warn(); }
+  sync();
   status();
 
   const map = [
@@ -149,15 +155,22 @@
     makePair(word(id, id + ' · ' + meaning, values), word(other, 'LAC · ' + place, values));
   }
   makePair(field('runState', ...reading.runState), field('bootState', ...reading.bootState));
-  makePair(field('fresh', ...reading.fresh), el('p', '표 위 두 시각과 터미널을 대조하세요. 이전 값이 섞이면 해당 안내에서 이전 시점을 고르세요.'));
+  const timeField = (name, label) => {
+    const node = field(name, label);
+    node.firstElementChild.type = 'time';
+    node.firstElementChild.step = '1';
+    return node;
+  };
+  makePair(timeField('runAt', 'LAC 실행 상태를 읽은 시각 (선택)'), timeField('bootAt', 'LAC 부팅 설정을 읽은 시각 (선택)'));
+  makePair(field('fresh', ...reading.fresh), el('p', '표 위 두 시각과 터미널을 직접 대조하세요. 이전 값이 섞이면 해당 안내에서 이전 시점을 고르세요. 시각 숫자만으로 자동 판단하지 않아요.'));
   $('parse').onclick = () => {
     try {
       const data = R.parseShow($('paste').value);
       for (const name of R.fields) {
         if ($(name).value && $(name).value !== data[name]) throw Error(name + ' 기존 입력과 다릅니다. 바꿀 칸을 먼저 지우세요.');
-        if (name === 'LoadState' && !Array.from($(name).options).some(o => o.value === data[name])) {
-          $(name).add(new Option(data[name], data[name]));
-        }
+      }
+      if (!Array.from($('LoadState').options).some(o => o.value === data.LoadState)) {
+        $('LoadState').add(new Option(data.LoadState, data.LoadState));
       }
       for (const name of R.fields) $(name).value = data[name];
       $('parsed').textContent = '다섯 칸에 반영했습니다.';
@@ -180,7 +193,8 @@
     line('서버 별칭', d.server, d.target);
     const keys = ['unit', null, 'active', 'sub', 'enabled'];
     map.forEach(([id, meaning], i) => line(meaning, d[id], keys[i] ? d[keys[i]] : '열 없음'));
-    box.append(el('small', 'LAC 실행 · ' + (read[d.runState] || '미확인') + '　설정 · ' + (reading.bootState[1][d.bootState] || '미확인')),
+    box.append(el('small', 'LAC 실행 · ' + (read[d.runState] || '미확인') + ' ' + d.runAt
+      + '　설정 · ' + (reading.bootState[1][d.bootState] || '미확인') + ' ' + d.bootAt),
       el('h3', '지금 말할 수 있는 것'));
     if (result.status === 'stop') box.append(el('p', '비교 중단 · ' + result.reason, 'attention'));
     else for (const [axis, label] of [[result.run, '실행'], [result.boot, '설정']]) {
@@ -205,7 +219,7 @@
       $('comparison').focus();
       $('reread').hidden = false;
       $('reread').textContent = b ? '다른 관찰 시작' : '새로 읽고 B 입력';
-    } catch (err) { $('invalid').textContent = err.message; }
+    } catch (err) { $('invalid').textContent = err.message + ' 새 비교 결과는 만들지 않았습니다.'; }
   };
   $('reread').onclick = () => {
     second = !second;
@@ -225,6 +239,7 @@
   };
 
   function explain() {
+    sync();
     const run = $('run').value, boot = $('boot').value;
     $('runMeaning').textContent = R.runText(...run.split('/'));
     $('bootMeaning').textContent = R.bootText(boot);
@@ -238,12 +253,7 @@
   $('run').onchange = $('boot').onchange = explain;
 
   let question;
-  const titles = {now: '① 지금 실행 상태는?', install: '② 부팅 시 설정은?', reason: '③ 현재 상태를 해석할 때 주의할 점은?'};
-  for (const [name, label] of Object.entries(titles)) {
-    const entry = field(name, label, R.choices[name]);
-    entry.firstElementChild.required = true;
-    $('questions').append(entry);
-  }
+  const titles = {now: '① 지금 실행 상태는?', install: '② 부팅 시 설정은?', reason: '③ 지금 상태로 말할 수 있는 것은?', evidence: '④ 별도 대조 상황에서 할 일은?'};
   function condition(q) {
     const panel = el('div', null, 'split');
     const [active, sub] = q.run.split('/');
@@ -260,22 +270,30 @@
     $('quizTitle').textContent = '수업용 조건 · ' + question.id + (passed ? ' · 독립 확인 통과' : reviewed ? ' · 연습 문제' : ' · 독립 확인');
   }
   function nextQuestion() {
+    sync();
     const index = R.bank.indexOf(question);
     const rotated = [...R.bank.slice(index + 1), ...R.bank.slice(0, index + 1)];
     question = rotated.find(q => !progress.seen.includes(q.id)) || rotated[0];
     updateQuizTitle();
     $('case').replaceChildren(condition(question));
-    $('answers').reset();
+    $('questions').replaceChildren();
+    for (const [name, label] of Object.entries(titles)) {
+      const entry = field(name, label, R.choices[name] || R.reasons[question.run.split('/')[1]]);
+      if (name === 'evidence') entry.firstElementChild.before(el('small', R.checks[question.check]));
+      entry.querySelector('select').required = true;
+      $('questions').append(entry);
+    }
     $('feedback').replaceChildren();
     $('next').textContent = progress.seen.length === R.bank.length ? '모든 조건을 봤어요 · 다음 복습' : '다른 조건으로 풀기';
   }
   function check(reveal) {
+    sync();
     const answers = Object.fromEntries(new FormData($('answers')));
     const result = R.assess(progress, question.id, answers, reveal);
     save(result.next);
     updateQuizTitle(result.correct && !result.practice);
     const title = reveal ? '해설을 본 조건은 연습으로 남아요.' :
-      result.correct ? (result.practice ? '연습 정답 · 독립 확인에는 새 조건이 필요해요.' : '세 근거가 모두 맞아요. 개념 확인 완료!') :
+      result.correct ? (result.practice ? '연습 정답 · 독립 확인에는 새 조건이 필요해요.' : '네 판단이 모두 맞아요. 개념 확인 완료!') :
       '다시 볼 근거가 있어요. 이 문제는 이제 연습이에요.';
     const box = el('div', null, 'panel');
     box.append(el('h3', title));
