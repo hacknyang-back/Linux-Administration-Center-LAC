@@ -12,7 +12,11 @@
 | HOME 재검증 | `79b27a57c69390df69e928152662a1e9067b15a609f187f58940e6b8a1becf00` · 기존 44건 |
 | B4-1 구현 | `e7cc811ba63e6744e04dcda0195669d61132f1a3576a72aca3aae3f5bdf1fbd0` · 인터페이스와 주소, 학생·강사 화면과 검증 도구 |
 | B4-1 인계 | `a39531b` · 승인 및 교육 브랜치 반영, 판정 51건 |
-| 단계 | B5까지 완료 |
+| B4-2 | `24e64a1` · 경로 선택, 누적 판정 56건 |
+| B4-3 | `f7708cd` · 이름 해석, 누적 판정 61건 |
+| B5 | `f28a4d4` · 로그와 운영, 누적 판정 66건 |
+| B6 | `git log -1 --oneline -- docs/education/incident.html` · 종합 장애 설명, 누적 판정 72건 |
+| 단계 | B6까지 완료 |
 | 최종 HEAD | `git rev-parse HEAD`와 아래 원격 조회로 전체 SHA-256 값을 대조한다. |
 
 단계별 커밋을 확인하려면 `git log --oneline a39531b..HEAD -- docs/education`을 사용한다. 이전 복제본에 없는 단원을 먼저 확인하고 작업 트리가 깨끗한 경우에만 갱신한다.
@@ -66,6 +70,7 @@ git ls-remote --heads origin refs/heads/edu/lac-prompt-academy
 - **[06 경로 선택](routes.html)**　두 목적지의 선택 행을 비교하고 가장 긴 접두부와 metric을 차례로 적용합니다.
 - **[07 이름 해석](names.html)**　파일 매핑과 DNS 응답을 바꿔 시스템과 직접 질의의 결과를 비교합니다.
 - **[08 로그와 운영](logs.html)**　같은 사건의 시간대, 조회 대상, 필터와 보존 조건을 바꾸고 저널과 감사 이력을 구분합니다.
+- **[09 종합 장애 설명](incident.html)**　두 가설을 세우고 수신 상태와 경로별 응답에서 각 가설과 충돌하는 근거를 찾습니다.
 
 각 단원에서 독립 퀴즈와 30초 설명을 이어 간다. 해설을 본 문제와 첫 오답은 복습이 된다. 다른 조건에서 첫 시도가 모두 맞아야 해당 단원의 개념 확인을 받는다. 기존 완료는 복습 오답으로 사라지지 않는다. 학생 창의 인쇄는 비어 있는 A4 관찰지이고 [강사용 안내](teacher.html)는 별도 창이다.
 
@@ -93,7 +98,7 @@ node docs/education/tests/network-browser.js
 node docs/education/tests/fieldwork-browser.js
 ```
 
-현재 판정 회귀는 **66건 PASS**다. 브라우저 네 경로, A4 관찰지, 실측과 독립 렌더링은 합계와 별개다. 환경과 미실시는 [검증 기록](VERIFICATION.md)에 남겼다. 운영판 시험과 보안 평가 결과는 갱신하지 않는다.
+현재 판정 회귀는 **72건 PASS**다. 브라우저 네 경로, A4 관찰지, 실측과 독립 렌더링은 합계와 별개다. 환경과 미실시는 [검증 기록](VERIFICATION.md)에 남겼다. 운영판 시험과 보안 평가 결과는 갱신하지 않는다.
 
 ## 변경 파일과 결정
 
@@ -109,11 +114,12 @@ node docs/education/tests/fieldwork-browser.js
 | 경로 선택 | routes.html과 routes.js, 공통 fieldwork.js. 12문항의 진도 키는 lac.network.routes.v1이다. |
 | 이름 해석 | names.html과 names.js, 공통 fieldwork.js. 12문항의 진도 키는 lac.network.names.v1이다. |
 | 로그와 운영 | logs.html과 logs.js, 공통 fieldwork.js. 12문항의 진도 키는 lac.operations.logs.v1이다. |
-| 공통 | `academy.js`의 기존 키와 형식을 보존했다. `workbook.js`가 수동 관찰표와 연습을, `cases.js`가 B2·B3·B4-1 수업 흐름과 문항 검사를, `lesson.css`가 화면과 인쇄를 담당한다. |
-| 시험 | `tests/*.test.js` 여섯 파일, `browser.js`, `home-browser.js`, `network-browser.js`, `fieldwork-browser.js`가 교재 회귀다. `observe_storage.py`, `observe_permissions.py`, `observe_processes.py`, `observe_network.py`와 `render-check.js`는 Ubuntu에서 선택 실행하는 별도 검증이다. |
+| 종합 장애 설명 | incident.html과 incident.js, 공통 fieldwork.js. 12문항의 진도 키는 lac.incident.report.v1이다. |
+| 공통 | `academy.js`의 기존 키와 형식을 보존했다. `workbook.js`가 수동 관찰표와 연습을, `cases.js`가 B2부터 B6까지의 수업 흐름과 문항 검사를, `lesson.css`가 화면과 인쇄를 담당한다. |
+| 시험 | `tests/*.test.js` 여섯 파일, `browser.js`, `home-browser.js`, `network-browser.js`, `fieldwork-browser.js`가 교재 회귀다. `observe_storage.py`, `observe_permissions.py`, `observe_processes.py`, `observe_network.py`, `observe_routes.py`, `observe_names.py`, `observe_logs.py`, `observe_incident.py`와 `render-check.js`는 Ubuntu에서 선택 실행하는 별도 검증이다. |
 | 안내 | `teacher.html`, [강사 안내서](INSTRUCTOR_GUIDE.md), [시작 안내](README.md), [교육과정과 연결표](CURRICULUM.md), [검증 기록](VERIFICATION.md), 이 문서에 시작 절차와 한계가 있다. |
 
-구현 이력은 B1 `d79daa3`, B2 `62cac4f`, B3 `9251918`, 조회·표시 대조 `5381747`, 권한 진단 수정 `0cab966`, B4-1 `e7cc811` 순서다. 문서와 시험 기록은 별도 커밋이다. 독립 문제는 A 12개, B1 6개, B2·B3·B4-1 각각 12개다. 학생 입력은 화면에서 비교하고 실제 서버의 증거로 인증하지 않는다.
+구현 이력은 B1 `d79daa3`, B2 `62cac4f`, B3 `9251918`, 조회·표시 대조 `5381747`, 권한 진단 수정 `0cab966`, B4-1 `e7cc811` 순서다. B4-2부터 B6까지는 단계마다 구현과 시험, 문서를 한 커밋에 담았다. 독립 문제는 A 12개, B1 6개, B2부터 B6까지 단원마다 12개다. 학생 입력은 화면에서 비교하고 실제 서버의 증거로 인증하지 않는다.
 
 ## 남은 한계와 재현 조건
 
@@ -122,6 +128,7 @@ node docs/education/tests/fieldwork-browser.js
 - 이번 Ubuntu의 셸과 계정 DB에서 읽은 그룹 집합이 달랐다. 원인은 미확인이다. 교재 경로와 루트의 마운트가 다르게 보일 수 있어 설정을 서로 대신하지 않는다. 임시 HTTP 프로그램과 cron.service 기록도 분리한다.
 - 실제 LAC 조회 코드와 장치 탭의 네 배지, 권한 변환 함수를 따로 확인했다. **운영 GUI 로그인 후 동시 대조, 실제 학생·강사 관찰, 물리 프로젝터와 인쇄, 다른 서버와 외부 접근은 NOT RUN**이다. 이 환경에 없거나 변경이 필요한 MBR·LVM·스왑 파티션, 타 계정 권한과 sudo 실행 등도 검증 기록의 미실시 범위를 따른다.
 - B4-1에서 명령 네 가지의 실제 관찰 대상은 lo였다. 유선 네 가지 상태와 캐시 문제는 수업용 조건이다. 물리 케이블, 운영 서비스, 설정에 손대지 않는다. `render-check.js --network`는 수업용 값으로 제품 카드 코드만 확인한다.
+- B4-2의 경로 조회는 통신 성공을 증명하지 않는다. B4-3은 localhost와 로컬 스텁만 확인했다. B5는 현재 권한의 저널 메타데이터와 임시 감사 DB, B6는 임시 루프백 서버의 두 경로에 한정했다. B6 강사 평가와 3분 발표 메모는 저장하지 않는다.
 
 ## 다음 PC에서 먼저 할 세 가지
 

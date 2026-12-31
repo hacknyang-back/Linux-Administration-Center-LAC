@@ -9,7 +9,8 @@ const url = id => pathToFileURL(path.resolve(__dirname,'..', id + '.html')).href
 const lessons = [
   ['routes','R', ['장치 나','장치 가','장치 다','후보 없음']],
   ['names','H', ['주소 가','주소 나','주소 가','응답 미확인']],
-  ['logs','J', ['경고 1건','조건에서 제외','판단 보류','출처 다름']]
+  ['logs','J', ['경고 1건','조건에서 제외','판단 보류','출처 다름']],
+  ['incident','C',['B 지지','A 지지','B 반박','비교 중단']]
 ];
 
 async function run(browser) {
@@ -113,12 +114,29 @@ async function run(browser) {
     await go('talk');
     await see('prediction',/내 예상/);
     await get('talk').locator('textarea').first().fill('비공개면접메모');
+    if (name === 'incident') {
+      await get('timerToggle').click();
+      await page.waitForFunction(() => document.getElementById('clock').textContent !== '03:00');
+      await get('timerToggle').click();
+      await see('timerToggle',/계속하기/);
+      await get('timerReset').click();
+      await see('clock',/03:00/);
+      await get('criterion0').selectOption('yes');
+      await get('criterion1').selectOption('retry');
+      await see('assessment',/관찰표 충족.*반증 다시 설명.*다음 확인 미평가.*3분 설명 미평가/);
+      await get('briefing').locator('textarea').first().fill('반증비공개메모');
+      await see('progress',/완료 · C03/);
+    }
     if (out) await page.pdf({path:path.join(out,name+'.pdf'),preferCSSPageSize:true});
     records[key] = JSON.stringify({...r.initial(),seen:r.bank.slice(0,4).map(q=>q.id),passed:prefix+'03'});
     assert.deepEqual(await stored(),records);
     await page.reload();
     await see('progress',new RegExp(prefix+'03'));
     assert.equal(await get('talk').locator('textarea').first().inputValue(),'');
+    if (name === 'incident') {
+      assert.equal(await get('criterion0').inputValue(),'');
+      assert.equal(await get('briefing').locator('textarea').first().inputValue(),'');
+    }
     for(const width of [320,390,1024,1366]) {
       await page.setViewportSize({width,height:800});
       await page.locator('[name=guess]').last().check();

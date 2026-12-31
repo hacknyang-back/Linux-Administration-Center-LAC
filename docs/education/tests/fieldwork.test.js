@@ -99,3 +99,26 @@ test('B5 · 같은 순간과 다른 시간대, 부팅·심각도·보존·권한
   assert.equal(logs.evaluate('audit','kst','full').result,'출처 다름');
   assert.equal(logs.evaluate('other','kst','full').result,'대상 다름');
 });
+
+const incident = verify('incident','C',[
+  'hold scope align','no response request','yes socket owner','no state unit',
+  'hold name names','hold logs logs','hold route route','no response request',
+  'yes scope align','yes state unit','hold socket owner','yes response request'
+]);
+test('B6 · 가설별 반증과 보류, 충돌·다른 대상, 독립적으로 남은 근거', () => {
+  for (const [pid,reply,a,b] of [
+    ['yes','split','반박','지지'], ['yes','both','반박','반박'], ['yes','timeout','반박','보류'],
+    ['no','timeout','지지','보류'], ['no','split','보류','보류'], ['hidden','missing','보류','보류'],
+    ['hidden','both','반박','반박'], ['yes','','반박','보류']
+  ]) {
+    const result = incident.evaluate('same',pid,reply);
+    assert.deepEqual([result.a,result.b],[a,b]);
+    const mixed = incident.evaluate('mixed',pid,reply);
+    assert.deepEqual([mixed.a,mixed.b],['보류','보류']);
+  }
+  assert.match(incident.evaluate('same','no','both').reason,/충돌/);
+});
+test('B6 · 3분 타이머 경계와 종료', () => {
+  assert.deepEqual([180000,179999,60000,59000,10,0,-1000].map(incident.clock),
+    ['03:00','03:00','01:00','00:59','00:01','00:00','00:00']);
+});
