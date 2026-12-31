@@ -71,3 +71,15 @@ test('B4-2 · 목적지와 후보 12조합에서 최장 일치 우선, 같은 �
     assert.deepEqual(['none','one','two'].map(n => routes.evaluate(dest,n,fallback).winner), expected);
   }
 });
+
+const names = verify('names','H',[
+  'hold order order','no record answer','yes status answer','no scope scope',
+  'hold config answer','yes unique count','no order order','hold status answer',
+  'yes status answer','no record answer','no config answer','hold scope scope'
+]);
+test('B4-3 · 파일 우선 성공, DNS 경로의 A 없음·이름 부재·시간 초과 구분', () => {
+  const replies = ['a','b','empty','nx','timeout'];
+  assert(replies.every(v=>names.evaluate('found',v).system === '주소 가'));
+  assert.deepEqual(replies.map(v=>names.evaluate('absent',v).system),
+    ['주소 가','주소 나','A 행 없음','이름 부재 응답','응답 미확인']);
+});

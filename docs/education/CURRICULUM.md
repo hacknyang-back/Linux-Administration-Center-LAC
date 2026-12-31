@@ -138,11 +138,18 @@ Ubuntu에서 id·getent·chmod·sudo·umask·path_resolution의 매뉴얼을 확
 
 23시 24분 루프백과 문서용 목적지의 dev·via·src를 텍스트와 JSON에서 대조했다. 루프백은 local이고 via가 없었으며 문서용 목적지는 via가 있었다. IPv4 경로 JSON을 LAC 변환 함수에 재생해 일치를 확인했다. 실제 결과와 수업용 조건은 서로 대체하지 않는다.
 
+## 지금 열리는 수업 07 · 이름 해석
+
+[07 이름 해석](names.html) · 이름으로 주소를 얻었다면 DNS가 응답했을까?
+
+`getent ahostsv4`는 시스템의 IPv4 조회를 사용한다. [nsswitch.conf(5)](https://man7.org/linux/man-pages/man5/nsswitch.conf.5.html)의 hosts 순서와 반환 조건을 먼저 확인한다. [getent(1)](https://man7.org/linux/man-pages/man1/getent.1.html)의 조회와 지정한 로컬 스텁의 DNS 답변을 구분한다. `ops.network`가 읽은 `hosts_entries`, `resolvectl dns`, `/etc/resolv.conf`가 `pages/network.js`의 호스트 이름과 DNS 탭에 연결된다. 매핑·서버 설정으로 응답을 대신하지 않는다. 스텁은 캐시나 로컬 출처로 답할 수 있고 실제 NSS에는 추가 모듈도 있다.
+
+23시 30분 files 우선과 localhost 루프백을 확인하고 getent 3행의 고유 IPv4 한 개를 LAC hosts 조회와 대조했다. 로컬 systemd-resolved 스텁에 dig로 물어 NOERROR와 A 행을 확인했다. 주소 집합이 일치했다. 실제 결과와 수업용 조건은 서로 대체하지 않는다.
+
 ## 후속 수업 계획 · 미구현
 
 | 순서 | 질문과 도달 기준 | 경계 |
 |---|---|---|
-| B4-3 이름 해석 | DNS와 로컬 이름 해석을 구분한다. | 실제 DNS와 기본 경로를 바꾸지 않는다. |
 | B5 로그와 운영 | 시간대·서비스 로그·감사 이력의 대상과 권한, 보존 범위를 대조한다. | 빈 기록으로 사건 부재를 단정하거나 원문을 제출하지 않는다. |
 | B6 종합 장애 설명 | 웹 서비스가 보이지 않는 상황에서 두 가설을 비교하고 관찰표·반증·다음 확인·3분 설명을 준비한다. | 상태를 변경하지 않고 확인한 범위만 결론으로 삼는다. |
 
