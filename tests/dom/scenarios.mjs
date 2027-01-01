@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { open, until, wait } from './page.mjs';
 
 const [,, name, statics, file] = process.argv, answers = JSON.parse(readFileSync(file, 'utf8')), arg = JSON.parse(process.argv[5] || '{}');
-const PAGES = 'fleet dashboard servers topology users groups permissions network firewall processes services infra logs packages scheduler sysconf storage encryption compression backup integrity guide audit security terminal settings'.split(' ');
+const PAGES = 'fleet dashboard servers topology users groups permissions network firewall processes services infra logs packages scheduler sysconf storage encryption compression backup integrity academy guide audit security terminal settings'.split(' ');
 const LAYOUT = { ember: ['ember', undefined], classic: ['classic', undefined], arena: ['ember', 'arena'], dense: ['classic', 'dense'], orbit: ['orbit', undefined] };
 const VIEW = { ember: '.bento', arena: '.bento', classic: '.dash-hero', dense: '.dash-hero', orbit: '.ob' };
 const remote = { items: [{ id: 7, name: 'web1', user: 'ops', host: '192.0.2.7', port: 22, role: 'web', status: 'ok' }] };
