@@ -5,7 +5,7 @@
   <p>Manage real Linux servers from the browser, and see the <b>real command, result and system structure</b> behind every action.</p>
   <p>English · <a href="README.md">한국어</a></p>
   <p>
-    <img src="https://img.shields.io/badge/version-1.3.1-3EC08A" alt="version 1.3.1">
+    <img src="https://img.shields.io/badge/version-1.4.0-3EC08A" alt="version 1.4.0">
     <img src="https://img.shields.io/badge/Ubuntu-22.04_LTS-E95420?logo=ubuntu&logoColor=white" alt="Ubuntu 22.04 LTS">
     <img src="https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white" alt="Python 3.10">
     <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache License 2.0">
@@ -161,15 +161,15 @@ Goals, implementation, problems solved, verification and sources for each stage:
 
 Supported: **Ubuntu 22.04 LTS (x86_64)**, a normal account with sudo.
 
-The current release is **[v1.3.1](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.1)**. On a new Ubuntu, run this from top to bottom.
+The current release is **[v1.4.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.4.0)**. On a new Ubuntu, run this from top to bottom.
 
 ```bash
 # 1. base packages
 sudo apt update && sudo apt install -y wget python3-venv openssh-client
 
-# 2. download and check ("lac-1.3.1.tar.gz: OK")
+# 2. download and check ("lac-1.4.0.tar.gz: OK")
 mkdir -p ~/lac && cd ~/lac
-V=1.3.1
+V=1.4.0
 wget https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v$V/lac-$V.tar.gz
 wget https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v$V/SHA256SUMS
 sha256sum -c SHA256SUMS && tar xzf lac-$V.tar.gz && cd lac-$V

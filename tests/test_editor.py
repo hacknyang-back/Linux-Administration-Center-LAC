@@ -451,6 +451,16 @@ def test_remote_read_and_ansible_save_over_real_ssh(client, sshd, tmp_path):
     f.write_text("listen 80\n")
     os.chmod(f, 0o640)
     d = op(client, f, h)
+    def watch():
+        result = client.post("/api/editor/watch", headers=h, json={"path": str(f)})
+        assert result.status_code == 200 and "content" not in result.json()
+        return result.json()["version"]
+    assert watch() == d["version"]
+    # End only this fixture's SSH master. The next read must reconnect with the same pinned key.
+    inv = client.app.state.lac.inventory
+    subprocess.run(["ssh", *inv.ssh_options(), "-O", "exit", "-p", str(sshd["port"]), "-l", USER,
+                    "--", "127.0.0.1"], check=True, timeout=10)
+    assert watch() == d["version"]
     assert d["remote"] and d["content"] == "listen 80\n" and d["access"]["mode"] == "remote" and d["address"].endswith(str(sshd["port"]))
     assert d["_source"] and all(x.startswith("ssh ") for x in d["_source"])
     # the real home: every run on this machine shares this folder, so look only at the backup this run's steps name (O-4)

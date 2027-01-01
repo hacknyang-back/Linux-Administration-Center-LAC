@@ -29,7 +29,7 @@ export async function render(root, ctx) {
   let bootState = 'pending', seq = 0, gone = false, shown = '', runAt = null;
   const svcAction = (verb, u) => runAction({ action: `service.${verb}`, title: `${t('svc.' + verb)}: ${u.unit}`, iconName: { start: 'play', stop: 'stop', restart: 'restart', reload: 'refresh', enable: 'power', disable: 'power', mask: 'lock', unmask: 'unlock' }[verb],
     fixed: { unit: u.unit }, submitLabel: t('svc.' + verb) });
-  const table = dataTable({ key: 'unit', initialSort: 'unit', pageSize: 400, columns: [
+  const table = dataTable({ key: 'unit', initialSort: 'unit', pageSize: 60, columns: [
     { key: 'unit', label: t('svc.unit'), sort: true, render: u => h('div', h('div.name.small', u.unit.replace(/\.service$/, '')), h('div.sub', u.description)) },
     { key: 'active', label: t('svc.active'), sort: true, render: u => h('div.row', { style: { gap: '6px', flexWrap: 'nowrap' } }, badgeFor(u.active), h('span.muted.small', u.sub)) },
     { key: 'enabled', label: t('svc.boot'), sort: true, render: u => u.enabled === null ? h('span.muted.small', t(bootState === 'pending' ? 'svc.reading' : 'svc.unknown'))
@@ -91,7 +91,8 @@ export async function render(root, ctx) {
     const portsBox = [h('div.section-title', t('svc.ports')),
       socks.length ? h('div.row', { style: { gap: '6px' } }, socks.map(s => h('span.badge', { title: s.processes.map(x => `${x.name} (pid ${x.pid})`).join(', ') }, `${s.proto} ${s.local}`)))
         : h('div.small.muted', !ports ? '—' : pids.size ? (ports.privileged ? t('svc.no_ports') : t('svc.no_ports_unpriv')) : t('svc.not_running'))];
-    clear(body, kv([[t('description'), p.Description], [t('svc.active'), h('span', badgeFor(p.ActiveState), ' ', p.SubState)], [t('svc.boot'), d.enabled || '—'],
+    clear(body, h('a.btn.sm', { href: '#/academy/1?unit=' + encodeURIComponent(u.unit) }, t('nav.academy'), ' →'),
+      kv([[t('description'), p.Description], [t('svc.active'), h('span', badgeFor(p.ActiveState), ' ', p.SubState)], [t('svc.boot'), d.enabled || '—'],
       [t('svc.main_pid'), p.MainPID !== '0' ? p.MainPID : '—'], [t('svc.memory'), p.MemoryCurrent && !isNaN(p.MemoryCurrent) ? fmt.bytes(Number(p.MemoryCurrent)) : '—'],
       [t('svc.since'), p.ActiveEnterTimestamp || '—'], ['Type', p.Type], ['User', p.User || 'root'], [t('path'), h('span.mono.small', p.FragmentPath)]]),
       portsBox, h('div.section-title', t('svc.status')), h('pre.code', d.status),
@@ -100,9 +101,8 @@ export async function render(root, ctx) {
       d.unit_file ? [h('div.section-title', t('svc.unit_file')), h('pre.code.plain', d.unit_file)] : null);
   }
   await load();
-  // Changes made outside LAC (systemctl in a terminal) show up by themselves while the page is visible. This server only: on a
-  // remote one every look at the boot settings is a full, live read of that server.
-  const stop = ctx.target ? () => {} : every(10000, () => {
+  // A remote read includes boot settings, so give SSH more time between polls.
+  const stop = every(ctx.target ? 30000 : 10000, () => {
     if (document.querySelector('.overlay') || bootState === 'pending') return;
     load().catch(e => { if (!gone) clear(note, h('span.badge.err', icon('alert', 'sm'), t('svc.run_unread', { why: e.detail || e.message || '—' })), runAt ? h('span.muted', t('svc.run_read', { at: clock(runAt) })) : null); });
   });

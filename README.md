@@ -5,7 +5,7 @@
   <p>실제 Linux 서버를 브라우저에서 관리하면서, 모든 작업의 <b>실제 명령 · 결과 · 시스템 구조</b>를 그대로 보여 줍니다.</p>
   <p>한국어 · <a href="README.en.md">English</a></p>
   <p>
-    <img src="https://img.shields.io/badge/version-1.3.1-3EC08A" alt="버전 1.3.1">
+    <img src="https://img.shields.io/badge/version-1.4.0-3EC08A" alt="버전 1.4.0">
     <img src="https://img.shields.io/badge/Ubuntu-22.04_LTS-E95420?logo=ubuntu&logoColor=white" alt="Ubuntu 22.04 LTS">
     <img src="https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white" alt="Python 3.10">
     <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache License 2.0">
@@ -161,15 +161,15 @@ LAC는 2026-12-04, "실제 Linux를 관리하면서 GUI 작업이 어떤 명령�
 
 지원 환경은 **Ubuntu 22.04 LTS (x86_64)**, sudo 가능한 일반 계정입니다.
 
-최신 정식 버전은 **[v1.3.1](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.1)** 입니다. 새 Ubuntu에서는 아래를 위에서부터 그대로 실행합니다.
+최신 정식 버전은 **[v1.4.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.4.0)** 입니다. 새 Ubuntu에서는 아래를 위에서부터 그대로 실행합니다.
 
 ```bash
 # 1. 기본 패키지
 sudo apt update && sudo apt install -y wget python3-venv openssh-client
 
-# 2. 릴리스 받기 + 무결성 확인 ("lac-1.3.1.tar.gz: OK" / "성공" 이 나와야 합니다)
+# 2. 릴리스 받기 + 무결성 확인 ("lac-1.4.0.tar.gz: OK" / "성공" 이 나와야 합니다)
 mkdir -p ~/lac && cd ~/lac
-V=1.3.1
+V=1.4.0
 wget https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v$V/lac-$V.tar.gz
 wget https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v$V/SHA256SUMS
 sha256sum -c SHA256SUMS && tar xzf lac-$V.tar.gz && cd lac-$V

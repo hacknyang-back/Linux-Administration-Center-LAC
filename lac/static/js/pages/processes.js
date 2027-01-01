@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { t, addStrings } from '../i18n.js';
-import { h, clear, icon, pageHead, sourceLine, dataTable, tabs, fmt, drawer, loading, kv } from '../ui.js';
+import { h, clear, icon, pageHead, sourceLine, dataTable, tabs, fmt, drawer, loading, kv, toast } from '../ui.js';
 import { runAction } from '../actions.js';
 import { every } from '../visible.js';
 
@@ -21,9 +21,9 @@ addStrings({
 
 export async function render(root, ctx) {
   const body = h('div');
-  let tab = 'processes', auto = true, hideK = true;
+  let tab = ctx.params.tab === 'listening' ? 'listening' : 'processes', auto = true, hideK = true, seq = 0;
   const tb = tabs([{ id: 'processes', label: t('proc.processes'), icon: 'activity' }, { id: 'listening', label: t('proc.listening'), icon: 'network' },
-    { id: 'established', label: t('proc.established'), icon: 'link' }], id => { tab = id; load(); });
+    { id: 'established', label: t('proc.established'), icon: 'link' }], id => { tab = id; load(); }, tab);
   root.append(pageHead('activity', t('nav.processes'), t('proc.desc'), [
     h('label.row.small', { style: { gap: '6px' } }, h('input', { type: 'checkbox', checked: auto, onchange: e => { auto = e.target.checked; } }), t('proc.auto')),
     h('button.btn', { onclick: () => load() }, icon('refresh', 'sm'), t('refresh'))]), tb, body);
@@ -35,7 +35,7 @@ export async function render(root, ctx) {
   const renice = p => runAction({ action: 'process.renice', title: `renice: ${p.comm} (${p.pid})`, iconName: 'zap', fixed: { pid: p.pid },
     values: { nice: Number(p.ni) || 0 }, fields: [{ name: 'nice', label: `nice (${t('proc.now')} ${p.ni})`, type: 'number', full: true, help: t('proc.nice_help') }] }).then(() => load());
 
-  const procTable = dataTable({ key: 'pid', initialSort: 'cpu', pageSize: 200, columns: [
+  const procTable = dataTable({ key: 'pid', initialSort: 'cpu', pageSize: 60, columns: [
     { key: 'pid', label: 'PID', num: true, sort: true }, { key: 'user', label: t('user'), sort: true },
     { key: 'cpu', label: t('proc.cpu'), num: true, sort: true, render: p => h('span', { style: p.cpu > 50 ? { color: 'var(--err)', fontWeight: 700 } : null }, p.cpu.toFixed(1)) },
     { key: 'mem', label: t('proc.mem'), num: true, sort: true, render: p => p.mem.toFixed(1) },
@@ -77,12 +77,15 @@ export async function render(root, ctx) {
   const src = h('div');
 
   async function load() {
+    const n = ++seq;
     if (tab === 'processes') {
       const d = await api.get('/api/processes');
+      if (n !== seq) return;
       procTable.setRows(hideK ? d.items.filter(p => !p.kernel) : d.items);
       clear(body, h('div.card', procTable.el), src); clear(src, sourceLine(d._source));
     } else {
       const d = await api.get('/api/ports');
+      if (n !== seq) return;
       const note = h('div.small', { style: { margin: '8px 2px' } }, d.privileged ? h('span.badge.ok', icon('shieldcheck', 'sm'), t('proc.full')) : h('span.badge.warn', icon('alert', 'sm'), t('proc.partial')));
       if (tab === 'listening') { listenTable.setRows(d.listening.map((s, k) => ({ ...s, k }))); clear(body, note, h('div.card', listenTable.el), src); }
       else { estTable.setRows(d.established.map((s, k) => ({ ...s, k }))); clear(body, note, h('div.card', estTable.el), src); }
@@ -90,6 +93,7 @@ export async function render(root, ctx) {
     }
   }
   await load();
-  const stop = every(5000, () => { if (auto && !document.querySelector('.overlay') && tab === 'processes') load(); });
+  if (ctx.params.q) (tab === 'listening' ? listenTable : procTable).setQuery(ctx.params.q);
+  const stop = every(ctx.target ? 15000 : 5000, () => { if (auto && !document.querySelector('.overlay')) load().catch(e => toast(t('status.failed'), e.detail, 'error')); });
   return { refresh: load, destroy: stop };
 }
