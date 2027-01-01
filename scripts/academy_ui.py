@@ -16,6 +16,7 @@ def traverse(page, url, tmp):
         for i in range(9):
             go(page, url, f"academy/{i+1}")
             page.locator(f'.academy nav [aria-current][href="#/academy/{i+1}"]').wait_for()
+            assert not page.locator(".academy").evaluate("e=>[...e.childNodes].some(n=>n.nodeValue==='null')")
             if page.locator("input[name=path]").count():
                 page.locator("input[name=path]").fill(str(f))
             if page.locator("input[name=unit]").count():
@@ -143,6 +144,12 @@ def playback(page, url):
     assert row(page, "MainPID", False).text_content() == "41"
     wait_read(page)
     assert row(page, "MainPID").text_content() == "41"
+    def wrong_node(route):
+        route.fulfill(json={**fixture("2"), "node": "different-host"})
+    page.route("**/api/academy/observe", wrong_node, times=1)
+    page.locator(".ac-intro button.primary").click()
+    expect(page.locator(".ac-intro")).to_contain_text("대상·부팅·시각")
+    assert "different-host" not in page.locator(".ac-board").inner_text()
     switch(1)
     start(page)
     switch(2)

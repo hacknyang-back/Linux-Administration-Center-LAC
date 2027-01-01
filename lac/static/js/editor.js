@@ -242,10 +242,14 @@ export function createEditor({ onOpenPath, onState = () => {}, showFilesLink = f
   async function reload(keepEditing = false) {
     const f = st.file; if (!f) return;
     const before = content();
-    const fresh = await api.get('/api/editor/open', { path: f.path }, f.target);
+    let fresh;
+    try { fresh = await api.get('/api/editor/open', { path: f.path }, f.target); }
+    catch { fresh = null; }
     if (gone || f !== st.file || content() !== before) return;
-    if ((st.view && fresh.content === undefined) || (f.node && fresh.node !== f.node)) { st.notice = h('div.guard.warn', t('ed.unread')); drawNotes(); return; }
-    st.file = fresh; st.dirty = false; diskVersion = st.notice = null;
+    if (!fresh || (st.view && fresh.content === undefined) || (f.node && fresh.node !== f.node)) {
+      diskVersion = 'unread'; st.notice = h('div.guard.warn', t('ed.unread')); drawNotes(); return;
+    }
+    st.file = fresh; st.dirty = st.showDiff = false; diskVersion = st.notice = null;
     const was = st.editing; st.editing = keepEditing && was && canEdit();
     draw();
   }
@@ -318,7 +322,7 @@ export function createEditor({ onOpenPath, onState = () => {}, showFilesLink = f
       h('div.grp', btn('undo', t('ed.undo'), () => cm.undo(st.view), { disabled: !ok || !st.editing }), btn('redo', t('ed.redo'), () => cm.redo(st.view), { disabled: !ok || !st.editing }),
         btn('search', t('ed.search'), () => cm.openSearchPanel(st.view), { disabled: !ok })),
       h('div.grp', btn('wrap', t('ed.wrap'), () => { st.wrap = !st.wrap; localStorage.setItem('lac.ed.wrap', st.wrap ? '1' : '0'); st.view.dispatch({ effects: st.comp.wrap.reconfigure(st.wrap ? cm.EditorView.lineWrapping : []) }); drawTool(); }, { pressed: st.wrap, disabled: !ok }), sel),
-      h('div.grp', btn('refresh', t('ed.reload'), async () => { if (await confirmLeave()) { st.dirty = false; reload(false); } }),
+      h('div.grp', btn('refresh', t('ed.reload'), async () => { if (await confirmLeave(false)) await reload(false); }),
         f.pre_check && ok ? btn('shieldcheck', t('ed.check'), runPreCheck, { text: true }) : null,
         ok ? btn('diff', t('ed.diff'), () => setDiff(!st.showDiff), { pressed: st.showDiff, text: true, testid: 'ed-diff' }) : null),
       h('div.spacer'),
@@ -486,10 +490,10 @@ export function createEditor({ onOpenPath, onState = () => {}, showFilesLink = f
     drawNotes();
   }
 
-  async function confirmLeave() {
+  async function confirmLeave(discard = true) {
     if (!st.dirty) return true;
     const ok = await confirmBox(t('ed.discard'), t('ed.discard_q', { name: st.file ? st.file.stat.name : '' }), t('ed.discard'), true);
-    if (ok) st.dirty = false;
+    if (ok && discard) st.dirty = false;
     return ok;
   }
 

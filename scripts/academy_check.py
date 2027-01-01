@@ -214,6 +214,12 @@ def editor(page, url, d, repeats):
     expect(page.locator(".ed-diffhost")).to_contain_text("external")
     expect(page.locator(".ed-diffhost")).to_contain_text("draft")
     assert f.read_text() == "external"
+    page.route("**/api/editor/open?*", lambda r: r.abort(), times=1)
+    page.get_by_text("디스크 버전 불러오기", exact=False).click()
+    expect(page.locator(".ed-notes")).to_contain_text("미확인")
+    expect(page.get_by_test_id("ed-save")).to_be_enabled()
+    expect(page.locator(".ed-diffhost")).to_contain_text("draft")
+    expect(page.locator(".ed-notes")).to_contain_text("디스크 ↔ 내 편집 비교", timeout=7000)
     print("editor ms", delays, flush=True)
 
 

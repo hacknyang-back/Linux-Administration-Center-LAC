@@ -19,6 +19,7 @@ addStrings({
   'ac.source': ['Source · command · manager time (UTC)', '출처 · 명령 · 관리 서버 시각(UTC)'],
   'ac.stale': ['Current reading unavailable. Last observation retained.', '현재 미확인 · 마지막 관찰을 유지합니다.'],
   'ac.unstable': ['Identity changed during collection. Read again.', '수집 도중 실행 또는 부팅이 바뀌었습니다. 다시 확인하세요.'],
+  'ac.identity': ['Cannot confirm the target, boot or time. Check the connection and capture again.', '대상·부팅·시각을 확인할 수 없습니다. 연결을 확인하고 다시 관찰하세요.'],
   'ac.different': ['Comparison suspended. Check node, clock, unit and boot ID.', '비교 보류 · 노드, 시계, 유닛과 부팅 ID를 확인하세요.'],
   'ac.history': ['Events between samples, cause, command, actor and external access remain unobserved.', '관측 사이의 중단 여부, 원인, 실행 명령과 사람, 외부 접근은 미확인입니다.'],
   'ac.config': ['Disk', '디스크 설정'], 'ac.loaded': ['Loaded by systemd', 'systemd가 읽은 값'],
@@ -65,12 +66,16 @@ function evidence(o, sample, target) {
 
 const mainFields = ['ActiveState', 'SubState', 'is-active', 'is-enabled', 'MainPID', 'ExecMainStartTimestamp',
   'InvocationID', 'PID PPID STAT COMM', 'TCP LISTEN', 'inode · size · mtime', 'journal UTC'];
+function comparable(before, latest) {
+  return latest && before.node && before.boot && before.node === latest.node && before.boot === latest.boot
+    && before.epoch && latest.epoch >= before.epoch && (!before.rows.Id ||
+      (before.rows.Id.value && before.rows.Id.value === latest.rows.Id?.value));
+}
+
 function comparison(area, room, stale) {
   const { before, latest } = room;
   if (!before) { clear(area); return; }
-  const ok = !stale && latest && before.node && before.boot && before.node === latest.node && before.boot === latest.boot
-    && before.epoch && latest.epoch >= before.epoch && (!before.rows.Id ||
-      (before.rows.Id.value && before.rows.Id.value === latest.rows.Id.value));
+  const ok = !stale && comparable(before, latest);
   const stamp = sample => sample ? new Date(sample.started * 1000).toISOString().slice(0, 23) + ' – ' + clock(sample.ended) + ' UTC' : '—';
   const display = row => row?.value == null ? t('ac.missing') : row.value === '' ? t('ac.noRows') : String(row.value);
   const source = row => row && h('div', h('b', t(row.group === 'history' ? 'ac.historyLabel' : 'ac.' + row.group)),
@@ -164,10 +169,11 @@ export function render(root, ctx) {
       const data = await api.post('/api/academy/observe', {...o, since: room.before?.epoch}, target);
       if (!active()) return;
       if (data.target !== target || data.unstable) throw Error('unstable');
+      if (!data.node || !data.boot || !data.epoch || (room.before && data.node !== room.before.node)) throw Error('identity');
       if (start) room.before = data;
       else {
         const prev = room.latest || room.before;
-        if (prev.boot && prev.boot === data.boot && prev.node && prev.node === data.node) {
+        if (comparable(room.before, data) && comparable(prev, data)) {
           const delta = Object.entries(data.rows).filter(([k, r]) => !['clock', 'journal UTC'].includes(k)
             && prev.rows[k]?.value !== r.value);
           if (delta.length) {
@@ -179,8 +185,8 @@ export function render(root, ctx) {
         }
         room.latest = data;
       }
-      if (!room.good || data.boot !== room.before.boot || data.node !== room.before.node) room.good = new Map();
-      if (data.boot === room.before.boot && data.node === room.before.node) {
+      if (!room.good) room.good = new Map();
+      if (comparable(room.before, data)) {
         for (const [name, item] of Object.entries(data.rows)) if (item.value != null) room.good.set(name, item);
       }
       stale = false;
@@ -193,7 +199,8 @@ export function render(root, ctx) {
     } catch (e) {
       if (!active()) return;
       stale = true;
-      clear(status, h('b', t(e.message === 'unstable' ? 'ac.unstable' : [400, 422].includes(e.status) ? 'ac.invalid' : 'ac.stale')));
+      clear(status, h('b', t(e.message === 'unstable' ? 'ac.unstable' : e.message === 'identity' ? 'ac.identity' :
+        [400, 422].includes(e.status) ? 'ac.invalid' : 'ac.stale')));
       comparison(board, room, true);
     } finally {
       busy = false;
@@ -208,7 +215,7 @@ export function render(root, ctx) {
   });
   const [file] = lessons[i];
   const notes = h('label', t('ac.notes'), h('textarea', {rows: 2, autocomplete: 'off'}));
-  shell.append(h('nav.ac-tools', lessons.map((_, n) => h('a.btn.sm', {href: '#/academy/' + (n + 1),
+  clear(shell, h('nav.ac-tools', lessons.map((_, n) => h('a.btn.sm', {href: '#/academy/' + (n + 1),
     class: n === i ? 'on' : '', 'aria-current': n === i ? 'page' : null}, num(n), ' ', t('ac.name' + n)))),
     h('div.card.ac-intro', h('div.ac-tools', h('b', t('ac.live') + ' · ' + (ctx.target?.name || ctx.meta.host) + ' · ' + target),
       project, h('a.btn.sm', {href: '/academy/' + file + '.html', target: '_blank', rel: 'noopener'}, icon('book', 'sm'), t('ac.paper'))),
