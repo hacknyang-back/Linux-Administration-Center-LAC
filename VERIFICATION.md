@@ -1,6 +1,13 @@
 # Verification log
 
-이 문서는 **날짜별 검증 기록**이다. 각 절의 수치는 그 시점 코드의 결과다. 출시 코드의 결과는 맨 아래 "v1.1.0 release" 절, 흐름은 [개발 역사](docs/DEVELOPMENT_JOURNEY.md).
+이 문서는 **날짜별 검증 기록**이다. 각 절의 수치는 그 시점 코드의 결과다. 최신 수업판은 아래 v1.4.0 절, 이전 버전은 각 release 절에 기록했다. 흐름은 [개발 역사](docs/DEVELOPMENT_JOURNEY.md).
+
+## v1.4.0 release · 2027-01-02 KST
+
+- 정식판 `2fea394`, 교육 기준 `5c54c689`, 실행 코드 `043605f`, 운영 회귀·파일 해시 확인 `6f410a5`. Ubuntu 22.04.5 일반 계정에서 `git gate test .venv/bin/python -m pytest -q`로 1,522건 통과, 실패 0, 별도 MariaDB 필요 1건 건너뜀. FastAPI와 Starlette 의존성의 사용 중단 예고 경고 2개가 있었다. 설치된 헬퍼에 대한 root 변경 시험은 수행하지 않았다.
+- `node --test --experimental-test-isolation=none --test-reporter=spec docs/education/tests/*.test.js`는 72건 모두 통과했다. Chromium에서 표본 교재·로그인한 두 회차·임시 nginx·vi와 SSH 재접속을 확인했다. 학생 설명 평가, 물리 인쇄·프로젝터, 실제 다른 원격 호스트는 미실시다.
+- [수업 시험 상세](docs/education/VERIFICATION.md) · [기준과 교차 측정](docs/education/PERFORMANCE.md) · [보안 검증 범위](docs/SECURITY_AND_TRUST.md). 메뉴와 실제 유닛 디렉터리 변경에 따른 회귀 실패 및 재검증을 상세 기록에 포함했다. 이전 실행의 누적 합계를 쓰지 않는다.
+- 후보 압축본을 풀어 VERSION, 교재 58개 파일과 서비스 자산, 무결성 목록 428개를 검사했다. 구판의 검증 함수로 후보 tar.gz와 SHA256SUMS를 확인했다. 임시 DB에서 1.3.1 → 1.4.0 → 1.3.1을 별도 프로세스로 기동하고 재로그인, 편집 파일과 감사 레코드 유지를 확인했다. 운영 설치 교체·사용자 서비스 업데이트·재부팅 시험은 하지 않았다.
 
 ## Default port 18710 (branch `feature/port-18710-ui-presets`, 2026-12-15) — NOT a release
 

@@ -1,5 +1,7 @@
 # HackNyang LAC Prompt Academy
 
+**로그인한 LAC v1.4.0**에서는 대상 선택 후 **학습과 감사 → 프롬프트냥 수업**을 여세요. [강사용 첫 수업과 CLI](CLASSROOM.md)에서 실제 서버를 대조합니다. 아래는 오프라인으로도 열리는 한국어 표본 수업입니다. 표본을 현재 서버의 상태로 인용하지 마세요.
+
 **처음에는 [index.html](index.html)을 브라우저로 여세요.** 저장소를 받은 폴더에서 `docs → education → index.html`을 더블클릭합니다. Ubuntu 파일 관리자에서 편집기가 열린다면 우클릭 후 웹 브라우저를 선택합니다. Linux 터미널에서 저장소 루트에 있다면 다음으로 열 수도 있습니다.
 
 ```bash
@@ -50,7 +52,7 @@ xdg-open docs/education/index.html
 
 ## 개발자가 다시 확인하기
 
-저장소 루트에서 Node.js로 `node docs/education/tests/service.test.js`를 실행합니다. 브라우저 검증에만 별도로 Playwright와 Chromium이 필요합니다. 절차와 한계는 [검증 기록](VERIFICATION.md)에 있습니다. 교육 자료는 v1.3.1 운영판 설치와 별개이며 빌드 단계가 없습니다.
+저장소 루트에서 Node.js로 `node docs/education/tests/service.test.js`를 실행합니다. 브라우저 검증에만 별도로 Playwright와 Chromium이 필요합니다. 절차와 한계는 [검증 기록](VERIFICATION.md)에 있습니다. 교육 자료는 v1.4.0 배포본에 포함되고 빌드 단계 없이 열립니다.
 
 ## 02 저장소 · HOME B1
 

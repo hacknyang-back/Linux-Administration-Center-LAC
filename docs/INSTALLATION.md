@@ -18,6 +18,10 @@
 > **기본 포트**: v1.1.0 이하는 8000, v1.2.0 부터 18710 입니다. v1.1.0 이하를 올릴 때는 `LAC_PORT=18710 ./run.sh update` 로, v1.2.0 이상을 올릴 때는 `./run.sh update` 로 실행하세요. 둘 다 최신 릴리스를 받습니다([UPGRADE.md](UPGRADE.md)).
 > 설치 스크립트는 기존 데이터를 발견하면 이 안내만 출력하고 설정은 바꾸지 않습니다.
 
+### 수업 전 선택 점검
+
+실습 대상에서 일반 계정으로 `command -v systemctl journalctl ps ss curl ip getent dig namei getfacl lsblk findmnt swapon`을 확인합니다. Ubuntu의 dig는 dnsutils, getfacl은 acl 패키지에서 제공합니다. 일부 명령이나 읽기 권한이 없으면 해당 근거는 미확인입니다. 수업 화면이 패키지를 설치하거나 권한을 올리지 않습니다. HTTP는 반복 조회가 안전한 실습용 루프백 자원에만 켭니다. [강사 진행표](education/CLASSROOM.md)를 참조하세요. 별도 설치 없이 압축을 푼 폴더에서 `docs/education/index.html`을 브라우저로 열어 표본을 쓸 수 있습니다.
+
 ## 2. 릴리스 받기와 무결성 확인
 
 ```bash

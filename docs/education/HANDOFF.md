@@ -1,5 +1,11 @@
 # HackNyang LAC Prompt Academy 인계
 
+## v1.4.0부터 이어 받기
+
+[설치 절차](../INSTALLATION.md)를 따라 릴리스의 압축을 풀고 SHA-256과 VERSION을 확인한다. 수업 전 [강사 진행표](CLASSROOM.md)와 [시험 환경](VERIFICATION.md)을 읽는다. 로그인 화면의 **프롬프트냥 수업**은 실시간 서버, 압축을 푼 폴더의 `docs/education/index.html`은 표본이다. 개발용 새 복제에서는 저장소 루트의 `git -c alias.gate='!sh memory/gate.sh' gate start`로 발행 문을 준비한다.
+
+## 다음은 2026년 교육 전용 작업 인계 기록
+
 2026-12-31 KST · HOME · VMware Ubuntu 22.04.5 LTS · 교육 전용 브랜치
 
 | 구분 | 값 |
