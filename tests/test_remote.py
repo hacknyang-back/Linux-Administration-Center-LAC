@@ -127,6 +127,9 @@ def test_remote_flow_over_real_ssh(client, sshd, tmp_path):
     assert row["status"] == "ok" and row["last_ok_at"] and row["facts"]
 
     h = {"X-LAC-Target": str(sid)}
+    lesson = c.post("/api/academy/observe", headers=h, json={"lesson": 5, "interface": "lo"}).json()
+    assert lesson["target"] == str(sid) and lesson["node"] == socket.gethostname()
+    assert "127.0.0.1" in lesson["rows"]["inet · inet6"]["value"]
     assert c.get("/api/lac-test-local-only", headers=h).status_code == 409   # outside REMOTE_OK: never answered for a remote target
     assert c.get("/api/luks/dump", params={"device": "/dev/loop0"}, headers=h).json()["status"] in ("invalid", "permission_required")  # read on the target
     assert c.get("/api/servers", headers=h).status_code == 200

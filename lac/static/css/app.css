@@ -1092,3 +1092,36 @@ button.flow-stage:hover, button.flow-stage:focus-visible { border-color: var(--a
   .card > .card-head { flex-wrap: wrap; row-gap: 6px; padding-top: 6px; padding-bottom: 6px; }
   .card > .card-head .actions { flex-wrap: wrap; }
 }
+
+/* Prompt Academy · stable columns and explicit text labels in every skin. */
+.academy { display: grid; gap: 12px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.academy .ac-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.academy .ac-tools b { margin-right: auto; overflow-wrap: anywhere; }
+.academy .ac-intro { padding: 16px 20px; display: grid; gap: 12px; }
+.academy :is(h2,p) { margin: 0; }
+.academy h2 { font-size: 1.5em; line-height: 1.35; text-wrap: balance; }
+.academy label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.academy textarea { width: 100%; }
+.academy input[type=text] { width: 15em; max-width: 100%; }
+.academy input[name=route], .academy input[type=number] { width: 7em; }
+.academy details { padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
+.academy summary { font-weight: 600; cursor: pointer; }
+.academy details p { margin-block: 8px; }
+.academy .ac-row { display: grid; grid-template-columns: 22% 39% 39%; border-bottom: 1px solid var(--border); background: var(--bg); }
+.academy .ac-row > * { padding: 8px 12px; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.academy .ac-head { background: var(--bg-sunken); border-radius: var(--radius) var(--radius) 0 0; }
+.academy .ac-row :is(small,code,span) { display: block; }
+.academy .ac-row pre { font-size: .96em; white-space: pre-wrap; border-left: 1px solid var(--border); max-height: 18em; overflow: auto; }
+.academy .ac-label span { color: var(--text-2); font-size: .9em; }
+.academy [data-status=changed] { background: var(--accent-soft); box-shadow: inset 4px 0 var(--accent); }
+.academy [data-status=changed] .ac-label span { font-weight: 700; color: var(--accent-text); }
+.academy.ac-large { font-size: 21px; }
+.academy.ac-large :is(button,a,input,textarea,select) { font-size: .94em; height: auto; }
+@media(max-width: 780px) {
+  .academy .ac-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .academy .ac-row > :first-child { grid-column: span 2; }
+  .academy .ac-row > * { padding: 6px; }
+}
+.academy .ac-trail { padding: 10px 14px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.academy select { max-width: 100%; }
+.academy .ac-target, .academy pre small { font-size: .9em; color: var(--text-2); }

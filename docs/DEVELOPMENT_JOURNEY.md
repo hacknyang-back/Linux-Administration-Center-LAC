@@ -402,3 +402,7 @@ v1.2.1 코드를 처음부터 다시 읽고, 시험으로 재현된 결함 17건
 | 4 | Phase 6 Docker 배포 — [REQUIREMENTS_PHASE4_6.md](REQUIREMENTS_PHASE4_6.md) | 계획만 있음 |
 
 하지 않기로 했거나 미룬 항목(DNSSEC, 저장 전 서비스 문법 검사, Tomcat 앱별 중지 등)은 [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md) 에 있다.
+
+## 12. 프롬프트냥 실전 수업 · 2027-01-02
+
+v1.3.1 뒤의 교육 전용 단계에서는 기존 운영 기능을 유지하며 아홉 단원과 오프라인 판정 72건을 준비했다. v1.4.0은 이 교재와 로그인 화면을 연결한다. 서비스의 실행 ID와 시작 시각을 저널과 함께 읽고, 같은 경로의 실제 응답을 다시 확인한다. [수업 과정과 남은 확인](education/ROADMAP.md) 및 [실측](education/PERFORMANCE.md)을 참조한다. 위 11절은 교육 연결 전의 계획이다.

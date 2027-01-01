@@ -226,6 +226,7 @@ export function tabs(items, onChange, initial) {
 
 // ---------------------------------------------------------------- data table
 // columns: [{key, label, sort:true|fn, render:(row)=>Node|string, num, width, cls}]
+const byName = new Intl.Collator(undefined, {numeric: true});
 export function dataTable({ columns, rows, key = 'id', selectable = false, onRow, search = true, searchKeys, filters = [],
   toolbar = [], empty, pageSize = 300, initialSort, selActions, rowClass }) {
   const state = { q: '', sort: initialSort || null, dir: 1, sel: new Set(), rows: rows || [], filter: {}, limit: pageSize, pending: rows === undefined };  // pending: built before its data arrived — show loading, not "no items"
@@ -256,7 +257,7 @@ export function dataTable({ columns, rows, key = 'id', selectable = false, onRow
       const col = columns.find(c => c.key === state.sort) || {};
       const get = typeof col.sort === 'function' ? col.sort : x => x[state.sort];
       r = [...r].sort((a, b) => { const A = get(a), B = get(b);
-        return (typeof A === 'number' && typeof B === 'number' ? A - B : String(A ?? '').localeCompare(String(B ?? ''), undefined, { numeric: true })) * state.dir; });
+        return (typeof A === 'number' && typeof B === 'number' ? A - B : byName.compare(String(A ?? ''), String(B ?? ''))) * state.dir; });
     }
     return r;
   };

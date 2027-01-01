@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; img-src 'self' file:; base-uri 'none'; form-action 'none'">
+  <title>경로 선택 · LAC Prompt Academy</title>
+  <link rel="stylesheet" href="lesson.css">
+  <script defer src="academy.js"></script>
+  <script defer src="workbook.js"></script>
+  <script defer src="cases.js"></script>
+  <script defer src="fieldwork.js"></script>
+  <script defer src="routes.js"></script>
+</head>
+<body class="fieldwork">
+  <header><div class="wrap bar">
+    <a class="brand" href="index.html"><img src="../../lac/static/img/prompt-96.png" alt="Prompt" width="44" height="44">
+      <span>HackNyang <b>LAC</b></span><span class="academy">Prompt Academy</span></a>
+    <div class="row tools"><a href="network.html">05 인터페이스와 주소</a><button id="print">관찰지 인쇄</button>
+      <a href="teacher.html#routes" target="_blank" rel="noopener">강사용 안내 ↗</a></div>
+  </div></header>
+  <main class="wrap">
+    <p role="alert" id="warning">수업 자료를 읽는 중입니다. 필요한 파일이 없으면 판정은 보류됩니다.</p>
+    <section id="start" class="cover">
+      <div class="intro">
+        <div class="eyebrow"><span class="dash"></span>리눅스 관리 실습　/　06 경로 선택</div>
+        <h1>주소가 두 개라면<br>어느 <em>길</em>로 나갈까요?</h1>
+        <p>서버에는 두 장치가 있고 둘 다 주소가 있습니다. 목적지를 바꾸면 선택하는 장치도 바뀔까요?</p>
+        <fieldset><legend>먼저 내 예상을 골라 보세요.</legend>
+          <div class="row predictions">
+            <label><input type="radio" name="guess">항상 같은 장치예요</label>
+            <label><input type="radio" name="guess">목적지에 따라 달라져요</label>
+          </div>
+        </fieldset>
+        <div class="row"><button class="primary" data-open="mine">직접 관찰 →</button><button data-open="read">실측 기록 읽기</button></div>
+        <p role="alert" id="required"></p>
+      </div>
+      <div class="art">
+        <svg class="disk" viewBox="0 0 320 260" role="img" aria-label="경로 선택 개념도">
+          <g stroke-width="3"><rect x="24" y="96" width="98" height="68" rx="12" class="surface"/><path d="M40 117h40m15 0h5M40 143h40m15 0h5M122 130h21q18 0 18-18V76q0-16 16-16h43m-11-11 11 11-11 11M143 130q18 0 18 18v36q0 16 16 16h43m-11-11 11 11-11 11"/><circle cx="254" cy="60" r="24" fill="#ffda7f"/><circle cx="254" cy="200" r="24" class="surface"/><path d="M62 45v20m-10-10h20m162 67v16m-8-8h16"/></g>
+        </svg>
+      </div>
+    </section>
+    <nav id="nav" class="row" hidden aria-label="경로 선택 수업 단계">
+      <button data-open="start">처음</button><button data-open="mine">01 직접 관찰</button>
+      <button data-open="read">실측 기록</button><button data-open="lab">02 원리 비교</button>
+      <button data-open="test">03 독립 퀴즈</button><button data-open="talk">04 30초 설명</button>
+    </nav>
+    <section id="mine" hidden>
+      <div class="eyebrow">내 관찰 · 승인된 실습 환경에서 읽기만</div>
+      <h2>경로 목록과 목적지 하나의 선택을 나란히 보세요.</h2>
+      <p>교재는 명령을 실행하거나 서버에 접속하지 않습니다. 대상과 읽은 시각을 맞추고 실제 이름·계정·주소·로그 원문은 옮기지 마세요.</p>
+      <div class="split">
+        <div class="panel"><h3>① 터미널에서 확인</h3><pre>ip -br addr
+ip route show
+ip route get 127.0.0.1
+ip route get 192.0.2.17</pre><p>마지막 두 명령은 커널에 각각 루프백과 문서용 목적지의 경로를 묻습니다. 실제 접속을 시도하지 않습니다.</p><p><b>dev</b>는 장치, <b>via</b>는 경유할 다음 홉, <b>src</b>는 선택한 출발 주소입니다. local 및 직접 연결 경로에는 via가 없을 수 있습니다. 오류가 나면 원인을 추측하지 마세요.</p></div>
+        <div class="panel"><h3>② LAC에서 대조</h3><p><b>네트워크 → 라우팅</b>을 새로고침하세요. IPv4의 목적지, 게이트웨이, 장치, metric, src 열을 찾습니다. 화면의 src는 표에 지정된 선호 출발 주소입니다. 비어 있어도 get에서 출발 주소를 고를 수 있습니다.</p><p>비교표에는 ip route show의 후보 한 행을 넣으세요. <b>인터페이스</b>의 기본 경로 그림은 모든 목적지의 결과를 보여 주지 않습니다. 개별 get의 전용 열은 없습니다.</p></div>
+      </div>
+      <p>직접 읽은 범주만 선택하세요. 조회 실패나 화면에 없는 값은 미확인으로 둡니다. 범주 일치는 실제 값의 일치나 실습 완료를 인증하지 않습니다.</p>
+      <div id="pairs"></div>
+      <div class="row"><button class="primary" data-open="lab">원리 비교 →</button><button data-open="read">실측 기록 읽기</button></div>
+    </section>
+    <section id="read" hidden>
+      <div class="eyebrow">실측 기록 · Ubuntu 22.04.5 · 로컬 · 비식별 요약</div>
+      <h2>한 서버에서 목적지만 바꿨습니다.</h2>
+      <p>2026-12-31 23시 24분 KST · ip route get의 텍스트와 JSON을 비교했습니다. 주소와 장치명은 뺐습니다.</p>
+      <div class="facts"><div><b>루프백 목적지</b>local · dev 및 src 확인 · via 없음<p>기본 경로와 다른 장치였습니다.</p></div><div><b>문서용 목적지</b>dev, via, src 확인<p>기본 경로와 같은 장치였습니다.</p></div></div>
+      <p class="record">장치가 같다는 사실만으로 어떤 표의 어느 후보가 선택됐는지 확정할 수 없습니다. 두 대상 모두 응답 여부는 미확인입니다.</p>
+      <p>ip -j route show 목록을 LAC 조회 함수에 다시 넣어 IPv4 표와 대조했습니다. 운영 화면 로그인은 하지 않았습니다.</p>
+      <div class="row"><button class="primary" data-open="lab">수업용 조건으로 비교 →</button><button data-open="mine">직접 관찰</button></div>
+    </section>
+    <section id="lab" hidden>
+      <div class="eyebrow">수업용 조건 · 서버 조회와 변경 없음</div>
+      <h2>더 구체적인 목적지와 낮은 metric 중 무엇을 먼저 볼까요?</h2>
+      <p>같은 IPv4 표에서 사용 가능한 일반 경로만 비교합니다. 192.0.2.0/24는 앞 24비트가 같은 주소에 맞고 default는 모든 목적지에 맞습니다. 가장 긴 접두부를 먼저 고르고 같은 길이의 후보끼리 낮은 metric을 비교하세요.</p><p>장치 가는 기본 경로, 나는 /24 경로입니다. 다는 같은 /24의 추가 후보입니다. 정책 규칙과 다중 경로는 이 연습 범위 밖입니다.</p>
+      <div class="panel">
+        <div id="scenes" class="row presets" role="group" aria-label="연습 조건"></div>
+        <div id="controls" class="split"></div>
+        <div role="status"><ol class="flow" id="flow"></ol><div class="mapping" id="proof"></div><p id="reason"></p></div>
+      </div>
+
+      <div class="panel"><h3>내가 놓친 근거는 무엇인가요?</h3><div id="practice"></div></div>
+      <button class="primary" data-open="test">다른 사례 직접 풀기 →</button>
+    </section>
+    <section id="test" hidden>
+      <div id="caseTitle" class="eyebrow"></div>
+      <h2>관찰한 값으로 결론을 뒷받침할 수 있나요?</h2>
+      <small>여기에 적힌 관찰만 사용하세요. 관찰하지 않은 단계의 성공이나 실패를 가정하지 않습니다.</small>
+      <div id="question" tabindex="-1"></div>
+      <form id="testForm" class="panel">
+        <div id="answers"></div>
+        <p>처음 보는 조건에서 첫 시도만 독립 확인으로 기록합니다. 오답이나 해설을 본 문제는 복습으로 남습니다.</p>
+        <div class="row"><button class="primary" type="submit" id="grade">판정하기</button><button type="button" id="hint">해설 보기 · 연습 전환</button></div>
+      </form>
+      <div id="feedback" tabindex="-1" role="status"></div>
+      <div class="row"><button id="another">다른 조건</button><button data-open="talk">30초 설명 →</button></div>
+    </section>
+    <section id="talk" hidden>
+      <div class="eyebrow">면접 연습 · 입력은 저장하지 않습니다</div>
+      <h2>기본 경로와 실제 선택이 다를 수 있는 이유는 무엇인가요?</h2>
+      <p class="note" id="prediction"></p>
+      <div id="recap"></div>
+      <p>처음 예상을 돌아보며 후보와 실제 선택을 나눠 설명하세요. 주소 원문은 빼고 아직 확인하지 못한 사실도 말하세요.</p>
+      <label>무엇을 관찰했나요? 명령과 화면에서 어느 값이 근거인가요?
+        <textarea rows="3" autocomplete="off"></textarea></label>
+      <label>어느 서버에서 언제 읽은 자료인가요? 아직 모르는 점과 다음 확인 방법은 무엇인가요?
+        <textarea rows="3" autocomplete="off"></textarea></label>
+      <button data-open="test">퀴즈로 돌아가기</button>
+    </section>
+    <footer><span id="progress"></span><a href="index.html">01 서비스 · 전체 수업</a><a href="network.html">05 인터페이스와 주소</a><a href="names.html">07 이름 해석 →</a><span>익명 자기기록 · 공식 성적 아님</span></footer>
+  </main>
+  <article id="sheet">
+    <h1>경로 선택 관찰지 <small>HackNyang LAC · Prompt Academy</small></h1>
+    <h2>주소가 두 개라면 어느 길로 나갈까요?</h2>
+    <p>내 예상과 이유 ____________________________________________________________</p>
+    <p>□ 내 관찰　□ 실측 기록　□ 수업용 조건　　같은 대상·시점 □ 예 □ 아니요 □ 미확인</p>
+    <p>실제 이름·주소·계정·출력 원문은 적지 마세요. 명령 시각 ______　화면 관찰 시각 ______</p>
+    <pre>ip -br addr
+ip route show
+ip route get 127.0.0.1
+ip route get 192.0.2.17</pre>
+    <table><thead><tr><th>관찰 항목</th><th>터미널의 근거</th><th>LAC 또는 미확인 이유</th></tr></thead><tbody>
+      <tr><th>주소 보유 여부</th><td></td><td></td></tr>
+      <tr><th>목적지와 접두부</th><td></td><td></td></tr>
+      <tr><th>dev와 via</th><td></td><td></td></tr>
+      <tr><th>metric과 src</th><td></td><td></td></tr>
+      <tr><th>get의 실제 선택</th><td></td><td></td></tr>
+    </tbody></table>
+    <p>두 목적지에서 달라진 값과 통신 성공을 판단할 수 없는 이유는?</p><hr>
+    <h3>30초 설명</h3>
+    <p>기본 경로와 실제 선택이 다를 수 있는 이유는 무엇인가요?</p><hr><hr>
+  </article>
+</body>
+</html>

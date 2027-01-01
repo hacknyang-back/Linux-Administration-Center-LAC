@@ -366,7 +366,12 @@ def test_remote_is_always_read_live_with_a_name_pattern(units):
     assert w.boot["state"] == "pending" and len(ex.calls) == 2
 
 
-def test_services_route_keeps_running_state_and_boot_setting_apart(client, monkeypatch):
+def test_services_route_keeps_running_state_and_boot_setting_apart(client, monkeypatch, units):
+    # Changes to unrelated real units can legitimately invalidate a cache between requests.
+    # Keep the simulated unit files and systemctl answers in the same isolated scope.
+    (units / "zz.service").write_text("[Service]\nExecStart=/bin/true\n")
+    (units / "yy.service").write_text("[Service]\nExecStart=/bin/true\n")
+    monkeypatch.setattr(UC, "unit_paths", lambda ex: (str(units),))
     real, broken, seen = LocalExecutor.run, set(), []
 
     def run(self, argv, **kw):
@@ -379,7 +384,7 @@ def test_services_route_keeps_running_state_and_boot_setting_apart(client, monke
             if "boot" in broken:
                 return ExecResult(kind="exec", display="x", returncode=1, stderr="no unit files for you")
             time.sleep(0.1)
-            return ExecResult(kind="exec", display="x", returncode=0, stdout="zz.service enabled enabled\n" if "[!a-s]*.service" in argv else "")
+            return ExecResult(kind="exec", display="x", returncode=0, stdout="zz.service enabled enabled\nyy.service static -\n" if "[!a-s]*.service" in argv else "")
         return real(self, argv, **kw)
     state = ["active"]
     monkeypatch.setattr(LocalExecutor, "run", run)
@@ -389,6 +394,8 @@ def test_services_route_keeps_running_state_and_boot_setting_apart(client, monke
     state[0] = "failed"                                  # dies while the boot settings are read: the second answer says so
     d = client.get("/api/services").json()
     assert d["boot"]["state"] == "current" and (row(d)["enabled"], row(d)["active"]) == ("enabled", "failed")
+    boot_only = next(u for u in d["items"] if u["unit"] == "yy.service")
+    assert boot_only["enabled"] == "static" and boot_only["active"] is boot_only["sub"] is None
     state[0] = "inactive"                                # boot settings remembered, running state never
     d = client.get("/api/services?defer=1").json()
     assert d["boot"]["state"] == "current" and (row(d)["enabled"], row(d)["active"]) == ("enabled", "inactive")
@@ -402,13 +409,23 @@ def test_services_route_keeps_running_state_and_boot_setting_apart(client, monke
 def test_boot_settings_equal_systemd_on_this_machine(kind):
     ex = LocalExecutor("/nonexistent/lac-helper")
     argv = ["systemctl", "list-unit-files", f"--type={kind}", "--no-legend", "--no-pager"]
-    live = ex.run(argv + [f"*.{kind}"])
-    if live.returncode != 0:
-        pytest.skip("systemd not reachable")
-    c = UC.UnitFileCache()
-    first, second = c.wrap(ex).run(argv), c.wrap(ex).run(argv)
+    # A transient unit may appear while we compare three separate reads. Require a
+    # stable directory snapshot for the one-read assertion. Never retry a stable mismatch.
+    for _ in range(3):
+        c = UC.UnitFileCache()
+        paths = c.paths_for(ex)
+        before = UC.Scan(paths)
+        live = ex.run(argv + [f"*.{kind}"])
+        if live.returncode != 0:
+            pytest.skip("systemd not reachable")
+        first, second = c.wrap(ex).run(argv), c.wrap(ex).run(argv)
+        after = UC.Scan(paths)
+        if before.identity == after.identity:
+            break
+    else:
+        pytest.fail("unit files changed during all three live comparison windows")
     assert sorted(pairs(first)) == sorted(pairs(live)) == sorted(pairs(second)) and c.hits == 1 and c.runs == 1
-    names = {n for n in UC.Scan(c.paths_for(ex)).names if n.endswith("." + kind)}
+    names = {n for n in after.names if n.endswith("." + kind)}
     assert names == {u for u, _ in pairs(live)}          # what the page lists while the settings are being read
 
 

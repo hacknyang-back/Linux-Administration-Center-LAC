@@ -36,7 +36,7 @@ addStrings({
   'srv.st.timeout': ['Timed out', '응답 시간 초과'], 'tg.switch_local': ['Switch to this server (local)', '이 서버(로컬)로 전환'], 'tg.gone': ['The selected server was removed; switched back to local.', '선택한 서버가 삭제되어 로컬로 전환했습니다.'],
 });
 // pages whose API reads/changes follow the selected target (see REMOTE_OK in lac/web/app.py)
-export const REMOTE_PAGES = new Set(['fleet', 'dashboard', 'servers', 'topology', 'users', 'groups', 'permissions', 'processes', 'services', 'logs', 'packages', 'scheduler', 'storage', 'encryption', 'infra', 'svc', 'compression', 'backup', 'integrity', 'firewall', 'network', 'terminal', 'audit', 'guide', 'security', 'settings', 'sysconf']);
+export const REMOTE_PAGES = new Set(['fleet', 'dashboard', 'servers', 'topology', 'users', 'groups', 'permissions', 'processes', 'services', 'logs', 'packages', 'scheduler', 'storage', 'encryption', 'infra', 'svc', 'compression', 'backup', 'integrity', 'firewall', 'network', 'terminal', 'audit', 'academy', 'guide', 'security', 'settings', 'sysconf']);
 
 export const NAV = [
   { section: 'nav.s.overview', items: [['fleet', 'gauge'], ['dashboard', 'dashboard'], ['servers', 'layers'], ['topology', 'network']] },
@@ -44,7 +44,7 @@ export const NAV = [
   { section: 'nav.s.network', items: [['network', 'network'], ['firewall', 'shield']] },
   { section: 'nav.s.system', items: [['processes', 'activity'], ['services', 'server'], ['infra', 'database'], ['logs', 'logs'], ['packages', 'package'], ['scheduler', 'clock'], ['sysconf', 'sliders']] },
   { section: 'nav.s.data', items: [['storage', 'disk'], ['encryption', 'lock'], ['compression', 'archive'], ['backup', 'save'], ['integrity', 'fingerprint']] },
-  { section: 'nav.s.learn', items: [['guide', 'book'], ['audit', 'history'], ['security', 'shieldcheck']] },
+  { section: 'nav.s.learn', items: [['academy', 'book'], ['guide', 'book'], ['audit', 'history'], ['security', 'shieldcheck']] },
   { section: 'nav.s.tools', items: [['terminal', 'terminal'], ['settings', 'cog']] },
 ];
 const PAGE = Object.fromEntries(NAV.flatMap(s => s.items.map(([id, ic]) => [id, { section: s.section, icon: ic }])));
@@ -294,6 +294,7 @@ async function route() {
   document.title = `${title} · LAC`;
   try {
     const mod = await import(`./pages/${id}.js`);
+    if (my !== navSeq) return;
     const container = h('div');
     clear(mainEl, state.target || fleetPage ? null : helperNotice(), container);   // the local helper is irrelevant for a remote target
     mainEl.scrollTop = 0;
@@ -341,7 +342,13 @@ async function boot(next = getTarget()) {
   const unreachable = () => { dropFrame(); clear(root, h('div.loading', icon('alert'), t('server_unreachable'))); };
   try { s = await api.get('/api/session', undefined, 'local'); } catch (e) { unreachable(); return; }
   await look;
-  if (!s.authenticated) dropFrame();                   // the sign-in page takes its place
+  if (!s.authenticated) {
+    ++navSeq;
+    state.page?.destroy?.();
+    state.page = null;
+    window.dispatchEvent(new Event('lac:clear-session'));
+    dropFrame();
+  }
   if (s.setup_required) return authScreen(true);
   if (!s.authenticated) return authScreen(false);
   state.user = s.user;

@@ -18,20 +18,24 @@
 > **기본 포트**: v1.1.0 이하는 8000, v1.2.0 부터 18710 입니다. v1.1.0 이하를 올릴 때는 `LAC_PORT=18710 ./run.sh update` 로, v1.2.0 이상을 올릴 때는 `./run.sh update` 로 실행하세요. 둘 다 최신 릴리스를 받습니다([UPGRADE.md](UPGRADE.md)).
 > 설치 스크립트는 기존 데이터를 발견하면 이 안내만 출력하고 설정은 바꾸지 않습니다.
 
+### 수업 전 선택 점검
+
+실습 대상에서 일반 계정으로 `command -v systemctl journalctl ps ss curl ip getent dig namei getfacl lsblk findmnt swapon`을 확인합니다. Ubuntu의 dig는 dnsutils, getfacl은 acl 패키지에서 제공합니다. 일부 명령이나 읽기 권한이 없으면 해당 근거는 미확인입니다. 수업 화면이 패키지를 설치하거나 권한을 올리지 않습니다. HTTP는 반복 조회가 안전한 실습용 루프백 자원에만 켭니다. [강사 진행표](education/CLASSROOM.md)를 참조하세요. 별도 설치 없이 압축을 푼 폴더에서 `docs/education/index.html`을 브라우저로 열어 표본을 쓸 수 있습니다.
+
 ## 2. 릴리스 받기와 무결성 확인
 
 ```bash
 sudo apt update && sudo apt install -y wget python3-venv openssh-client     # 새 Ubuntu 에 없을 수 있는 것
 mkdir -p ~/lac && cd ~/lac
-V=1.3.1
+V=1.4.0
 wget https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v$V/lac-$V.tar.gz
 wget https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v$V/SHA256SUMS
 sha256sum -c SHA256SUMS && tar xzf lac-$V.tar.gz && cd lac-$V
 ```
 
-- `lac-1.3.1.tar.gz: OK`(한국어 로캘은 "성공") 가 나와야 합니다. 아니면 거기서 멈추며, 그 파일은 설치하지 마세요.
+- `lac-1.4.0.tar.gz: OK`(한국어 로캘은 "성공") 가 나와야 합니다. 아니면 거기서 멈추며, 그 파일은 설치하지 마세요.
 - `SHA256SUMS` 는 같은 릴리스 페이지에서 받으므로 **전송 중 손상·변조 여부**만 확인합니다. 배포자 신원을 증명하는 서명은 아직 제공하지 않습니다.
-- Git 사용 시: `git clone https://github.com/hacknyang-back/Linux-Administration-Center-LAC.git && cd Linux-Administration-Center-LAC && git checkout v1.3.1` (이때 `git` 이 필요합니다). 설치 뒤의 단계는 같습니다.
+- Git 사용 시: `git clone https://github.com/hacknyang-back/Linux-Administration-Center-LAC.git && cd Linux-Administration-Center-LAC && git checkout v1.4.0` (이때 `git` 이 필요합니다). 설치 뒤의 단계는 같습니다.
 - 원격 스크립트를 내려받아 바로 실행하는 `curl | bash` 설치는 제공하지 않습니다.
 
 ## 3. 설치 스크립트 (일반 사용자)

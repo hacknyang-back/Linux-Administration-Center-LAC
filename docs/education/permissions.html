@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; img-src 'self' file:; base-uri 'none'; form-action 'none'">
+  <title>사용자와 권한 · LAC Prompt Academy</title>
+  <link rel="stylesheet" href="lesson.css">
+  <script defer src="academy.js"></script>
+  <script defer src="workbook.js"></script>
+  <script defer src="cases.js"></script>
+  <script defer src="permission-rules.js"></script>
+  <script defer src="permissions.js"></script>
+</head>
+<body>
+  <header><div class="wrap bar">
+    <a class="brand" href="index.html"><img src="../../lac/static/img/prompt-96.png" alt="Prompt" width="44" height="44">
+      <span>HackNyang <b>LAC</b></span><span class="academy">Prompt Academy</span></a>
+    <div class="row tools"><a href="storage.html">02 저장소</a><button id="print">관찰지 인쇄</button>
+      <a href="teacher.html#permissions" target="_blank" rel="noopener">강사용 안내 ↗</a></div>
+  </div></header>
+  <main class="wrap">
+    <p role="alert" id="warning">수업 자료를 읽는 중입니다. 필요한 파일이 없으면 판정은 보류됩니다.</p>
+    <section class="cover" id="start">
+      <div class="intro">
+        <div class="eyebrow"><span class="dash"></span>리눅스 관리 실습　/　03 사용자와 권한</div>
+        <h1>파일에 <em>쓰기 권한</em>이 있는데<br>저장이 거부될 수 있을까요?</h1>
+        <fieldset><legend>먼저 내 예상을 골라 보세요.</legend>
+          <div class="row predictions">
+            <label><input type="radio" name="guess">항상 저장돼요</label>
+            <label><input type="radio" name="guess">거부될 수도 있어요</label>
+          </div>
+        </fieldset>
+        <div class="row"><button class="primary" data-open="read">수업 시작 →</button><button data-open="mine">직접 관찰</button></div>
+        <p role="alert" id="required"></p>
+      </div>
+      <div class="art">
+        <svg class="disk" viewBox="0 0 320 260" role="img" aria-label="잠금장치가 있는 폴더와 파일의 개념도">
+          <g stroke-width="3">
+            <path class="shell" d="M41 79q0-12 12-12h55l19 17h112q12 0 12 12v104H41Z"/>
+            <path class="surface" d="M75 45h93l26 26v105H75ZM168 45v26h26"/>
+            <path d="M96 69h47M96 85h78M96 101h78"/>
+            <path class="surface" d="M41 115h202q11 0 9 11l-10 74q-2 11-13 11H48q-11 0-12-11l-7-74q-1-11 12-11Z"/>
+            <circle cx="82" cy="155" r="10"/><path d="M63 184q19-30 38 0m18-25h42m-42 16h31"/>
+            <path class="shell" d="M204 152v-14a25 25 0 1 1 50 0v14h-10v-14a15 15 0 1 0-30 0v14Z"/>
+            <rect x="189" y="152" width="80" height="67" rx="11" fill="#ffda7f"/>
+            <path d="M229 181v15" stroke-width="6"/><circle cx="229" cy="178" r="6" fill="currentColor"/>
+            <path d="M241 36v22m-11-11h22M32 36v14m-7-7h14"/>
+          </g>
+        </svg>
+      </div>
+    </section>
+    <nav id="nav" class="row" hidden aria-label="사용자와 권한 수업 단계">
+      <button data-open="start">처음</button><button data-open="read">01 근거 읽기</button>
+      <button data-open="mine">직접 관찰</button><button data-open="lab">02 권한 실험실</button>
+      <button data-open="diagnose">03 장애 진단</button><button data-open="test">04 독립 퀴즈</button>
+      <button data-open="talk">05 30초 설명</button>
+    </nav>
+    <section id="read" hidden>
+      <div class="eyebrow">실측 기록 · Ubuntu 22.04.5 · 2026-12-31 · 일반 사용자</div>
+      <h2>같은 파일인데 두 저장 방식의 결과가 달랐어요.</h2>
+      <p>저장에는 기존 파일의 내용을 바꾸는 방법과 새 파일을 만들어 교체하는 방법이 있어요. 파일을 담은 폴더를 부모 디렉터리라고 합니다.</p>
+      <div class="panel">
+        <h3>부모 디렉터리 <code>0500</code> · 파일 <code>0640</code> · 둘 다 내 소유</h3>
+        <div class="facts">
+          <div><b>기존 파일 끝에 한 글자 추가</b>성공했습니다. 소유자는 파일에 쓸 수 있었습니다.</div>
+          <div><b>같은 디렉터리에 새 파일 만들기</b>권한이 거부됐습니다. 부모에는 소유자 쓰기 권한이 없었습니다.</div>
+        </div>
+        <p>임시 디렉터리에서 직접 확인한 동작입니다. 파일 모드는 stat과 LAC의 파일 상세 조회 코드로 대조했습니다. 운영 화면에 로그인해 관찰한 값은 아닙니다.</p>
+      </div>
+      <div class="panel"><h3>모드 0640은 누구에게 어떤 권한일까요?</h3>
+        <div class="mode-legend">
+          <div><code>0</code><small>특수 비트 없음</small></div>
+          <div><code>6 · rw-</code><small>소유자</small></div>
+          <div><code>4 · r--</code><small>소유 그룹</small></div>
+          <div><code>0 · ---</code><small>그 외</small></div>
+        </div>
+        <p>기본 권한은 읽기 r(4), 쓰기 w(2), 실행 x(1)입니다. 한 자리 안에서 합칩니다. 디렉터리의 r은 이름 목록 읽기, x는 경로 탐색, w와 x는 항목 추가·삭제에 필요합니다.</p>
+        <div id="readingCheck"></div>
+      </div>
+      <details><summary>왜 사용자와 그룹을 먼저 볼까요?</summary>
+        <p>사용자 번호가 UID, 그룹 번호가 GID입니다. 사용자에게는 기본 그룹이 있고 보조 그룹이 더 있을 수 있습니다. 파일도 소유 UID와 소유 GID를 갖습니다. 이름이 같아도 서버가 다르면 번호를 다시 확인하세요.</p>
+        <p>이 환경에서 <code>id -u</code>와 계정 DB의 UID, <code>id -g</code>와 계정의 기본 GID는 각각 일치했습니다. 기본 그룹의 명시적 멤버 목록에는 이 사용자가 없었습니다. 기본 그룹 소속은 passwd 항목의 GID로 확인합니다.</p>
+        <p><code>id -G</code>로 읽은 현재 프로세스의 그룹 집합은 계정을 지정해 조회한 그룹 집합과 달랐습니다. 이 실측만으로 원인을 특정할 수 없습니다. 로그인 뒤 소속이 바뀌었거나 실행 환경이 다를 때도 차이가 생길 수 있습니다.</p>
+      </details>
+      <div class="row"><button class="primary" data-open="lab">모드 바꿔 보기 →</button><button data-open="mine">터미널과 LAC 대조</button></div>
+    </section>
+    <section id="mine" hidden>
+      <div class="eyebrow">내 관찰 · 읽기 전용</div>
+      <h2>누구의 권한을 어느 경로에서 보고 있나요?</h2>
+      <p>같은 실습 서버에서 계정과 대상을 맞추세요. 아래 파일 예시는 저장소 루트에서만 사용합니다. 다른 곳에서는 읽어도 되는 일반 파일 하나와 그 부모를 고르세요. 이름, 번호, 경로, 출력 원문은 입력하지 마세요.</p>
+      <div class="split">
+        <div class="panel"><h3>터미널 · 현재 셸과 계정 DB</h3>
+          <pre>id
+id -G
+id -G "$(id -un)"
+getent passwd "$(id -u)"
+getent group "$(id -g)"</pre>
+          <p>passwd에서 콜론으로 구분한 세 번째와 네 번째가 UID와 기본 GID입니다. group은 세 번째가 GID, 네 번째는 별도로 기재한 멤버입니다. 현재 유효 그룹과 기본 그룹이 다르면 해당 기본 GID로 다시 보세요.</p>
+        </div>
+        <div class="panel"><h3>LAC · 계정과 권한</h3>
+          <p>선택 서버 → <b>사용자(Users)</b> → 새로고침 → 사용자 행에서 UID, 기본 그룹과 보조 그룹을 확인하고 상세에서 GID를 보세요.</p>
+          <p><b>그룹(Groups)</b>에서 해당 GID와 멤버를 확인하세요. LAC는 계정의 기본 GID로 찾은 구성원도 합쳐 표시합니다. 현재 셸에 실제 적용되는 그룹은 id로 확인합니다.</p>
+        </div>
+        <div class="panel"><h3>터미널 · 파일과 부모</h3>
+          <pre>ls -ld -- docs/education docs/education/index.html
+stat -c '%a %A %u %g' -- docs/education docs/education/index.html
+getfacl -p -- docs/education/index.html
+umask</pre>
+          <p>stat은 숫자 모드, 문자 모드, 소유 UID, GID 순입니다. umask는 현재 셸에서 앞으로 만들 파일의 기본 권한에 관여합니다. 과거의 생성 조건을 확정하지 마세요.</p>
+        </div>
+        <div class="panel"><h3>LAC · 파일과 권한</h3>
+          <p><b>파일과 권한(Files &amp; Permissions)</b> → 새로고침 → 같은 항목 한 번 선택 → <b>권한·ACL</b>에서 권한과 소유권 → <b>파일 상세</b>에서 stat과 getfacl을 확인하세요. 부모도 같은 방식으로 봅니다.</p>
+          <p>LAC의 읽기·쓰기 가능 표시는 조회를 수행하는 계정 기준입니다. 상세 조회 실패 시 목록 정보만 남을 수 있어요. 변경 버튼은 누르지 마세요.</p>
+        </div>
+      </div>
+      <div id="permissionPairs"></div>
+      <button class="primary" data-open="lab">권한 실험실 →</button>
+    </section>
+    <section id="lab" hidden>
+      <div class="eyebrow">개념 실험 · 계산값 · 파일과 계정은 바뀌지 않아요</div>
+      <h2>권한을 하나씩 켜고 숫자와 문자를 비교하세요.</h2>
+      <div class="panel">
+        <div class="split">
+          <label>대상 종류<select id="kind"><option value="file">일반 파일</option><option value="dir">디렉터리</option></select></label>
+          <label>8진 모드 · chmod의 숫자 표기<input id="octal" value="0640" inputmode="numeric" autocomplete="off" spellcheck="false"></label>
+        </div>
+        <div id="readout" class="mode-legend" role="status"></div>
+        <div id="bits"></div>
+        <p>소유자가 일치하면 첫 묶음, 그렇지 않고 소유 그룹이 일치하면 둘째, 나머지는 셋째를 봅니다. 이 규칙은 확장 ACL이 없는 일반 사용자 기준입니다.</p>
+        <div id="specialInfo" role="status"></div>
+        <p>첫 자리는 SUID(4), SGID(2), Sticky(1)의 합입니다. <code>s / t</code>는 해당 x도 켜진 상태, <code>S / T</code>는 x가 꺼진 상태입니다. 실행 비트가 없으면 특수 비트만으로 실행 권한이 생기지 않습니다.</p>
+        <div class="row presets">
+          <button data-mode="0640">0640 기본 파일</button><button data-mode="4750">4750 실행 파일</button>
+          <button data-mode="2640">2640 실행 비트 없음</button><button data-mode="2770" data-dir>2770 공유 폴더</button>
+          <button data-mode="1777" data-dir>1777 Sticky 폴더</button>
+        </div>
+        <small>실행 파일의 SUID·SGID는 실행 시 유효 신원에 관여합니다. Linux 스크립트와 nosuid 마운트 등 예외가 있어요. 여기서는 표기만 연습합니다.</small>
+      </div>
+      <div class="panel">
+        <h3>umask · 새 항목을 만들 때 어떤 비트가 빠질까요?</h3>
+        <div class="split">
+          <label>생성 요청<select id="request"><option>0666</option><option>0777</option><option>0600</option><option>0644</option></select></label>
+          <label>생성 마스크<input id="mask" inputmode="numeric" autocomplete="off" value="027"></label>
+        </div>
+        <label>부모의 기본 ACL<select id="defaultAcl"><option value="none">없음 확인</option><option value="yes">있음</option><option value="">미확인</option></select></label>
+        <div id="creation" role="status" class="note"></div>
+        <p>기본 ACL이 없다면 생성 요청에서 마스크와 겹치는 비트를 끕니다. 뺄셈과 다릅니다. 0666과 0777은 흔한 파일·디렉터리 요청값이고 프로그램이 더 좁게 요청할 수 있습니다. 기존 파일은 바뀌지 않습니다.</p>
+      </div>
+      <details><summary>숫자와 문자 표기를 실제로 확인한 범위</summary>
+        <p>교재의 모드 계산 결과를 LAC 권한 화면의 문자 변환 함수와 대조했습니다. 0000부터 7777까지 일반 파일과 디렉터리의 표기가 모두 일치했습니다. 이 검사는 표시 규칙의 대조입니다.</p>
+        <p>일반 사용자 임시 실습에서는 umask 027로 요청 0666에서 파일 0640, 0777에서 디렉터리 0750을 확인했습니다. chown은 같은 소유자와 그룹을 다시 지정해 값을 유지한 경우만 확인했습니다. 부모 3770에서 새 하위 폴더에 SGID가 이어졌습니다. 부모와 내 유효 그룹은 같았습니다.</p>
+      </details>
+      <details><summary>chmod, chown, sudo · 무엇이 바뀌는가?</summary>
+        <p><b>chmod</b>는 권한 비트를 조정합니다. 숫자 0640은 세 묶음을 지정하고, 기호 <code>g+w</code>는 그룹 쓰기 비트를 추가합니다. 실제로는 ACL 마스크와 특수 비트도 확인하세요.</p>
+        <p><b>chown</b>은 소유자 또는 소유 그룹을 지정합니다. UID를 다른 사용자로 바꾸려면 보통 관리자 권한이 필요합니다. 일반 소유자는 자신이 속한 그룹 범위에서 그룹을 바꿀 수 있습니다. 소유권 변경 때 특수 비트가 지워질 수 있어요.</p>
+        <p><b>sudo</b>는 정책으로 허용한 명령을 다른 사용자의 권한으로 실행하는 도구입니다. 일반 사용자는 현재 신원으로 권한을 평가받습니다. 그룹 이름만으로 모든 명령이 허용됐다고 할 수 없습니다. LAC의 권한 헬퍼도 등록된 작업만 처리합니다. 이 수업에서는 권한 상승을 요청하지 않습니다.</p>
+        <div id="ownershipChecks"></div>
+      </details>
+      <button class="primary" data-open="diagnose">저장 실패 원인 찾기 →</button>
+    </section>
+    <section id="diagnose" hidden>
+      <div class="eyebrow">원인 찾기 · 주어진 조건만 계산</div>
+      <h2>실패한 동작에서 출발하세요.</h2>
+      <p>첫 조건에서 동작만 ‘새 파일 만들기’로 바꾸세요. 부모에 어떤 비트가 빠졌나요? 부모를 0700으로 바꿔 예상을 확인하세요.</p>
+      <div class="panel">
+        <div class="row presets">
+          <button data-scene="save">저장 방식</button><button data-scene="path">이름만 보여요</button>
+          <button data-scene="sticky">공용 폴더</button><button data-scene="acl">ACL이 있어요</button>
+        </div>
+        <div class="split" id="decision">
+          <label>기존 파일 모드<input id="file" inputmode="numeric" autocomplete="off"></label>
+          <label>부모 디렉터리 모드<input id="folder" inputmode="numeric" autocomplete="off"></label>
+        </div>
+        <p id="verdict" class="note" role="status"></p>
+        <small>일반 사용자와 쓰기 가능한 로컬 파일시스템을 가정합니다. 링크, 잠금, 불변 속성, 별도 보안 정책은 제외합니다. 이름 변경은 같은 폴더에서 사용하지 않는 이름으로 합니다. 생성·목록 조회·이름 변경에는 기존 파일의 모드를 사용하지 않습니다. Sticky 디렉터리에서 이름을 바꿀 때는 소유자를 확인합니다.</small>
+      </div>
+      <details><summary>오답 점검 · 그룹에 쓸 수 있어도 실패했나요?</summary>
+        <p>파일 소유자와 일치하면 소유자 권한이 적용됩니다. 소유자가 아닌 경우 현재 프로세스가 소유 그룹에 속하는지 봅니다. 소유 그룹이 일치하지 않으면 기타를 봅니다. 확장 ACL이 있으면 일치 항목과 mask를 함께 확인하세요.</p>
+        <p>실습에서는 그룹 항목 rw-, mask r--를 설정한 임시 파일에서 getfacl이 유효 권한 r--를 표시했습니다. 다른 사용자로 쓰기는 시험하지 않았습니다. 실제 장애에서는 무조건 권한을 넓히지 말고 실패한 단계와 부족한 근거를 먼저 찾으세요.</p>
+      </details>
+      <button data-open="test" class="primary">독립 퀴즈 →</button>
+    </section>
+    <section id="test" hidden>
+      <div id="caseTitle" class="eyebrow"></div>
+      <h2>요청한 동작과 근거를 짝지어 보세요.</h2>
+      <small>일반 사용자와 쓰기 가능한 로컬 파일시스템에서 확인합니다. 별도 설명이 없는 경로는 탐색할 수 있고, ACL·링크·추가 제한과 이름 충돌은 없습니다.</small>
+      <div id="question" tabindex="-1"></div>
+      <form id="testForm" class="panel">
+        <div id="answers"></div>
+        <p>처음 보는 조건에서 첫 시도만 독립 확인으로 기록합니다. 오답이나 해설을 본 문제는 복습으로 남습니다.</p>
+        <div class="row"><button class="primary" type="submit" id="grade">판정하기</button><button type="button" id="hint">해설 보기 · 연습 전환</button></div>
+      </form>
+      <div id="feedback" tabindex="-1" role="status"></div>
+      <div class="row"><button id="another">다른 조건</button><button data-open="talk">30초 설명 →</button></div>
+    </section>
+    <section id="talk" hidden>
+      <div class="eyebrow">면접 연습 · 입력은 저장하지 않습니다</div>
+      <h2>기존 내용을 바꿀 수 있는데 왜 새 파일은 만들지 못했을까요?</h2>
+      <div id="recap"></div>
+      <p>위 조건을 골랐다면 그 동작부터 설명하세요. 내 관찰을 쓴다면 계정 이름과 경로는 빼세요.</p>
+      <label>누가 어떤 동작을 했나요? 어떤 명령과 화면에서 무엇을 봤나요?
+        <textarea rows="3" autocomplete="off"></textarea></label>
+      <label>파일과 부모에서 각각 어떤 권한을 봤나요? 다음에 확인할 것은 무엇인가요?
+        <textarea rows="3" autocomplete="off"></textarea></label>
+      <button data-open="test">퀴즈로 돌아가기</button>
+    </section>
+    <footer><span id="progress"></span><a href="index.html">01 서비스</a><a href="storage.html">02 저장소</a><a href="processes.html">04 프로세스·서비스·포트 →</a><a href="network.html">05 인터페이스와 주소 →</a><span>익명 자기기록 · 공식 성적 아님</span></footer>
+  </main>
+  <article id="sheet">
+    <h1>사용자와 권한 관찰지 <small>HackNyang LAC · Prompt Academy</small></h1>
+    <h2>파일 쓰기와 폴더 안에 새 이름 만들기는 어떻게 다른가?</h2>
+    <p>내 예상 □ 같은 권한으로 된다　□ 다를 수 있다</p>
+    <p>□ 내 관찰　□ 실측 기록　□ 수업용 조건　/　대상·시점 일치 □ 예　□ 아니요　□ 미확인</p>
+    <p>이름·번호·경로를 옮기지 마세요. 일치 여부, 권한, 미확인 사유를 적으세요.</p>
+    <pre>id　　id -G　　id -G "$(id -un)"
+getent passwd "$(id -u)"　　getent group "$(id -g)"
+ls -ld -- docs/education docs/education/index.html
+stat -c '%a %A %u %g' -- docs/education docs/education/index.html</pre>
+    <table><thead><tr><th>확인할 곳</th><th>터미널</th><th>LAC</th></tr></thead><tbody>
+      <tr><th>UID와 기본 GID</th><td></td><td></td></tr>
+      <tr><th>현재 그룹과 계정 DB</th><td></td><td></td></tr>
+      <tr><th>파일 소유권과 모드</th><td></td><td></td></tr>
+      <tr><th>부모의 w와 x</th><td></td><td></td></tr>
+      <tr><th>ACL과 mask</th><td></td><td></td></tr>
+    </tbody></table>
+    <p>실패한 동작과 적용되는 권한 묶음은?</p><hr>
+    <p>chmod, chown, umask가 각각 바꾸는 것은?</p><hr>
+    <h3>30초 설명</h3>
+    <p>어떤 값이 근거인가요? 지금 확정할 수 없는 것은 무엇인가요?</p><hr><hr>
+  </article>
+</body>
+</html>

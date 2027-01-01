@@ -41,7 +41,7 @@ from .fleet import FleetMonitor
 from .helperstate import WebRunner, core_version
 from .unitcache import UnitFileCache
 from .aptcache import AptCache
-from . import infra_api, terminal
+from . import academy, infra_api, terminal
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 COOKIE = "lac_session"
@@ -55,7 +55,7 @@ NO_TOKEN = ("/api/session", "/api/login", "/api/setup")        # everything else
 REMOTE_OK = ("/api/dashboard", "/api/metrics", "/api/services", "/api/logs", "/api/packages", "/api/actions/",
              "/api/users", "/api/groups", "/api/files", "/api/processes", "/api/ports", "/api/cron", "/api/storage",
              "/api/firewall", "/api/network", "/api/infra", "/api/sysconf", "/api/backups", "/api/archive/list", "/api/luks/dump",
-             "/api/editor", "/api/discovery")
+             "/api/editor", "/api/discovery", "/api/academy/observe")
 TARGET_FREE = ("/api/session", "/api/login", "/api/logout", "/api/setup", "/api/password", "/api/meta", "/api/servers", "/api/fleet",
                "/api/audit", "/api/guide", "/api/security", "/api/rollbacks", "/api/cron/describe", "/api/terminal/ticket",
                "/api/topology")
@@ -524,6 +524,23 @@ def create_app(s: Settings | None = None) -> FastAPI:
         cfg = Path(os.environ.get("LAC_CONFIG", home / ".config/lac/config.json"))
         return tuple(str(p) for p in {s.data_dir, cfg, home / ".local/share/lac", home / ".config/lac", STATIC.parent.parent})
 
+    @app.post("/api/editor/watch")
+    def editor_watch(body: dict, request: Request, sess=Depends(require)):
+        """Same reader and policy. Return a small change signal, never the contents or a helper call."""
+        from ..core import textfile as TF
+        request.state.budget = RM.Budget(seconds=12) if request.state.server else None
+        ex = ex_for(request)
+        try:
+            path = V.abs_path(body.get("path"))
+        except V.ValidationError as e:
+            raise HTTPException(400, e.message)
+        if TF.classify(path, () if request.state.server else _editor_deny())["level"] == "deny":
+            raise HTTPException(403, "protected")
+        r = ex.read_exact(path, TF.MAX_BYTES)
+        if "data" not in r:
+            return {"error": r.get("error") or "unread"}
+        return {"version": TF.version(r["stat"], TF.sha256(TF.b64(r["data"]))), "node": r.get("node")}
+
     @app.get("/api/editor/open")
     def editor_open(path: str, request: Request, sess=Depends(require)):
         """Read one text file on the SELECTED server for the editor (no root: the OS permission of the LAC account locally,
@@ -721,10 +738,21 @@ def create_app(s: Settings | None = None) -> FastAPI:
             for u in items:
                 if ex.boot["state"] != "current":
                     u["enabled"] = None      # not read: never "" (= systemd knows no setting for it)
-                if ex.run_state["state"] != "current":
+                if ex.run_state["state"] != "current" or not u["load"]:
                     u["active"] = u["sub"] = None
             return {"items": items, "default_target": QO.default_target(ex), "run": ex.run_state, "boot": ex.boot}
         return traced(q)
+
+    @app.post("/api/academy/observe")
+    def observe(body: academy.Observation, request: Request, sess=Depends(require)):
+        # Filters belong in the body, outside the URL / access log. Same remote read budget as GET.
+        srv = request.state.server
+        if srv:
+            request.state.budget = RM.Budget(seconds=25, commands=32)
+        try:
+            return academy.observe(ex_for(request), str(srv["id"]) if srv else "local", body, st.audit)
+        except ValueError:
+            raise HTTPException(400, "invalid observation")
 
     @app.get("/api/services/{unit}")
     def service_detail(unit: str, request: Request, sess=Depends(require)):
@@ -1252,6 +1280,20 @@ def create_app(s: Settings | None = None) -> FastAPI:
 
     # Not /static: up to 1.2.4 the page was there, without Cache-Control. A tab that was open during the update takes those scripts from its memory
     # even after a reload, and an old script next to a new one cannot sign in.
+    @app.get("/academy/{asset}")
+    def workbook(asset: str):
+        # Same public samples as file://. Never serve tests, reports or paths outside the lesson folder.
+        if not re.fullmatch(r"[a-z-]+\.(html|js|css|svg)", asset):
+            raise HTTPException(404)
+        path = STATIC.parents[1] / "docs" / "education" / asset
+        if not path.is_file() or path.is_symlink():
+            raise HTTPException(404)
+        return FileResponse(path, headers={"Cache-Control": "no-cache"})
+
+    @app.get("/lac/static/img/prompt-96.png")
+    def workbook_logo():
+        return FileResponse(STATIC / "img" / "prompt-96.png")
+
     app.mount("/ui", StaticFiles(directory=STATIC), name="static")
     return app
 

@@ -2,6 +2,7 @@
 // Live topology (full-screen modal). Reads with GET /api/editor/open on the server the file was opened on, saves only through
 // the file.save_text action (preview → guards → helper/Ansible → verification → audit). Saving never reloads a service: the
 // configuration check and "apply" are separate buttons that run their own actions.
+import { every } from './visible.js';
 import { api } from './api.js';
 import { t, addStrings } from './i18n.js';
 import { h, clear, icon, fmt, toast, cmdLine, shq, modal, confirmBox, copyText } from './ui.js';
@@ -9,6 +10,8 @@ import { runAction } from './actions.js';
 import { pick, MODES, LABELS } from './syntax.js';
 
 addStrings({
+  'ed.unread': ['Current file unknown. Showing the last read and keeping your draft.', '현재 파일 미확인 · 마지막으로 읽은 내용과 작성 중인 편집을 유지합니다.'],
+  'ed.updated': ['External change read from disk', '외부 변경을 디스크에서 다시 읽었습니다'],
   'ed.edit': ['Edit', '편집'], 'ed.stop_edit': ['Read-only', '읽기 전용'], 'ed.save': ['Save', '저장'], 'ed.reload': ['Reload from disk', '디스크에서 다시 불러오기'],
   'ed.undo': ['Undo (Ctrl+Z)', '실행 취소 (Ctrl+Z)'], 'ed.redo': ['Redo (Ctrl+Shift+Z)', '다시 실행 (Ctrl+Shift+Z)'], 'ed.search': ['Find / replace (Ctrl+F)', '찾기 / 바꾸기 (Ctrl+F)'],
   'ed.wrap': ['Wrap long lines', '긴 줄 줄바꿈'], 'ed.indent': ['Indentation', '들여쓰기'], 'ed.tab': ['Tab', '탭'], 'ed.spaces': ['{n} spaces', '공백 {n}칸'],
@@ -182,15 +185,51 @@ export function createEditor({ onOpenPath, onState = () => {}, showFilesLink = f
   const canEdit = () => st.file && !st.file.error && EDITABLE.has(st.file.access.mode);
   const content = () => (st.view ? st.view.state.doc.toString() : '');
 
+  let generation = 0, checking = false, saving = false, diskVersion = null, gone = false;
+  const stopWatching = every(3000, async () => {
+    const f = st.file;
+    if (!f?.version || !st.view || checking || saving || !el.getClientRects().length) return;
+    const current = () => !gone && !document.hidden && f === st.file && !saving && el.getClientRects().length;
+    checking = true;
+    try {
+      const tick = await api.post('/api/editor/watch', { path: f.path }, f.target);
+      if (!current()) return;
+      if (!tick.version || tick.node !== f.node) throw Error();
+      if (tick.version === f.version) {
+        if (diskVersion) { diskVersion = null; st.notice = null; drawNotes(); }
+        return;
+      }
+      if (st.dirty && tick.version === diskVersion) return;
+      const disk = await api.get('/api/editor/open', { path: f.path }, f.target);
+      if (!current()) return;
+      if (disk.content === undefined || disk.node !== f.node) throw Error();
+      if (st.dirty) { conflict(disk); return; }
+      const editing = st.editing;
+      st.file = disk; diskVersion = null;
+      st.check = st.next = null; st.showDiff = false;
+      st.notice = h('span.small', t('ed.updated'));
+      st.editing = editing && canEdit();
+      draw();
+    } catch {
+      if (!current() || diskVersion === 'unread') return;
+      diskVersion = 'unread';
+      st.notice = h('div.guard.warn', t('ed.unread'));
+      drawNotes();
+    } finally { checking = false; }
+  });
+
   async function open(path, target) {
     if (!(await confirmLeave())) return false;
+    const seq = ++generation; st.file = diskVersion = null;
     st.editing = false; st.showDiff = false; st.notice = null; st.check = null; st.next = null;
     clear(head, h('div.ed-loc', h('span.spinner'), ' ', t('ed.loading', { s: path })));
     clear(tool); clear(notes); clear(body); clear(status);
     try {
       const [cm, f] = await Promise.all([loadCM(), api.get('/api/editor/open', { path }, target)]);
+      if (gone || seq !== generation) return false;
       st.cm = cm; st.file = f;
     } catch (e) {
+      if (gone || seq !== generation) return false;
       st.file = null;
       clear(head, h('div.ed-loc', h('code.ed-path', path)));
       clear(body, h('div.empty', icon('alert'), String(e.detail || e.message || e)));
@@ -202,8 +241,15 @@ export function createEditor({ onOpenPath, onState = () => {}, showFilesLink = f
 
   async function reload(keepEditing = false) {
     const f = st.file; if (!f) return;
-    const fresh = await api.get('/api/editor/open', { path: f.path }, f.target);
-    st.file = fresh; st.dirty = false;
+    const before = content();
+    let fresh;
+    try { fresh = await api.get('/api/editor/open', { path: f.path }, f.target); }
+    catch { fresh = null; }
+    if (gone || f !== st.file || content() !== before) return;
+    if (!fresh || (st.view && fresh.content === undefined) || (f.node && fresh.node !== f.node)) {
+      diskVersion = 'unread'; st.notice = h('div.guard.warn', t('ed.unread')); drawNotes(); return;
+    }
+    st.file = fresh; st.dirty = st.showDiff = false; diskVersion = st.notice = null;
     const was = st.editing; st.editing = keepEditing && was && canEdit();
     draw();
   }
@@ -276,7 +322,7 @@ export function createEditor({ onOpenPath, onState = () => {}, showFilesLink = f
       h('div.grp', btn('undo', t('ed.undo'), () => cm.undo(st.view), { disabled: !ok || !st.editing }), btn('redo', t('ed.redo'), () => cm.redo(st.view), { disabled: !ok || !st.editing }),
         btn('search', t('ed.search'), () => cm.openSearchPanel(st.view), { disabled: !ok })),
       h('div.grp', btn('wrap', t('ed.wrap'), () => { st.wrap = !st.wrap; localStorage.setItem('lac.ed.wrap', st.wrap ? '1' : '0'); st.view.dispatch({ effects: st.comp.wrap.reconfigure(st.wrap ? cm.EditorView.lineWrapping : []) }); drawTool(); }, { pressed: st.wrap, disabled: !ok }), sel),
-      h('div.grp', btn('refresh', t('ed.reload'), async () => { if (await confirmLeave()) { st.dirty = false; reload(false); } }),
+      h('div.grp', btn('refresh', t('ed.reload'), async () => { if (await confirmLeave(false)) await reload(false); }),
         f.pre_check && ok ? btn('shieldcheck', t('ed.check'), runPreCheck, { text: true }) : null,
         ok ? btn('diff', t('ed.diff'), () => setDiff(!st.showDiff), { pressed: st.showDiff, text: true, testid: 'ed-diff' }) : null),
       h('div.spacer'),
@@ -338,6 +384,7 @@ export function createEditor({ onOpenPath, onState = () => {}, showFilesLink = f
   function setDiff(on, other) {
     st.showDiff = on;
     const cm = st.cm;
+    body.querySelector('.ed-diffhost')?.remove();
     if (st.diffView) { st.diffView.destroy(); st.diffView = null; }
     st.view.dom.style.display = on ? 'none' : '';
     if (on) {
@@ -367,6 +414,11 @@ export function createEditor({ onOpenPath, onState = () => {}, showFilesLink = f
   }
 
   async function save() {
+    if (saving) return;
+    saving = true;
+    try { await saveCurrent(); } finally { saving = false; }
+  }
+  async function saveCurrent() {
     const f = st.file;
     if (!canEdit() || !st.dirty || !st.view) return;
     const text = content();
@@ -377,14 +429,16 @@ export function createEditor({ onOpenPath, onState = () => {}, showFilesLink = f
       d.el);
     const r = await runAction({ action: 'file.save_text', title: t('ed.save_title', { name: f.stat.name }), iconName: 'save', submitLabel: t('ed.save'),
       intro: t('ed.save_intro', { s: f.server }), extra, target: f.target, fixed: { path: f.path, content: text, expect: f.version, host: f.node } });
-    if (!r) return;
+    if (!r || gone || f !== st.file || text !== content()) return;
     if (r.status === 'success' || r.status === 'no_change') {
       const svc = f.service;
       st.next = r.status === 'success' ? nextSteps(f, svc) : null;
       await reload(true);
       if (st.next) drawNotes();
     } else if (r.status === 'conflict' || /CONFLICT/.test(r.message || '')) {
-      showConflict(text);
+      let disk;
+      try { disk = await api.get('/api/editor/open', { path: f.path }, f.target); } catch { disk = null; }
+      if (!gone && f === st.file) conflict(disk?.node === f.node ? disk : null);
     }
   }
 
@@ -424,27 +478,27 @@ export function createEditor({ onOpenPath, onState = () => {}, showFilesLink = f
       h('details.small', { style: { marginTop: '6px' } }, h('summary', t('ed.cli_verify')), cli.map(c => cmdLine(c, 'edu')))));
   }
 
-  async function showConflict(mine) {
-    const f = st.file;
-    let disk;
-    try { disk = await api.get('/api/editor/open', { path: f.path }, f.target); } catch { disk = null; }
+  function conflict(disk) {
+    diskVersion = disk?.version || 'unread';
+    if (st.showDiff && disk?.content !== undefined) setDiff(true, disk.content);
     st.notice = h('div.guard.confirm', icon('alert'), h('div', { style: { flex: 1 } }, h('b', t('status.conflict')), h('div.small', t('ed.conflict')),
       disk && disk.content !== undefined ? h('div.row', { style: { gap: '6px', marginTop: '8px', flexWrap: 'wrap' } },
         h('button.btn.sm', { onclick: () => setDiff(true, disk.content) }, icon('diff', 'sm'), t('ed.conflict_compare')),
-        h('button.btn.sm', { onclick: async () => { st.dirty = false; st.notice = null; await reload(false); } }, icon('refresh', 'sm'), t('ed.conflict_take_disk')),
-        h('button.btn.sm.primary', { onclick: () => { st.file = { ...disk }; st.notice = null; const keep = mine; draw(); setEditing(true);
+        h('button.btn.sm', { onclick: async () => { await reload(false); } }, icon('refresh', 'sm'), t('ed.conflict_take_disk')),
+        h('button.btn.sm.primary', { onclick: () => { const keep = content(); st.file = { ...disk }; st.notice = diskVersion = null; st.dirty = st.showDiff = false; draw(); setEditing(true);
           st.view.dispatch({ changes: { from: 0, to: st.view.state.doc.length, insert: keep } }); } }, icon('edit', 'sm'), t('ed.conflict_rebase'))) : null));
     drawNotes();
   }
 
-  async function confirmLeave() {
+  async function confirmLeave(discard = true) {
     if (!st.dirty) return true;
     const ok = await confirmBox(t('ed.discard'), t('ed.discard_q', { name: st.file ? st.file.stat.name : '' }), t('ed.discard'), true);
-    if (ok) st.dirty = false;
+    if (ok && discard) st.dirty = false;
     return ok;
   }
 
   function destroy() {
+    gone = true; stopWatching();
     window.removeEventListener('beforeunload', onUnload);
     document.removeEventListener('keydown', onKey);
     document.body.classList.remove('ed-full-open');

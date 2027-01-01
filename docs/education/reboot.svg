@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="410" height="380" viewBox="0 0 410 380">
+  <title>서비스가 실행 중인 서버와 재부팅을 가리키는 화살표</title>
+  <defs>
+    <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r="1.1" fill="#a1cebf"/>
+    </pattern>
+    <g id="unit" stroke="#163f36" stroke-width="3" stroke-linejoin="round">
+      <path fill="#fafffc" d="M0 40 73 0l148 39-73 41Z"/>
+      <path fill="#c6f3df" d="M0 40v37l148 40V80Z"/>
+      <path fill="#52caa0" d="M148 80v37l73-40V39Z"/>
+      <path stroke-linecap="round" d="m164 84 41-22m-41 31 41-22M18 63l47 13"/>
+      <g transform="matrix(1 .27 0 1 0 0)" fill="#168865">
+        <circle cx="107" cy="59" r="5"/><circle cx="125" cy="59" r="5" fill="#f9ce6a"/>
+      </g>
+    </g>
+  </defs>
+  <rect x="20" y="26" width="370" height="326" fill="url(#dots)"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="m49 252 118-65 181 48-118 66Z" fill="#c8e9dd" />
+    <path d="m40 265 190 51 136-75" fill="none" stroke="#68a391" stroke-dasharray="4 6" stroke-width="2"/>
+    <use href="#unit" x="83" y="166"/><use href="#unit" x="83" y="121"/><use href="#unit" x="83" y="76"/>
+    <path fill="none" stroke="#047857" stroke-width="6" d="M99 90a119 119 0 0 1 175-24m-18 1 20 1-2-20M331 197c7 40-13 81-52 101m5-20-8 22 23 3"/>
+    <g fill="#163f36" transform="translate(39 147)">
+      <rect x="3" y="5" width="95" height="74" rx="12"/>
+      <rect width="95" height="74" rx="12" stroke="#163f36" stroke-width="3" fill="#fff"/>
+      <path d="M0 22h95" stroke="#163f36" stroke-width="3"/>
+      <circle cx="13" cy="12" r="3"/><circle cx="23" cy="12" r="3"/><circle cx="33" cy="12" r="3"/>
+      <path d="m24 37 13 11-13 11m21-1h20" fill="none" stroke="#047857" stroke-width="5"/>
+    </g>
+    <path d="M293 84h41a17 17 0 0 1 17 17v34a17 17 0 0 1-17 17h-22l-21 15 2-15a17 17 0 0 1-17-17v-34a17 17 0 0 1 17-17Z" fill="#ffda7f" stroke="#163f36" stroke-width="3"/>
+    <path fill="none" d="M302 109c1-17 27-14 23 1-2 7-13 7-13 14" stroke="#163f36" stroke-width="6"/>
+    <circle cx="312" cy="136" r="3.6" fill="#163f36"/>
+    <path stroke="#047857" stroke-width="3" d="M53 85v18m-9-9h18m274 180v16m-8-8h16M92 300v12m-6-6h12"/>
+  </g>
+</svg>

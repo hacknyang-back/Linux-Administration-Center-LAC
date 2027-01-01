@@ -11,6 +11,7 @@ addStrings({
   'logs.unknown': ['unknown (lastb could not be read)', '알 수 없음 (lastb 를 읽지 못함)'], 'logs.last_failed': ['last could not read the login records', 'last 가 로그인 기록을 읽지 못했습니다'],
   'logs.logins_help': ['last reads /var/log/wtmp (logins, reboots; "crash"/"down" = the system went away while logged in), lastb reads /var/log/btmp (failed logins, root only). Many failures from one address usually mean password guessing over SSH.',
     'last 는 /var/log/wtmp (로그인, 재부팅. "crash"/"down" = 로그인 중 시스템이 꺼짐), lastb 는 /var/log/btmp (로그인 실패, root 만) 를 읽습니다. 한 주소에서 실패가 많으면 보통 SSH 비밀번호 대입 공격입니다.'],
+  'logs.unknown': ['Journal unavailable · previous results are not current', '저널 조회 실패 · 이전 결과는 현재 값이 아닙니다'],
   'logs.desc': ['The systemd journal (journalctl) and classic text logs under /var/log. Filters map 1:1 to journalctl options shown below.', 'systemd 저널(journalctl)과 /var/log 의 텍스트 로그입니다. 필터는 아래 표시된 journalctl 옵션과 1:1 로 대응합니다.'],
   'logs.journal': ['Journal', '저널'], 'logs.files': ['Log files', '로그 파일'], 'logs.unit': ['Service (unit)', '서비스 (유닛)'], 'logs.priority': ['Severity (and worse)', '심각도 (이상)'],
   'logs.since': ['Since', '시작'], 'logs.until': ['Until', '종료'], 'logs.text': ['Text (regex)', '텍스트 (정규식)'], 'logs.lines': ['Lines', '줄 수'], 'logs.kernel': ['Kernel only (-k)', '커널만 (-k)'],
@@ -65,6 +66,7 @@ export async function render(root, ctx) {
   }
 
   function journal() {
+    let seq = 0;
     const out = h('div');
     const cmd = h('div');
     const dl = h('datalist#unitlist', units.map(u => h('option', { value: u })));
@@ -93,7 +95,13 @@ export async function render(root, ctx) {
     clear(body, h('div.card', bar, cmd, table.el), out);
     async function load() {
       try {
+        const n = ++seq;
         const d = await api.get('/api/logs', f);
+        if (n !== seq) return;
+        if (d.returncode !== 0) {
+          clear(cmd, h('div.guard.warn', t('logs.unknown'), ' · exit ', d.returncode, ' ', d.stderr));
+          return;
+        }
         table.setRows(d.entries.map((e, k) => ({ ...e, k })));
         clear(cmd, h('div', { style: { padding: '8px 12px 0' } }, cmdLine(d.command.map(shq).join(' '))));
         if (d.stderr && !d.entries.length) toast('journalctl', d.stderr, 'warn');

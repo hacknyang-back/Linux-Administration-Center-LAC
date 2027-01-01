@@ -40,6 +40,7 @@ add({
   'nav.network': ['Network', '네트워크'], 'nav.firewall': ['Firewall', '방화벽'], 'nav.processes': ['Processes & Ports', '프로세스와 포트'], 'nav.services': ['Services', '서비스'], 'nav.sysconf': ['Kernel parameters (advanced)', '커널 파라미터 (고급)'],
   'nav.logs': ['Logs', '로그'], 'nav.packages': ['Packages', '패키지'], 'nav.scheduler': ['Scheduler', '작업 스케줄러'], 'nav.storage': ['Storage', '스토리지'],
   'nav.encryption': ['Encryption', '암호화'], 'nav.compression': ['Compression', '압축'], 'nav.backup': ['Backup', '백업'], 'nav.integrity': ['Integrity', '무결성'],
+  'nav.academy': ['Prompt Academy', '프롬프트냥 수업'],
   'nav.guide': ['Command Guide', '명령어 가이드'], 'nav.audit': ['Audit & History', '감사 이력'], 'nav.security': ['Security & Trust', '보안·신뢰'], 'nav.terminal': ['Web Terminal', '웹 터미널'], 'nav.settings': ['Settings', '설정'],
   // ---- helper
   helper_ok: ['Privileged helper ready', '권한 헬퍼 준비됨'], helper_ok_tip: ['Root-owned LAC helper is installed and matches this version.', 'root 소유 LAC 헬퍼가 설치되어 있고 현재 버전과 일치합니다.'],

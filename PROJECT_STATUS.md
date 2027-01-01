@@ -3,7 +3,13 @@
 이 문서는 **지금의 상태와, 그 상태에 이르기까지의 영역별 상태표**다. 전체 흐름은 [개발 역사](docs/DEVELOPMENT_JOURNEY.md), 작업 이유와 결정은 [DEV_LOG.md](DEV_LOG.md),
 버전별 변경은 [CHANGELOG.md](CHANGELOG.md), 검증 결과는 [VERIFICATION.md](VERIFICATION.md).
 
-**Current release: v1.3.1 (2026-12-26)** — the mascot is the same cat as on the home page. Pictures only: `lac/core`, the root helper, dependencies and data are those of v1.3.0.
+## v1.4.0 · 2027-01-02
+
+- **운영 화면**에서 교재 01~09로 연결한다. 선택한 서버에서 관찰만 하고 대상별로 탭 메모리에 비교를 남긴다. 서비스와 파일 편집기의 외부 변경을 읽는다. 기존 작업 실행·승인·검증·감사·root 헬퍼 경로를 유지한다.
+- **강사용** [진행표](docs/education/CLASSROOM.md), [수업 화면](docs/screenshots/v1.4.0/academy.png), [설치](docs/INSTALLATION.md), [복구](docs/UPGRADE.md)가 있다. [확인 범위](docs/education/VERIFICATION.md)와 [성능](docs/education/PERFORMANCE.md)은 버전별로 구분한다.
+- **남은 확인**은 허용된 별도 원격 노드에서의 교차 검증, 실제 학생 설명·교실 장비, [보안 미실시 항목](docs/SECURITY_AND_TRUST.md)이다.
+
+**Previous release: v1.3.1 (2026-12-26)** — the mascot is the same cat as on the home page. Pictures only: `lac/core`, the root helper, dependencies and data are those of v1.3.0.
 Scope: [CHANGELOG.md](CHANGELOG.md) [1.3.1]; evidence: [VERIFICATION.md](VERIFICATION.md) "v1.3.1 release".
 
 **Previous release: v1.3.0 (2026-12-25)** — a security review of seven areas with its corrections ([docs/SECURITY_LESSONS.md](docs/SECURITY_LESSONS.md)), and the four designs of the

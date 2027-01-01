@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; img-src 'self' file:; base-uri 'none'; form-action 'none'">
+  <title>프로세스·서비스·포트 · LAC Prompt Academy</title>
+  <link rel="stylesheet" href="lesson.css">
+  <script defer src="academy.js"></script>
+  <script defer src="workbook.js"></script>
+  <script defer src="cases.js"></script>
+  <script defer src="process-rules.js"></script>
+  <script defer src="processes.js"></script>
+</head>
+<body>
+  <header><div class="wrap bar">
+    <a class="brand" href="index.html"><img src="../../lac/static/img/prompt-96.png" alt="Prompt" width="44" height="44">
+      <span>HackNyang <b>LAC</b></span><span class="academy">Prompt Academy</span></a>
+    <div class="row tools"><a href="permissions.html">03 사용자와 권한</a><button id="print">관찰지 인쇄</button>
+      <a href="teacher.html#processes" target="_blank" rel="noopener">강사용 안내 ↗</a></div>
+  </div></header>
+  <main class="wrap">
+    <p role="alert" id="warning">수업 자료를 읽는 중입니다. 필요한 파일이 없으면 판정은 보류됩니다.</p>
+    <section id="start" class="cover">
+      <div class="intro">
+        <div class="eyebrow"><span class="dash"></span>리눅스 관리 실습　/　04 프로세스·서비스·포트</div>
+        <h1>포트가 <em>수신 대기</em> 중이면<br>웹 페이지도 열릴까요?</h1>
+        <fieldset><legend>먼저 내 예상을 골라 보세요.</legend>
+          <div class="row predictions">
+            <label><input type="radio" name="guess">열릴 거예요</label>
+            <label><input type="radio" name="guess">더 확인할래요</label>
+          </div>
+        </fieldset>
+        <div class="row"><button class="primary" data-open="read">수업 시작 →</button><button data-open="mine">직접 관찰</button></div>
+        <p role="alert" id="required"></p>
+      </div>
+      <div class="art">
+        <svg class="disk" viewBox="0 0 320 260" role="img" aria-label="서버와 웹 브라우저 사이에 요청과 응답이 오가는 개념도">
+          <g stroke-width="3">
+            <path class="shell" d="M35 64l21-27h107l18 27v64H35Z"/>
+            <rect class="surface" x="35" y="64" width="146" height="43" rx="9"/>
+            <rect class="surface" x="35" y="107" width="146" height="43" rx="9"/>
+            <path d="M55 85h43M55 128h43M139 86h3m15 0h3m-21 42h3m15 0h3" stroke-width="5"/>
+            <rect class="surface" x="128" y="126" width="155" height="95" rx="9"/>
+            <path d="M129 152h153M144 139h2m10 0h2m10 0h2M204 78h28q14 0 14 14v16m-11-11 11 11 11-11M106 193H80q-12 0-12-12v-14m-10 10 10-10 10 10"/>
+            <circle cx="206" cy="186" r="23" fill="#ffda7f"/>
+            <path d="M199 180a7 7 0 1 1 10 6q-3 1-3 4m0 6v1" stroke-width="4"/>
+            <path d="M274 39v20m-10-10h20M42 202v18m-9-9h18"/>
+          </g>
+        </svg>
+      </div>
+    </section>
+    <nav id="nav" class="row" hidden aria-label="프로세스·서비스·포트 수업 단계">
+      <button data-open="start">처음</button><button data-open="read">01 기록 읽기</button>
+      <button data-open="mine">직접 관찰</button><button data-open="lab">02 변화 따라가기</button>
+      <button data-open="diagnose">03 근거 구분</button><button data-open="test">04 독립 퀴즈</button>
+      <button data-open="talk">05 30초 설명</button>
+    </nav>
+    <section id="read" hidden>
+      <div class="eyebrow">실측 기록 · Ubuntu 22.04.5 · 2026-12-31 · 로컬 임시 실습</div>
+      <h2>같은 요청을 두 번 보냈습니다. 무엇이 바뀌었나요?</h2>
+      <p>실행 중인 프로그램 한 개가 프로세스이고 그 번호가 PID입니다. 이 실습에서는 한 프로세스가 같은 포트 번호로 TCP와 UDP 소켓을 열었습니다. 소켓은 프로그램이 통신할 때 쓰는 접점입니다.</p>
+      <div class="panel">
+        <h3>같은 PID · 같은 TCP 포트 · 같은 경로 · 예상한 HTTP 상태 코드 200</h3>
+        <div class="facts">
+          <div><b>파일을 만들기 전</b><code>TCP LISTEN</code><p class="attention">GET 요청의 실제 응답　<strong>404</strong></p></div>
+          <div><b>파일을 만든 뒤</b><code>TCP LISTEN</code><p class="note">GET 요청의 실제 응답　<strong>200</strong></p></div>
+        </div>
+        <p>TCP의 LISTEN은 연결 요청을 기다린다는 뜻입니다. HTTP는 웹 요청과 응답을 주고받는 규칙입니다. 여기서는 GET으로 파일을 요청했습니다. 404도 서버가 보낸 응답입니다. 요청한 파일은 두 번째 관찰 때만 제공됐습니다.</p>
+        <small>인터넷을 사용하지 않고 자기 호스트 안에서 확인했습니다. 프로그램은 임시 폴더의 실습 파일만 제공했고 응답 코드만 비교했습니다. 이 기록은 LAC 운영 서비스의 점검 결과가 아닙니다.</small>
+        <div id="httpCheck"></div>
+      </div>
+      <details><summary>서비스와 프로세스의 상태는 어떻게 다른가요? · 별도의 실측 기록</summary>
+        <p>systemd는 유닛이라는 단위로 서비스를 관리합니다. 별도로 읽은 cron.service는 <code>loaded</code>, <code>active/running</code>이었고 주 PID(MainPID)가 양수였습니다. 그 PID를 ps에서 찾으니 명령은 cron이고 STAT는 <code>Ss</code>였습니다. 다시 읽은 주 PID도 같았습니다.</p>
+        <p>대문자 S는 이벤트를 기다리는 잠들어 있는 상태이고 소문자 s는 세션 리더를 나타냅니다. systemd에서 실행 중인 서비스의 프로세스도 관찰 순간에는 기다릴 수 있습니다. 이 cron 관찰에는 포트나 HTTP를 연결하지 않습니다.</p>
+      </details>
+      <div class="row"><button class="primary" data-open="lab">관찰 시점 바꾸기 →</button><button data-open="mine">터미널과 LAC 대조</button></div>
+    </section>
+    <section id="mine" hidden>
+      <div class="eyebrow">내 관찰 · 같은 실습 서버와 대상만</div>
+      <h2>명령과 LAC에서 같은 대상을 찾으세요.</h2>
+      <p>강사가 허용한 실습 대상 하나를 고릅니다. 명령의 한글 자리표시는 확인한 숫자로 교체하세요. PID, 주소, 포트, 계정, 명령 인자와 로그 원문은 교재에 적지 마세요. 실습 환경이 없으면 기록 읽기로 돌아가세요.</p>
+      <div class="split">
+        <div class="panel">
+          <h3>① 서비스와 주 PID</h3>
+          <pre>systemctl show cron.service --no-pager -p Id -p LoadState -p ActiveState -p SubState -p MainPID</pre>
+          <p>cron.service는 예시입니다. 웹 실습은 별도로 승인된 해당 유닛으로 바꾸세요. 정의를 읽었는지 확인하고 MainPID가 양수일 때만 다음 단계에서 그 번호를 찾습니다.</p>
+          <p><b>시스템 → 서비스(Services)</b> → 새로고침 → 유닛 검색 → 상세에서 활성 상태와 주 PID를 대조하세요. MainPID가 0이면 화면에 —로 표시됩니다.</p>
+        </div>
+        <div class="panel">
+          <h3>② 프로세스와 명령</h3>
+          <pre>ps -p 대상PID -o pid,ppid,stat,comm</pre>
+          <p>PID와 명령을 먼저 비교하세요. PPID는 부모 번호, STAT는 순간 상태입니다. 번호가 재사용될 수 있으니 시점도 봅니다.</p>
+          <p><b>시스템 → 프로세스와 포트(Processes &amp; Ports)</b> → 프로세스 → 새로고침 → PID로 검색하고 명령을 읽습니다. 행을 열면 부모와 유닛(cgroup 기준)을 볼 수 있습니다. 목록에 STAT 전용 열은 없습니다.</p>
+        </div>
+        <div class="panel">
+          <h3>③ 소켓 · 승인된 번호 하나만</h3>
+          <pre>ss -H -tulpn 'sport = :포트번호'</pre>
+          <p>프로토콜, 상태, 로컬 주소와 포트, 표시된 소유 PID를 읽습니다. <b>프로세스와 포트 → 수신 대기 포트(Listening ports)</b> → 새로고침 → 같은 번호에서 각각 대조하세요. 연결(Connections) 탭은 이미 맺어진 연결을 다룹니다.</p>
+          <p>소유자가 안 보이면 권한과 조회 범위를 확인합니다. 서비스 상세의 포트는 주 PID와 상태 트리에서 찾은 PID로 연결한 값이라 누락될 수 있습니다. 종료·우선순위·서비스 변경은 하지 않습니다.</p>
+        </div>
+        <div class="panel">
+          <h3>④ 응답과 ⑤ 외부 접근</h3>
+          <p>강사가 준비한 상태 변화를 일으키지 않는 루프백 HTTP GET만 사용하세요. 아래는 형식입니다. 승인된 로컬 URL이 없으면 실행을 건너뜁니다.</p>
+          <pre>curl -q --noproxy '*' --max-time 3 -sS -o /dev/null -w '%{http_code}\n' '승인한 로컬 HTTP URL'</pre>
+          <p>예상한 코드와 실제 코드를 대조합니다. 000은 HTTP 응답 코드로 해석하지 않습니다. 로컬 응답과 외부 도달 여부는 이 두 LAC 메뉴에서 판정할 수 없습니다. 외부는 별도 승인된 위치의 기록이 있을 때만 확인합니다.</p>
+        </div>
+      </div>
+      <div id="processPairs"></div>
+      <p>표의 일치는 선택한 범주에만 해당합니다. 다른 프로토콜·주소·포트를 섞지 마세요. 표에 없는 상태는 미확인으로 두세요.</p>
+      <button data-open="lab" class="primary">실측 변화 따라가기 →</button>
+    </section>
+    <section id="lab" hidden>
+      <div class="eyebrow">실측 기록 4단계 · 2026-12-31 · 로컬 임시 실습</div>
+      <h2>TCP 소켓을 닫으면 프로세스도 사라질까요?</h2>
+      <p>관찰 시점을 차례로 선택하세요. 같은 PID와 포트 번호를 따라갑니다. 교재에서 새 명령을 실행하지 않습니다.</p>
+      <div class="panel">
+        <div class="timeline" role="group" aria-label="관찰 시점">
+          <button data-moment="0">1　파일 없음</button><button data-moment="1">2　파일 생성</button>
+          <button data-moment="2">3　TCP 종료</button><button data-moment="3">4　UDP 종료</button>
+        </div>
+        <div id="reading" role="status"></div>
+        <small>ps로 자기 PID를, ss로 실습 주소·번호의 소켓을 대조했습니다. LAC의 parse_ss가 읽은 상태와 소유 PID를 확인했습니다. 이 프로그램은 임시로 직접 실행했습니다. 유닛 상태와 외부 접근은 미확인입니다.</small>
+      </div>
+      <div class="panel">
+        <h3>같은 번호에 서로 다른 프로토콜</h3>
+        <p>TCP는 연결을 맺습니다. UDP는 연결을 맺지 않고도 메시지를 주고받을 수 있습니다. 이 실습의 UDP 소켓은 특정 상대에 연결되지 않아 UNCONN으로 보였습니다. UDP 메시지 처리 여부까지 확인하지는 않았습니다.</p>
+        <div id="socketCheck"></div>
+      </div>
+      <button data-open="diagnose" class="primary">근거를 하나씩 바꿔 보기 →</button>
+    </section>
+    <section id="diagnose" hidden>
+      <div class="eyebrow">개념 실험 · 조건 선택 · 실제 통신 없음</div>
+      <h2>다섯 가지 근거로 어디까지 말할 수 있나요?</h2>
+      <p>‘대기만 확인’에서 로컬 응답을 바꿔 보세요. 외부 접근에 관한 결론도 달라졌나요? 다섯 조건은 각각 독립해서 읽습니다. 값이 서로 어긋나면 관찰 대상과 시점을 다시 확인하세요.</p>
+      <div class="panel">
+        <div class="row presets">
+          <button data-set="listen">대기만 확인</button><button data-set="local">로컬 성공</button>
+          <button data-set="timeout">외부 시간 초과</button><button data-set="mismatch">다른 서버</button>
+        </div>
+        <div id="evidenceBoard"></div>
+        <div id="limit" role="status"></div>
+      </div>
+      <details><summary>대표 오답 · 서비스가 실행 중이면 같은 PID가 모든 포트를 갖는다?</summary>
+        <p>주 프로세스 외에 작업자나 자식 프로세스가 소켓을 맡기도 합니다. systemd의 소켓 유닛이 먼저 대기하다 요청에 맞춰 서비스를 시작할 수도 있습니다. ss의 소유 PID, 유닛과 프로세스를 묶는 cgroup, 서비스 상세를 같은 시점에 대조하세요.</p>
+        <p>루프백은 자기 호스트 안에서 통신하는 주소입니다. 와일드카드는 해당 주소 계열의 여러 로컬 주소에서 받을 수 있는 바인딩입니다. 둘 다 외부 사용자의 실제 접속 결과를 알려 주지는 않습니다.</p>
+      </details>
+      <button data-open="test" class="primary">독립 퀴즈 →</button>
+    </section>
+    <section id="test" hidden>
+      <div id="caseTitle" class="eyebrow"></div>
+      <h2>관찰한 값으로 결론을 뒷받침할 수 있나요?</h2>
+      <small>여기에 적힌 관찰만 사용하세요. 관찰하지 않은 단계의 성공이나 실패를 가정하지 않습니다.</small>
+      <div id="question" tabindex="-1"></div>
+      <form id="testForm" class="panel">
+        <div id="answers"></div>
+        <p>처음 보는 조건에서 첫 시도만 독립 확인으로 기록합니다. 오답이나 해설을 본 문제는 복습으로 남습니다.</p>
+        <div class="row"><button class="primary" type="submit" id="grade">판정하기</button><button type="button" id="hint">해설 보기 · 연습 전환</button></div>
+      </form>
+      <div id="feedback" tabindex="-1" role="status"></div>
+      <div class="row"><button id="another">다른 조건</button><button data-open="talk">30초 설명 →</button></div>
+    </section>
+    <section id="talk" hidden>
+      <div class="eyebrow">면접 연습 · 입력은 저장하지 않습니다</div>
+      <h2>수신 대기 포트가 보이면 외부 사용자가 웹 페이지를 열 수 있나요?</h2>
+      <div id="recap"></div>
+      <p>위 조건을 골랐다면 그 동작부터 설명하세요. 내 관찰을 쓴다면 주소와 실제 번호는 빼세요.</p>
+      <label>무엇을 관찰했나요? 명령과 화면에서 어느 값이 근거인가요?
+        <textarea rows="3" autocomplete="off"></textarea></label>
+      <label>어느 범위까지 확인했나요? 아직 모르는 점과 다음 확인 방법은 무엇인가요?
+        <textarea rows="3" autocomplete="off"></textarea></label>
+      <button data-open="test">퀴즈로 돌아가기</button>
+    </section>
+    <footer><span id="progress"></span><a href="index.html">01 서비스</a><a href="storage.html">02 저장소</a><a href="permissions.html">03 사용자와 권한</a><a href="network.html">05 인터페이스와 주소 →</a><span>익명 자기기록 · 공식 성적 아님</span></footer>
+  </main>
+  <article id="sheet">
+    <h1>프로세스·서비스·포트 관찰지 <small>HackNyang LAC · Prompt Academy</small></h1>
+    <h2>포트가 수신 대기 중이면 웹 페이지도 열릴까?</h2>
+    <p>내 예상 □ 열릴 것이다　□ 더 확인해야 한다</p>
+    <p>□ 내 관찰　□ 실측 기록　□ 수업용 조건　/　같은 대상·시점 □ 예　□ 아니요　□ 미확인</p>
+    <p>주소, 계정, 번호와 원문을 옮기지 마세요. 상태와 일치 여부만 적으세요.</p>
+    <pre>systemctl show cron.service -p ActiveState -p SubState -p MainPID
+ps -p 대상PID -o pid,ppid,stat,comm
+ss -H -tulpn 'sport = :포트번호'</pre>
+    <p>예시는 허용된 대상에 맞추세요. 서로 다른 프로그램의 기록은 분리합니다.</p>
+    <table><thead><tr><th>확인할 곳</th><th>터미널</th><th>LAC 또는 추가 근거</th></tr></thead><tbody>
+      <tr><th>유닛과 주 PID</th><td></td><td></td></tr>
+      <tr><th>프로세스와 명령</th><td></td><td></td></tr>
+      <tr><th>소켓 상태와 주인</th><td></td><td></td></tr>
+      <tr><th>로컬 요청과 응답</th><td></td><td></td></tr>
+      <tr><th>외부 관찰 여부</th><td></td><td></td></tr>
+    </tbody></table>
+    <p>두 관찰에서 같은 값과 달라진 값은?</p><hr>
+    <p>어떤 단계에서 추가 확인이 필요한가요?</p><hr>
+    <h3>30초 설명</h3>
+    <p>확인한 범위와 현재 근거로 확정할 수 없는 점은 무엇인가요?</p><hr><hr>
+  </article>
+</body>
+</html>

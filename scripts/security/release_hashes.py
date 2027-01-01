@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Security Assurance area 08: SHA-256 of the release file set, tied to a Git commit.
 
-Release set = every Git-tracked file at HEAD except docs/ and top-level *.md (documentation and the evidence itself
+Release set = every Git-tracked file at HEAD including lesson assets, except other docs/ and Markdown (documentation and the evidence itself
 change after the assessment; the program must not). Writes docs/security-evidence/SHA256SUMS and prints the lac/
 fingerprint that the Security & Trust Center compares with the running build.
   .venv/bin/python scripts/security/release_hashes.py            # write SHA256SUMS for HEAD (working tree must be clean for that set)
@@ -21,7 +21,7 @@ SUMS = ROOT / "docs" / "security-evidence" / "SHA256SUMS"
 
 def release_files() -> list[str]:
     out = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True).stdout.decode()
-    return sorted(f for f in out.split("\0") if f and not f.startswith("docs/") and not ("/" not in f and f.endswith(".md"))
+    return sorted(f for f in out.split("\0") if f and (not f.startswith("docs/") or f.startswith("docs/education/")) and not f.endswith(".md")
                   and not (ROOT / f).is_symlink())
 
 

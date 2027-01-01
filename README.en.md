@@ -5,7 +5,7 @@
   <p>Manage real Linux servers from the browser, and see the <b>real command, result and system structure</b> behind every action.</p>
   <p>English · <a href="README.md">한국어</a></p>
   <p>
-    <img src="https://img.shields.io/badge/version-1.3.1-3EC08A" alt="version 1.3.1">
+    <img src="https://img.shields.io/badge/version-1.4.0-3EC08A" alt="version 1.4.0">
     <img src="https://img.shields.io/badge/Ubuntu-22.04_LTS-E95420?logo=ubuntu&logoColor=white" alt="Ubuntu 22.04 LTS">
     <img src="https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white" alt="Python 3.10">
     <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache License 2.0">
@@ -26,6 +26,12 @@ Like Cockpit or Windows Admin Center, LAC manages a server from the browser. The
 | **While reading** | What a file says, what is running now and what could not be checked are kept apart. An unread value is "unknown", never 0 or "none". |
 
 Change something in a terminal with `useradd`, `mdadm` or `systemctl` and LAC shows it on the next read. That is why it works in a classroom; LAC is not a simulator — it changes real servers.
+
+## Prompt Academy lessons 01–09
+
+**Both readings say active. What proves a new invocation?** In a signed-in session choose a lab server and open **Prompt Academy** from the navigation or service details. Match the unit, port and path to the lab. Capture the baseline, let the learner work in a separate terminal, then read again and freeze the comparison. Check boot ID, InvocationID, start time, workers, listeners and journal together. Only opt in to repeated loopback GETs on safe lab endpoints. The two samples cannot establish downtime, the actor or external reachability.
+
+The bilingual view links services, storage, permissions, processes, interfaces, routes, name resolution, logs and a three-minute incident report. Projector mode enlarges the view and closes explanations. Keep the Korean [offline workbook and A4 sheets](docs/education/README.md) for practice. The browser retains anonymous quiz milestones. Notes disappear on leaving the lesson. See the [sample screen](docs/screenshots/v1.4.0/academy.png), [instructor guide](docs/education/CLASSROOM.md), [checks](docs/education/VERIFICATION.md) and [timings](docs/education/PERFORMANCE.md).
 
 ## Screens
 
@@ -152,6 +158,7 @@ LAC began on 2026-12-04 with one brief: manage a real Linux system from the brow
 | **12-23** **v1.2.4** | security update: GPG on managed servers without root, bounded output of servers, root helper must be reinstalled | [verification record](VERIFICATION.md), [v1.2.4](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.2.4) |
 | **12-25** **v1.3.0** | security review of seven areas, four shared designs next to Orbit, root helper must be reinstalled | [verification record](VERIFICATION.md), [v1.3.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.0) |
 | **12-26** **v1.3.1** | the mascot is the same cat as on the home page; nothing else changed | [verification record](VERIFICATION.md), [v1.3.1](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.1) |
+| **01-02** **v1.4.0** | Live lessons, external edits and conflict comparison, nine individual checks | [verification](docs/education/VERIFICATION.md) |
 
 **Next**: fixes from the classroom (ongoing), then [use on two real Ubuntu 22.04 machines with real services](docs/TO_VERIFY.md) (planned for February and March 2027), then a new assessment of the 10 security areas, then Phase 6 Docker (planned only). See the [roadmap (Korean)](docs/DEVELOPMENT_JOURNEY.md#11-로드맵-2026-12-26).
 
@@ -161,15 +168,15 @@ Goals, implementation, problems solved, verification and sources for each stage:
 
 Supported: **Ubuntu 22.04 LTS (x86_64)**, a normal account with sudo.
 
-The current release is **[v1.3.1](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.3.1)**. On a new Ubuntu, run this from top to bottom.
+The current release is **[v1.4.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.4.0)**. On a new Ubuntu, run this from top to bottom.
 
 ```bash
 # 1. base packages
 sudo apt update && sudo apt install -y wget python3-venv openssh-client
 
-# 2. download and check ("lac-1.3.1.tar.gz: OK")
+# 2. download and check ("lac-1.4.0.tar.gz: OK")
 mkdir -p ~/lac && cd ~/lac
-V=1.3.1
+V=1.4.0
 wget https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v$V/lac-$V.tar.gz
 wget https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v$V/SHA256SUMS
 sha256sum -c SHA256SUMS && tar xzf lac-$V.tar.gz && cd lac-$V
@@ -187,7 +194,7 @@ sudo loginctl enable-linger $USER
 
 Then open **http://127.0.0.1:18710** and create the administrator (there is no default password). It asks for a set-up code, which `./run.sh setup-code` in the LAC folder shows; the code keeps other accounts of the server from becoming the administrator first. LAC listens on `127.0.0.1` only, so the server's IP address does not answer (by design; no firewall port to open). From another computer, keep `ssh -N -L 18710:127.0.0.1:18710 USER@HOST` running (same port on both sides; the server needs `openssh-server`) and open the same address there. Up to v1.1.0 the default port is 8000.
 
-- **Upgrading from v1.2.0 or newer**: run `./run.sh update` in the folder you use now (it installs the latest release). Then run the `setup-privileged.sh` command it prints at the end.
+- **Upgrading from v1.2.0 or newer**: run `./run.sh update` in the folder you use now (it installs the latest release). The helper stays the same on upgrades from 1.3.0 or 1.3.1. For older versions run the printed `setup-privileged.sh` command. Back up first with `./run.sh backup`. Run `./run.sh rollback` from the new folder to return to the previous install. See [upgrade and recovery](docs/UPGRADE.md).
 - **Upgrading from v1.1.0 or older**: `LAC_PORT=18710 ./run.sh update`. The default port moved from 8000 to 18710; without `LAC_PORT` the health check fails and the update rolls itself back (the database is restored). Then reinstall the helper as it tells you, and point SSH tunnels and Tailscale Serve at 18710 — [upgrade guide](docs/UPGRADE.md)
 - Registering remote servers (compare the host-key fingerprint, then test): [installation, section 7](docs/INSTALLATION.md#7-관리-대상-서버-연결-lac-설치-불필요)
 
@@ -208,7 +215,7 @@ For v1.1.0: 6 of 10 areas pass, 1 needs a retest and 3 were not run (DAST, malwa
 
 - Manager and managed servers: **Ubuntu 22.04**. Other releases and distributions are not claimed.
 - Real remote verification used one node ([record](docs/REMOTE_NODE_VERIFICATION.md)). Set-ups that need several machines (DNS secondary, NFS/Samba clients, MariaDB replication) are unverified.
-- On an Ubuntu 22.04.5 virtual machine a new installation (v1.2.3), the update to v1.2.4, reinstalling the root helper, rollback and the start at boot after a reboot were checked (2026-12-23), and the update to v1.3.0, the helper, the pages in a browser and the automatic rollback of the firewall (2026-12-25). A physical server and two separate machines were not ([what was checked with which version, Korean](docs/INSTALLATION.md#ubuntu-2204-에서-확인한-것)). The 10 security areas were assessed on v1.1.0.
+- On an Ubuntu 22.04.5 virtual machine a new installation (v1.2.3), the update to v1.2.4, reinstalling the root helper, rollback and the start at boot after a reboot were checked (2026-12-23), and the update to v1.3.0, the helper, the pages in a browser and the automatic rollback of the firewall (2026-12-25). A physical server and two separate machines were not ([what was checked with which version, Korean](docs/INSTALLATION.md#ubuntu-2204-에서-확인한-것)). See the [v1.4.0 security assessment](docs/SECURITY_AND_TRUST.md), including the checks that were not run.
 - Not measured for v1.1.0: automatic recovery of a firewall rule that cuts SSH (it was measured during development on 2026-12-09), changes to the management NIC/DNS/default route, full package upgrade. Whether server settings (fstab, sysctl …) persist across a reboot, and physical disks, were never checked.
 - Service configuration is syntax-checked **after** saving (before saving: JSON, YAML and systemd units only). Tomcat has no per-application stop.
 - One administrator account model, no role-based access control, no built-in HTTPS. Use an SSH tunnel or [Tailscale Serve](docs/PHASE5_TAILSCALE.md).
