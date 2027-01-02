@@ -1,3 +1,42 @@
+# HackNyang LAC · Prompt
+
+**Trace a service restart through logs and execution IDs.**
+
+[Download v1.4.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.4.0)　·　Ubuntu　·　[한국어](README.md)
+
+**Quick start**　Extract the archive, check the required privileges, run install.sh and verify with run.sh status.
+
+Compare start times and responses in the nine lessons. Explain how a service can stay active while its process changes.
+
+<p align="center"><img src="docs/screenshots/v1.4.0/academy.png" width="620" alt="HackNyang LAC · Prompt — Trace a service restart through logs and execution IDs."></p>
+
+<details>
+<summary><strong>Files and SHA-256</strong></summary>
+
+#### [v1.4.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.4.0) · 2027-01-01 UTC
+
+- [lac-1.4.0.tar.gz](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v1.4.0/lac-1.4.0.tar.gz)  
+  SHA-256 `256a22c6a693f51aebb796c665a6712beb4b4b1f244fd56143008f8a290b60b3`
+
+[SHA256SUMS](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v1.4.0/SHA256SUMS)
+
+Before launch, compare your file’s SHA-256 with the matching value above.
+
+</details>
+
+<details>
+<summary><strong>Test results, limitations and development history</strong></summary>
+
+72 teaching checks and 1,522 operational checks passed with nginx and same-host SSH. Cross-host latency and student outcomes remain untested.
+
+[Setup & usage](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/blob/90d3e4be37e0f03fa085b58a89450b90b26e73f40e975c58cd78d41e015002df/README.md) · [Tests](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/blob/90d3e4be37e0f03fa085b58a89450b90b26e73f40e975c58cd78d41e015002df/VERIFICATION.md) · [History](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/blob/90d3e4be37e0f03fa085b58a89450b90b26e73f40e975c58cd78d41e015002df/CHANGELOG.md) · [Roadmap & gaps](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/blob/90d3e4be37e0f03fa085b58a89450b90b26e73f40e975c58cd78d41e015002df/docs/education/ROADMAP.md)
+
+</details>
+
+---
+
+> **Full guide and project history**
+
 <div align="center">
   <img src="docs/brand/prompt.png" width="132" alt="Prompt, the cat of HackNyang LAC: at a desk with a laptop, green goggles showing &gt;_">
   <h1>HackNyang LAC</h1>
