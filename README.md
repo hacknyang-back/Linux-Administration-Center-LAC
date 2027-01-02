@@ -1,3 +1,42 @@
+# HackNyang LAC · Prompt · 프롬프트
+
+**서비스가 재시작됐는지 로그와 실행 ID로 확인합니다.**
+
+[다운로드 v1.4.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.4.0)　·　Ubuntu　·　[English](README.en.md)
+
+**빠른 시작**　압축을 풀고 설치 안내의 권한 조건을 확인한 뒤 install.sh로 설치하고 run.sh status로 확인합니다.
+
+실습 서버에서 변경 전후의 시작 시각과 응답을 비교하세요. 9개 수업에서 같은 active 표시 뒤에 다른 프로세스가 있는 이유를 설명합니다.
+
+<p align="center"><img src="docs/screenshots/v1.4.0/academy.png" width="620" alt="HackNyang LAC · Prompt · 프롬프트 — 서비스가 재시작됐는지 로그와 실행 ID로 확인합니다."></p>
+
+<details>
+<summary><strong>설치 파일과 SHA-256</strong></summary>
+
+#### [v1.4.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.4.0) · 2027-01-01 UTC
+
+- [lac-1.4.0.tar.gz](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v1.4.0/lac-1.4.0.tar.gz)  
+  SHA-256 `256a22c6a693f51aebb796c665a6712beb4b4b1f244fd56143008f8a290b60b3`
+
+[SHA256SUMS](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v1.4.0/SHA256SUMS)
+
+실행 전 받은 파일의 SHA-256을 위 값과 대조하세요.
+
+</details>
+
+<details>
+<summary><strong>검증 결과와 한계 · 개발 기록</strong></summary>
+
+실제 nginx와 같은 호스트의 SSH로 교육 72건·운영 1,522건 통과. 서로 다른 서버의 지연이나 실제 학생 평가는 확인하지 않았습니다.
+
+[설치·사용](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/blob/90d3e4be37e0f03fa085b58a89450b90b26e73f40e975c58cd78d41e015002df/README.md) · [검증](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/blob/90d3e4be37e0f03fa085b58a89450b90b26e73f40e975c58cd78d41e015002df/VERIFICATION.md) · [개발 기록](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/blob/90d3e4be37e0f03fa085b58a89450b90b26e73f40e975c58cd78d41e015002df/CHANGELOG.md) · [계획·남은 검증](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/blob/90d3e4be37e0f03fa085b58a89450b90b26e73f40e975c58cd78d41e015002df/docs/education/ROADMAP.md)
+
+</details>
+
+---
+
+> **상세 사용법과 개발 기록**
+
 <div align="center">
   <img src="docs/brand/prompt.png" width="132" alt="HackNyang LAC 의 고양이 Prompt(프롬프트): 초록 고글에 &gt;_ 를 켜고 책상에서 노트북을 보는 모습">
   <h1>HackNyang LAC</h1>
@@ -12,44 +51,6 @@
   </p>
   <p><a href="#화면">화면</a> · <a href="#어떻게-동작하나">구조</a> · <a href="#개발-여정">개발 여정</a> · <a href="#설치">설치</a> · <a href="#안전-원칙과-보안">보안</a> · <a href="#지원-환경과-알려진-제한">지원·제한</a> · <a href="#문서">문서</a></p>
 </div>
-
-[English](README.en.md)　/　**HackNyang**　/　정식판
-
-## LAC · Prompt · Ubuntu
-
-**서비스가 재시작됐는지 로그와 실행 ID로 확인합니다.**
-
-실습 서버에서 변경 전후의 시작 시각과 응답을 비교하세요. 9개 수업에서 같은 active 표시 뒤에 다른 프로세스가 있는 이유를 설명합니다.
-
-[설치·사용](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/blob/90d3e4be37e0f03fa085b58a89450b90b26e73f40e975c58cd78d41e015002df/README.md) · [검증](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/blob/90d3e4be37e0f03fa085b58a89450b90b26e73f40e975c58cd78d41e015002df/VERIFICATION.md) · [개발 기록](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/blob/90d3e4be37e0f03fa085b58a89450b90b26e73f40e975c58cd78d41e015002df/CHANGELOG.md) · [계획·남은 검증](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/blob/90d3e4be37e0f03fa085b58a89450b90b26e73f40e975c58cd78d41e015002df/docs/education/ROADMAP.md)
-
-<details>
-<summary>화면 보기 · LAC · Prompt · v1.4.0</summary>
-
-![LAC · Prompt — 서비스가 재시작됐는지 로그와 실행 ID로 확인합니다.](docs/screenshots/v1.4.0/academy.png)
-
-</details>
-
-### 설치와 다운로드
-
-압축을 풀고 설치 안내의 권한 조건을 확인한 뒤 install.sh로 설치하고 run.sh status로 확인합니다.
-
-#### [v1.4.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.4.0) · 2027-01-01 UTC
-
-- [lac-1.4.0.tar.gz](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v1.4.0/lac-1.4.0.tar.gz)  
-  SHA-256 `256a22c6a693f51aebb796c665a6712beb4b4b1f244fd56143008f8a290b60b3`
-
-[SHA256SUMS](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v1.4.0/SHA256SUMS)
-
-실행 전 파일별 SHA-256을 위 GitHub 릴리스 값과 대조하세요.
-
-### 확인한 범위와 한계
-
-실제 nginx와 같은 호스트의 SSH로 교육 72건·운영 1,522건 통과. 서로 다른 서버의 지연이나 실제 학생 평가는 확인하지 않았습니다.
-
-위 근거는 링크한 발행판 기준입니다. 아래에는 기본 브랜치의 상세 사용법과 이전 판의 기록이 포함될 수 있습니다.
-
----
 
 ![LAC 서버 대시보드(Ember 디자인): CPU·메모리·디스크 사용률, 종합 판정, 실시간 그래프, 상태 점검과 주요 서비스](docs/screenshots/v1.3.1/ember.webp)
 
