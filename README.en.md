@@ -13,6 +13,44 @@
   <p><a href="#screens">Screens</a> · <a href="#how-it-works">How it works</a> · <a href="#install">Install</a> · <a href="#safety-and-security">Security</a> · <a href="#supported-environment-and-known-limits">Support & limits</a> · <a href="#documentation">Docs</a></p>
 </div>
 
+[한국어](README.md)　/　**HackNyang**　/　Stable release
+
+## LAC · Prompt · Ubuntu
+
+**Trace a service restart through logs and execution IDs.**
+
+Compare start times and responses in the nine lessons. Explain how a service can stay active while its process changes.
+
+[Setup & usage](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/blob/90d3e4be37e0f03fa085b58a89450b90b26e73f40e975c58cd78d41e015002df/README.md) · [Tests](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/blob/90d3e4be37e0f03fa085b58a89450b90b26e73f40e975c58cd78d41e015002df/VERIFICATION.md) · [History](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/blob/90d3e4be37e0f03fa085b58a89450b90b26e73f40e975c58cd78d41e015002df/CHANGELOG.md) · [Roadmap & gaps](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/blob/90d3e4be37e0f03fa085b58a89450b90b26e73f40e975c58cd78d41e015002df/docs/education/ROADMAP.md)
+
+<details open>
+<summary>View screenshot · LAC · Prompt · v1.4.0</summary>
+
+![LAC · Prompt — Trace a service restart through logs and execution IDs.](docs/screenshots/v1.4.0/academy.png)
+
+</details>
+
+### Install & download
+
+Extract the archive, check the required privileges, run install.sh and verify with run.sh status.
+
+#### [v1.4.0](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/tag/v1.4.0) · 2027-01-01 UTC
+
+- [lac-1.4.0.tar.gz](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v1.4.0/lac-1.4.0.tar.gz)  
+  SHA-256 `256a22c6a693f51aebb796c665a6712beb4b4b1f244fd56143008f8a290b60b3`
+
+[SHA256SUMS](https://github.com/hacknyang-back/Linux-Administration-Center-LAC/releases/download/v1.4.0/SHA256SUMS)
+
+Before opening a file, compare its SHA-256 with the GitHub release digest above.
+
+### Evidence & limits
+
+72 teaching checks and 1,522 operational checks passed with nginx and same-host SSH. Cross-host latency and student outcomes remain untested.
+
+The links above document the specified release. The default branch may also describe other versions.
+
+---
+
 ![LAC server dashboard, Ember design, dark: CPU, memory and disk usage, overall verdict, live charts, health checks and key services](docs/screenshots/v1.3.1/ember-en.webp)
 
 ## What is different
